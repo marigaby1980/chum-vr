@@ -19,6 +19,17 @@ namespace Chum.Core
         public void Reset(Vector3 head, Vector3 dir)
         { newest = points.Length - 1; for (int i = 0; i < points.Length; i++) points[newest - i] = head - dir * (spacing * (i + 1)); }
 
+        /// <summary>Lets a limp body stretch out behind the head, a little more each tick.</summary>
+        public void Straighten(Vector3 head, Vector3 dir, float share)
+        {
+            float first = MathF.Min(spacing * 2, Vector3.Distance(head, points[newest]));
+            for (int i = 0; i < points.Length; i++)
+            {
+                int k = newest - i; if (k < 0) k += points.Length;
+                points[k] = Vector3.Lerp(points[k], head - dir * (first + spacing * i), share);
+            }
+        }
+
         public void Follow(Vector3 head)
         {
             // Usually zero or one new point a tick; the loop covers a rushing head.

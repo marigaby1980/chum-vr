@@ -20,6 +20,7 @@ namespace Chum.Core
             public Vector3 AnchorAt;
             public float Grounded;          // share of the hull resting on the bottom
             public double QuietUntil;       // last time somebody was aboard, for clearing abandoned single floats
+            public double NextNibble, PeaceUntil; // when frustrated Ripjaws, and a Hookmaw, may have another go at it
             public Raft(RaftState s) { S = s; }
             public Vector3 Forward => new Vector3(MathF.Sin(Yaw), 0, MathF.Cos(Yaw));
         }

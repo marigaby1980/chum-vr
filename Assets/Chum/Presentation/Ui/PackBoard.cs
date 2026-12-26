@@ -222,7 +222,7 @@ namespace Chum.Presentation
             if (d.Use == UseKind.Regrow) Fact("Regrows limbs", UiTheme.Teal, "icon_hand");
             if (d.ExtraPackSlots > 0) Fact("+" + UiPainter.Number(d.ExtraPackSlots) + " pockets", UiTheme.Teal, "icon_pack");
             if (d.BiteArmor > 0) Fact("Bites hurt " + (int)(d.BiteArmor * 100 + 0.5f) + "% less", UiTheme.Teal, "icon_gear");
-            if (d.BreachBonus > 0) Fact("Higher leap", UiTheme.Teal, "icon_up");
+            if (d.BreachBonus > 0) Fact("Higher leap", UiTheme.Teal, "icon_plus");
             if (d.Category == ItemCategory.Weapon || (d.Tool & (ToolClass.Stab | ToolClass.Slash)) != 0)
             {
                 if (d.MeleeDamage >= 8) Fact("Hit " + UiPainter.Number((int)d.MeleeDamage), UiTheme.Coral, "icon_weapons");

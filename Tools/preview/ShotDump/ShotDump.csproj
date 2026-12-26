@@ -1,0 +1,25 @@
+<Project>
+  <!-- Builds one frame of the game's world and writes it down for ../chumgl to draw. Compiles the game's own source files
+       directly, leaving the server simulation out, so that a half-finished file elsewhere does not stop the pictures. -->
+  <PropertyGroup><ChumOut Condition="'$(ChumOut)' == ''">/tmp/chum-gfx</ChumOut></PropertyGroup>
+  <Import Project="../../dotnet/Directory.Build.props" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion><InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>false</TieredPGO><AllowUnsafeBlocks>true</AllowUnsafeBlocks><RootNamespace>ShotDump</RootNamespace>
+    <Src>$(MSBuildThisFileDirectory)../../../Assets/Chum/</Src>
+    <DefineConstants Condition="'$(NoCreatures)' == '' And Exists('$(Src)Presentation/Creatures')">$(DefineConstants);CREATURES</DefineConstants>
+    <DefineConstants Condition="'$(NoGore)' == '' And Exists('$(Src)Presentation/Gore/GoreSim.cs')">$(DefineConstants);GORE</DefineConstants>
+    <DefineConstants Condition="'$(NoUi)' == ''">$(DefineConstants);UI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="$(Src)Core/**/*.cs" Exclude="$(Src)Core/Sim/ServerWorld*.cs;$(Src)Core/Sim/SimTuning.cs;$(Src)Core/Sim/WaterMap.cs" />
+    <Compile Include="$(Src)Presentation/**/*.cs" Exclude="$(Src)Presentation/Creatures/**;$(Src)Presentation/Gore/**;$(Src)Presentation/Ui/**" />
+    <Compile Include="$(Src)Presentation/Creatures/**/*.cs" Condition="$(DefineConstants.Contains('CREATURES'))" />
+    <Compile Include="$(Src)Presentation/Gore/GoreDraw.cs" />
+    <Compile Include="$(Src)Presentation/Gore/**/*.cs" Exclude="$(Src)Presentation/Gore/GoreDraw.cs" Condition="$(DefineConstants.Contains('GORE'))" />
+    <Compile Include="$(Src)Presentation/Ui/**/*.cs" Condition="$(DefineConstants.Contains('UI'))" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

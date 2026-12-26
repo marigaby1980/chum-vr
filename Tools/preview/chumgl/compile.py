@@ -29,6 +29,8 @@ COMMON = [
     # Unity's own preprocessor expands macro arguments next to ##, dxc follows the C standard and does not. This names the
     # one place in UnityInstancing.hlsl where it matters.
     "UNITY_BUILTINS_WITH_WORLDTOOBJECTARRAYArray=unity_Builtins0Array",
+    # The library declares instance arrays two long and Unity stretches them at run time; here they get their full size.
+    "UNITY_FORCE_MAX_INSTANCE_COUNT=500",
 ]
 
 
@@ -81,7 +83,7 @@ def compile_stage(source, folder, entry, stage, tier, keywords, digest, want_gls
     """Returns (glsl, reflection dict). stage is VERTEX or FRAGMENT."""
     # #include_with_pragmas is Unity's; for a compiler it is a plain include.
     source = source.replace("#include_with_pragmas", "#include")
-    key = hashlib.sha256("|".join(["v7", source, digest, entry, stage, tier, ",".join(sorted(keywords)), str(want_glsl)]).encode()).hexdigest()[:32]
+    key = hashlib.sha256("|".join(["v9", source, digest, entry, stage, tier, ",".join(sorted(keywords)), str(want_glsl)]).encode()).hexdigest()[:32]
     out = CACHE / "spirv" / key[:2] / key
     ok, bad = Path(str(out) + ".json"), Path(str(out) + ".err")
     if ok.exists():
@@ -95,7 +97,7 @@ def compile_stage(source, folder, entry, stage, tier, keywords, digest, want_gls
     src.write_text(source)
     try:
         profile = {"VERTEX": "vs_6_0", "FRAGMENT": "ps_6_0"}[stage]
-        code, o, e = _run([SDK / "bin/dxc", "-spirv", "-fvk-use-dx-layout", "-fvk-use-dx-position-w", "-fspv-target-env=vulkan1.1",
+        code, o, e = _run([SDK / "bin/dxc", "-spirv", "-fvk-use-gl-layout", "-fvk-use-dx-position-w", "-fspv-target-env=vulkan1.1",
                            "-HV", "2018", "-T", profile, "-E", entry, "-Wno-unknown-pragmas", "-Wno-parentheses-equality", *_defines(tier, keywords, stage),
                            "-I", folder, "-I", include_root(), src, "-Fo", spv])
         if code:

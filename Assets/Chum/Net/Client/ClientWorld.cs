@@ -404,7 +404,7 @@ namespace Chum.Net
         static void Settle<T>(Track<T> track, float dt, ref Vector3 position, ref Quaternion rotation) where T : struct
         {
             // What is seldom heard of also gets longer to drift back into place.
-            float fade = dt > 0 ? MathF.Exp(-dt / Math.Clamp(track.Gap * 0.8f, 0.09f, 0.6f)) : 1;
+            float fade = dt > 0 ? MathF.Exp(-dt / Math.Clamp(track.Gap * 0.6f, 0.09f, 0.4f)) : 1;
             if (track.Slip != Vector3.Zero) { track.Slip *= fade; if (track.Slip.LengthSquared() < 1e-8f) track.Slip = Vector3.Zero; position += track.Slip; }
             if (track.Twist.W < 0.9999999f) { track.Twist = Quaternion.Slerp(Quaternion.Identity, track.Twist, fade); rotation = Quaternion.Normalize(track.Twist * rotation); }
         }

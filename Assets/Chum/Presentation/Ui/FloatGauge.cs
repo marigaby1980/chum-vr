@@ -40,7 +40,7 @@ namespace Chum.Presentation
             {
                 string to = UiPainter.Kilos(preview); float tw = p.Width(to, UiTheme.Strong, UiFont.Bold);
                 p.Text(to, right, y, UiTheme.Strong, UiTheme.Bone, UiFont.Bold, UiAlign.Right);
-                p.Icon("icon_play", right - tw - 0.0105f, y, 0.0095f, UiTheme.Muted);
+                p.Text("\u00BB", right - tw - 0.0105f, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Centre);
                 p.Text(kg.ToString(kg >= 9.95f ? "0" : "0.0", System.Globalization.CultureInfo.InvariantCulture), right - tw - 0.0195f, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
             }
             else p.Text(UiPainter.Kilos(kg), right, y, UiTheme.Strong, UiTheme.Bone, UiFont.Bold, UiAlign.Right);

@@ -29,6 +29,7 @@ namespace Chum.Core
             public int Pack;
             public byte Prey;                       // the swimmer (or raft passenger) this one is working on
             public int Slot;                        // place in the ring around the prey
+            public float Bearing;                   // side of the prey it means to arrive on
             public bool Attacking;                  // on a run the director ordered
             public double DueAt;                    // when that bite should land
             public byte Victim; public bool Landed; public LimbFlags Wants;
@@ -45,6 +46,11 @@ namespace Chum.Core
             public float ButcherWork;
             public int Meals;                       // bites taken out of this carcass by others
             public bool SendingOff;                 // leaving for good; removed once out of sight
+            public bool Gone;                       // to be removed at the end of the tick
+            public int Spin = 1;                    // which way round it circles
+            public Vector3 Air;                     // velocity while out of the water
+            public float Horizon = 1000;            // no point in feeling for obstacles beyond what it is about to bite
+            public int FoodItem, FoodBody;          // bait or carcass it is feeding on
 
             public Monster(MonsterDef def, int id, Vector3 at, Vector3 dir, float scale)
             {
@@ -118,7 +124,7 @@ namespace Chum.Core
             var pos = m.S.Position; var flat = SimMath.Flat(want); float fl = flat.Length();
             if (fl < 0.05f) return want;
             flat /= fl;
-            float ahead = 0.8f + m.Def.HeadLength * m.S.Scale + m.Speed * 0.5f, need = m.Need + 0.15f + m.Radius * 0.3f;
+            float ahead = MathF.Min(m.Horizon, 0.8f + m.Def.HeadLength * m.S.Scale + m.Speed * 0.5f), need = m.Need + (m.Horizon < 100 ? 0.02f : 0.15f + m.Radius * 0.3f);
             float depth = WorldGen.Depth(pos.X + flat.X * ahead, pos.Z + flat.Z * ahead);
             if (depth < need && m.DepthHere < 60)
             {
@@ -148,7 +154,7 @@ namespace Chum.Core
             for (int i = 0; i < rafts.Count; i++)
             {
                 var r = rafts[i];
-                float ahead = 1.2f + m.Def.HeadLength * m.S.Scale + m.Speed * 0.45f, near = r.Reach + ahead + m.Radius + 1;
+                float ahead = MathF.Min(m.Horizon, 1.2f + m.Def.HeadLength * m.S.Scale + m.Speed * 0.45f), near = r.Reach + ahead + m.Radius + 1;
                 if (SimMath.FlatDistanceSquared(r.Centre, pos) > near * near) continue;
                 var flat = SimMath.SafeNormalize(SimMath.Flat(want), m.Dir); float margin = m.Radius + 0.3f;
                 bool hit = RaftBuilding.OverDeck(r.S, r.S.ToLocal(pos + flat * ahead), margin) || RaftBuilding.OverDeck(r.S, r.S.ToLocal(pos + flat * (ahead * 0.5f)), margin) || RaftBuilding.OverDeck(r.S, r.S.ToLocal(pos), margin);

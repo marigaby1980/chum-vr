@@ -11,6 +11,7 @@ namespace Chum.Presentation
     {
         public Vector3[] Positions = Array.Empty<Vector3>();
         public Vector3[] Normals = Array.Empty<Vector3>();
+        public Vector4[] Tangents = Array.Empty<Vector4>();     // only where a normal map needs them
         public Vector4[] Colors = Array.Empty<Vector4>();
         public Vector4[] Uv0 = Array.Empty<Vector4>();
         public Vector4[] Uv1 = Array.Empty<Vector4>();

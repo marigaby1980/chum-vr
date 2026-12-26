@@ -100,6 +100,12 @@ class Sculpt:
         self.h = float(h); n = np.ceil((hi - lo) / h).astype(int) + 1; self.lo = lo.astype(f)
         self.ax = [(lo[i] + h * np.arange(n[i])).astype(f) for i in range(3)]; self.D = np.full(n, 10.0, f)
 
+    def part(self, lo, hi):
+        """An empty sculpt on a piece of the same grid: shape something there on its own, then melt it in."""
+        q = object.__new__(Sculpt); q.half, q.h, q.cut = self.half, self.h, self._cut(np.maximum(lo, self.lo) if self.half else np.asarray(lo, float), np.asarray(hi, float), 0); q.ax = [a[c] for a, c in zip(self.ax, q.cut)]; q.lo = np.array([a[0] for a in q.ax], f); q.D = np.full([len(a) for a in q.ax], 10.0, f); return q
+
+    def melt(self, other, k=0.0): self.D[other.cut] = smin(self.D[other.cut], other.D, k); return self
+
     def _cut(self, lo, hi, m):
         s = []
         for i in range(3):

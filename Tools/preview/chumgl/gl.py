@@ -138,6 +138,8 @@ class Program:
                 n += 1
             elif isinstance(m, moderngl.Attribute):
                 self.attributes.append((name, m))
+            elif name.startswith("SPIRV_Cross_Base"):
+                m.value = 0         # not a texture: the first instance, which GL has already counted from zero
             elif isinstance(m, moderngl.Uniform):
                 self.textures.append((name, m) + _split(name, images, samplers))
         for unit, (_, m, _, _) in enumerate(self.textures):

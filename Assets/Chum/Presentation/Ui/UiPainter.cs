@@ -30,6 +30,10 @@ namespace Chum.Presentation
 
         public void Begin(UiDrawList list, float width, float height, in UiInput input) { List = list; Input = input; list.Begin(width, height); }
 
+        /// <summary>The dripping title face is for big words. Below this cap height its drips turn into dirt, so the bold face takes over.</summary>
+        public const float TitleFrom = 0.0175f;
+        static UiFont Legible(UiFont font, float cap) => font == UiFont.Title && cap < TitleFrom ? UiFont.Bold : font;
+
         // ---------------------------------------------------------------- primitives
 
         public void Panel(float x, float y, float w, float h, uint color, float radius = 0.006f, float border = 0, uint rim = 0, uint bottom = 0, float glow = 0, float depth = 0, UiState state = 0)
@@ -39,6 +43,7 @@ namespace Chum.Presentation
         public void Text(string text, float x, float y, float cap, uint color, UiFont font = UiFont.Body, UiAlign align = UiAlign.Left, float maxWidth = 0, float depth = 0, float halo = 0, uint haloColor = 0, UiState state = 0)
         {
             if (string.IsNullOrEmpty(text)) return;
+            font = Legible(font, cap);
             float cx = maxWidth <= 0 || align == UiAlign.Centre ? x : align == UiAlign.Left ? x + maxWidth / 2 : x - maxWidth / 2;
             List.Add(new UiElement { Kind = UiKind.Text, Text = text, X = cx, Y = y, W = maxWidth, H = cap, TextSize = cap, Color = color, Font = font, Align = align, Depth = depth, Glow = halo, BorderColor = haloColor, State = state });
         }
@@ -47,6 +52,7 @@ namespace Chum.Presentation
         public void FitText(string text, float x, float y, float cap, uint color, float maxWidth, UiFont font = UiFont.Body, UiAlign align = UiAlign.Left, float depth = 0, float minCap = UiTheme.Small, UiState state = 0)
         {
             if (string.IsNullOrEmpty(text)) return;
+            font = Legible(font, cap);
             Text(text, x, y, UiText.FitCap(Atlas, font, cap, Math.Min(cap, minCap), text, maxWidth), color, font, align, maxWidth, depth, 0, 0, state);
         }
 
@@ -54,13 +60,14 @@ namespace Chum.Presentation
         public float Paragraph(string text, float left, float yTop, float width, float cap, uint color, int maxLines, UiFont font = UiFont.Body, UiAlign align = UiAlign.Left, float depth = 0)
         {
             if (string.IsNullOrEmpty(text)) return 0;
+            font = Legible(font, cap);
             UiText.Break(Atlas, font, cap, text, width, maxLines, lines);
             float h = UiText.BlockHeight(cap, lines.Count);
             List.Add(new UiElement { Kind = UiKind.Text, Text = text, X = left + width / 2, Y = yTop - h / 2, W = width, H = h, TextSize = cap, Color = color, Font = font, Align = align, Wrap = true, Depth = depth });
             return h;
         }
 
-        public float Width(string text, float cap, UiFont font = UiFont.Body) => UiText.Width(Atlas, font, cap, text);
+        public float Width(string text, float cap, UiFont font = UiFont.Body) => UiText.Width(Atlas, Legible(font, cap), cap, text);
 
         public void Icon(string icon, float x, float y, float size, uint color, float depth = 0, float halo = 0, uint haloColor = 0, UiState state = 0)
             => List.Add(new UiElement { Kind = UiKind.Icon, Icon = icon, X = x, Y = y, W = size, H = size, Color = color, Depth = depth, Glow = halo, BorderColor = haloColor, State = state });
@@ -96,6 +103,7 @@ namespace Chum.Presentation
         /// </summary>
         public void Key(int action, float x, float y, float w, float h, string label, uint color, string icon = null, bool enabled = true, bool selected = false, float cap = UiTheme.Strong, UiFont font = UiFont.Bold, float radius = 0.008f)
         {
+            font = Legible(font, cap);
             bool hover = enabled && Hovering(action), press = enabled && Pressing(action);
             uint face = enabled ? color : UiTheme.SlotTop;
             if (press) face = UiTheme.Darker(face, 0.12f); else if (hover) face = UiTheme.Lighter(face, 0.18f);

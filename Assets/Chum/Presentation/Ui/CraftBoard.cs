@@ -74,7 +74,7 @@ namespace Chum.Presentation
                 else p.Key(FirstCategory + i, x, y, w, h, null, UiTheme.Slot);
                 float ty = here ? y : y + 0.00225f, d = here ? 0 : 0.0015f;
                 p.Icon(UiTheme.IconOf(c), x - w / 2 + 0.0215f, ty, 0.0215f, here ? UiTheme.Teal : UiTheme.Bone, d);
-                p.FitText(NameOf(c), x - w / 2 + 0.0375f, ty, 0.0096f, UiTheme.Bone, w - 0.0425f - (ready > 0 ? 0.0215f : 0), UiFont.Bold, UiAlign.Left, d);
+                p.FitText(NameOf(c), x - w / 2 + 0.0360f, ty, 0.0096f, UiTheme.Bone, w - 0.0390f - (ready > 0 ? 0.0215f : 0), UiFont.Bold, UiAlign.Left, d, 0.0084f);
                 if (ready > 0) PackHeader.Badge(p, x + w / 2 - 0.0125f, ty, ready);
             }
         }
@@ -260,7 +260,7 @@ namespace Chum.Presentation
         static string Where(in StationView s)
         {
             float d = s.Bearing * 180 / MathF.PI, a = Math.Abs(d);
-            string side = a < 35 ? "ahead" : a > 145 ? "behind you" : d > 0 ? "to your right" : "to your left";
+            string side = a < 35 ? "ahead" : a > 145 ? "behind" : d > 0 ? "right" : "left";
             return UiPainter.Number((int)MathF.Ceiling(s.Distance)) + " m " + side;
         }
 

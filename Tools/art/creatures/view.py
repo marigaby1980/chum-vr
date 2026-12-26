@@ -8,8 +8,15 @@ from lib.build import MODELS, TEXTURES
 
 f = np.float32
 VIEWS = {
+    "hookmaw": dict(threequarter=((0, .1, -.6), 42, 8, 15, 32), side=((0, .1, -2.4), 90, 2, 18, 32), head=((0, .1, .7), 38, 4, 6.6, 34), front=((0, .1, .8), 6, -4, 6.6, 34), low=((0, -.1, .6), 28, -26, 6.6, 34), blind=((0, .2, .7), -62, 8, 6.0, 32), top=((0, 0, -2), 60, 60, 16, 32)),
+    "ape": dict(front=((.0, .36, 0), 12, 5, 2.7, 44), face=((0, .555, .05), 22, 3, .95, 28), back=((0, .40, 0), 160, 14, 2.0, 40), side=((0, .37, 0), 90, 4, 1.8, 32), handtop=((.93, .14, 0), 45, 58, .60, 32), handpalm=((.93, .14, 0), 60, -40, .60, 32), arm=((.55, .28, 0), 10, 25, 1.4, 40), down=((0, .30, .12), 0, 75, .85, 45)),
     "ripjaw": dict(threequarter=((0, 0, -.65), 50, 12, 5.0, 32), side=((0, .02, -.72), 90, 2, 5.4, 32), head=((0, -.01, .20), 48, 8, 1.55, 32), front=((0, 0, .2), 8, 4, 2.0, 30), face=((.06, .02, .28), 72, 6, .95, 32), top=((0, 0, -.7), 90, 70, 5.4, 32), back=((0, 0, -1.2), 150, 12, 3.2, 34), below=((0, 0, .1), 30, -28, 2.2, 32)),
 }
+
+
+FUR = np.where(np.array([0x8A, 0x5A, 0x35]) / 255 <= .04045, 0, ((np.array([0x8A, 0x5A, 0x35]) / 255 + .055) / 1.055) ** 2.4)
+FUR = FUR * 2.1 # what Chum/Creature does: the fur is painted as a pattern around linear 0.47
+TINT = {"ape": dict(tint=FUR), "ape_stumps": dict(tint=FUR)}
 
 
 def tex(name, suffix=("A", "N", "M", "E")):
@@ -37,7 +44,7 @@ def objects(model, pose=None, lod=0, textures=None, root=None, only=None, **kw):
         V, N, T = skin(g, m, pose) if pose is not None and "J" in m else (m["V"] + m["at"].astype(f), m["N"], m["T"])
         if root is not None: R, t = np.asarray(root[0], f), np.asarray(root[1], f); V, N, T = V @ R.T + t, N @ R.T, np.concatenate([T[:, :3] @ R.T, T[:, 3:]], 1)
         keep = np.linalg.norm(np.cross(V[m["F"][:, 1]] - V[m["F"][:, 0]], V[m["F"][:, 2]] - V[m["F"][:, 0]]), axis=1) > 1e-12; F = m["F"][keep]
-        out.append(look.Obj(V, F, N, uvc=m["UV"][F], T=T[F], tex=tx, **kw))
+        out.append(look.Obj(V, F, N, uvc=m["UV"][F] * f([1, 1]), T=T[F], tex=tx, **{**TINT.get(model, {}), **kw}))
     return out
 
 
@@ -48,5 +55,6 @@ LIGHTS = dict(day=look.DAY, sea=look.SEA, dark=look.DARK, clay=look.CLAY)
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("model"); ap.add_argument("out"); ap.add_argument("light", nargs="?", default="day"); ap.add_argument("--views"); ap.add_argument("--size", default="800x600"); ap.add_argument("--cols", type=int, default=2); ap.add_argument("--jaw", type=float, default=0); ap.add_argument("--lod", type=int, default=0); ap.add_argument("--wet", type=float, default=0); ap.add_argument("--ss", type=float, default=2)
     o = ap.parse_args(); size = tuple(map(int, o.size.split("x"))); g = glb.read(MODELS / f"{o.model}.glb"); pose = {}
-    if o.jaw: p = {b[0]: b[2] for b in g["bones"]}; pose = {"jaw": (p["jaw"], rotation([1, 0, 0], o.jaw), 1.0)}
+    p = {b[0]: b[2] for b in g["bones"]}
+    if o.jaw and "jaw" in p: pose = {"jaw": (p["jaw"], rotation([1, 0, 0], o.jaw), 1.0)}
     ob = objects(o.model, pose, o.lod, wet=o.wet); v = VIEWS[o.model]; names = o.views.split(",") if o.views else list(v)[:4]; ims = [look.render(ob, look.camera(*v[k]), size, LIGHTS[o.light], ss=o.ss) for k in names]; look.sheet(ims, o.cols, o.out, names, 92)

@@ -96,6 +96,9 @@ namespace Chum.Net
         public event PeerDataHandler Received;
         public string PublicAddress => "";
 
+        /// <summary>Whether a message from the server is one it could do without, for passing it on over another network.</summary>
+        public static bool MayBeLost(ReadOnlySpan<byte> message) => message.Length > 0 && (message[0] == (byte)Msg.Snapshot || message[0] == (byte)Msg.VoiceFrom);
+
         /// <summary>A new client end. May be called from any thread, also before the server is running.</summary>
         public IClientTransport Connect()
         {

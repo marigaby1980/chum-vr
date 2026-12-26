@@ -17,7 +17,7 @@ namespace Chum.Presentation
     /// </summary>
     public sealed class UiMeshBuilder
     {
-        public const float HaloFalloff = 0.0045f, HaloReach = 0.016f;
+        public const float HaloFalloff = 0.0045f, HaloReach = 0.024f;
         const float Slack = 0.0012f; // room for anti-aliasing outside the outline
 
         static readonly float[] linear = BuildLinear();

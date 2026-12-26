@@ -36,11 +36,18 @@ namespace Chum.Core
 
             // The hunt (ServerWorld.Hunt.cs).
             public double FullAt = -1;      // when the meter reached 1 this time
-            public double NextBiteAt;
+            public double NextBiteAt, LastBiteAt = -1000;
             public Vector3 LastBiteFrom;
             public int BitesTaken;
-            public double NextRecruit;
+            public double NextRecruit, NextReinforce;
             public bool PartyCalled;
+            public float Window = Tuning.SafeWindowSeconds; // seconds a full meter takes in this water
+            public bool Lured;              // bait close by has the pack's attention
+            public int Orders;              // attack runs ordered since the last time they were out of reach
+            public Vector3 LastWater;       // where they were last within reach
+            public double OutOfReachSince;
+            public readonly WaterPaths Paths = new WaterPaths();
+            public double NextShake, HeldSince;
 
             public Player(byte id) { Id = id; S = new PlayerState { Id = id }; }
 

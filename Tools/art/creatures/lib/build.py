@@ -29,11 +29,13 @@ class Part:
     def __init__(self, name, V, F, W, uv=None, charts=None, density=1.0, cage=0.02, hi=None, mirror=False, copies=(), lod=1.0, sees=(), ao_dist=None, importance=None, chart_min=0.02):
         self.name, self.V, self.F, self.W = name, np.asarray(V, f), np.asarray(F, np.int32), np.asarray(W, f); self.uv, self.charts, self.density, self.cage, self.hi, self.mirror = uv, charts, density, cage, hi, mirror
         self.copies, self.lod, self.sees, self.ao_dist, self.importance, self.chart_min = list(copies), lod, sees, ao_dist, importance, chart_min
+        self.node, self.template = None, False # node: mesh node this part goes to (None = the model's own name)
+        self.posed = None                     # vertices as stored in the file, when the sculpt was baked in another pose
 
 
 class Model:
     def __init__(self, name, material, bones):
-        self.name, self.material, self.bones, self.parts = name, material, bones, []; self.names = [b[0] for b in bones]
+        self.name, self.material, self.bones, self.parts, self.mask = name, material, bones, [], None; self.names = [b[0] for b in bones]
         self.swap = [self.names.index(n[:-2] + {"_l": "_r", "_r": "_l"}[n[-2:]]) if n[-2:] in ("_l", "_r") else (self.names.index({"l": "r", "r": "l"}[n[-2]].join([n[:-2], n[-1]])) if n[-3:-1] in ("_l", "_r") else i) for i, n in enumerate(self.names)]
 
     def add(self, *a, **k): p = Part(*a, **k); self.parts.append(p); return p
@@ -71,27 +73,34 @@ class Model:
         high = dict(V=np.concatenate(V), F=np.concatenate(F), N=np.concatenate(N), group=np.concatenate(G), attr={k: (np.concatenate(v)[:, 0] if keys[k] == 1 else np.concatenate(v)) for k, v in At.items()})
         b = Bake(low, high, res, samples, ao_rays, ao_dist, log=log); fb = np.cumsum([0] + [len(p.F) for p in self.parts]); b.part = np.searchsorted(fb, b.face, side="right") - 1; b.is_part = {p.name: b.part == i for i, p in enumerate(self.parts)}; self.high = high; return b
 
-    def _placed(self, lod):
+    def _placed(self, lod, node=None):
         out = []
         for p in self.parts:
+            if p.node != node: continue
             Fp, U = p.F, p.uvc
             if lod and p.lod <= 0: continue
             if lod and p.lod < 1: Fp, U = decimate_uv(p.V, p.F, p.uvc, max(4, int(len(p.F) * p.lod)), p.importance)
-            if not getattr(p, "template", False): out.append((p.V, Fp, U, p.W, p.V, p.F)) # templates only lend their texture to the copies
+            if not p.template: v = p.V if p.posed is None else np.asarray(p.posed, f); out.append((v, Fp, U, p.W, v, p.F)) # templates only lend their texture to the copies
             for V, W, flip in p.copies + ([(p.V * f([-1, 1, 1]), p.W[:, self.swap], True)] if p.mirror else []):
                 if p.mirror and flip == "both": continue
                 Fq, Uq, Fn = (Fp[:, ::-1], U[:, ::-1], p.F[:, ::-1]) if flip else (Fp, U, p.F); out.append((np.asarray(V, f), Fq, Uq, W, np.asarray(V, f), Fn))
         return out
 
-    def assemble(self, lod=0):
+    def vertex_mask(self, albedo):
+        """COLOR_0 = (1, 1, 1, fur mask), read back from the painted picture, for shaders that cannot afford the texture's alpha."""
+        from PIL import Image
+        self.mask = np.asarray(Image.open(albedo), f)[..., 3] / 255
+
+    def assemble(self, lod=0, node=None):
         V, F, U, W, N, o = [], [], [], [], [], 0
-        for v, t, u, w, vn, fn in self._placed(lod): V.append(v); F.append(t + o); U.append(u); W.append(w); N.append(mesh.normals(vn, fn)); o += len(v)
+        for v, t, u, w, vn, fn in self._placed(lod, node): V.append(v); F.append(t + o); U.append(u); W.append(w); N.append(mesh.normals(vn, fn)); o += len(v)
         return dict(V=np.concatenate(V), F=np.concatenate(F), uvc=np.concatenate(U), W=np.concatenate(W), N=np.concatenate(N))
 
     def write(self, lods=1, log=print, extra=()):
         ms = []
-        for l in range(lods):
-            a = self.assemble(l); m = glb.explode(a["V"], a["F"], a["uvc"], a["N"], None, a["W"]); m.update(name=self.name + (f"_LOD{l}" if l else ""), material=self.material); ms.append(m); log(f"  {m['name']}: {len(m['F'])} triangles, {len(m['V'])} vertices")
+        for node in dict.fromkeys([None] + [p.node for p in self.parts]):
+            for l in range(lods):
+                a = self.assemble(l, node); m = glb.explode(a["V"], a["F"], a["uvc"], a["N"], None, a["W"]); m.update(name=(node or self.name) + (f"_LOD{l}" if l else ""), material=self.material)
+                if self.mask is not None: h, w = self.mask.shape; q = self.mask[np.clip((m["UV"][:, 1] * h).astype(int), 0, h - 1), np.clip((m["UV"][:, 0] * w).astype(int), 0, w - 1)]; m["C"] = np.concatenate([np.ones((len(q), 3), f), q[:, None]], 1).astype(f)
+                ms.append(m); log(f"  {m['name']}: {len(m['F'])} triangles, {len(m['V'])} vertices")
         glb.write(MODELS / f"{self.name}.glb", ms + list(extra), self.bones)
-
-

@@ -273,6 +273,7 @@ class Renderer:
             off, n = d["instances"]
             a = scene.array(off, n * 16, "f4").reshape(n, 16)
             o["inst"] = a
+            o["inst_values"] = {k: scene.array(at, c * 4, "f4").reshape(c, 4) for k, (at, c) in d.get("instanceValues", {}).items()}
             o["centre"] = a[:, 12:15].mean(0).astype("f8")
         else:
             a = np.array(d.get("matrix", mem(np.eye(4))), "f4")
@@ -301,7 +302,7 @@ class Renderer:
         st = {k: ([_ref(x, d["values"]) for x in v] if isinstance(v, list) else _ref(v, d["values"])) for k, v in p.state.items()}
         dev.state(st, fbo, shadow)
         for name, block in prog.blocks.items():
-            if name in ("UnityPerDraw", "UnityInstancing_PerDraw0", "UnityDrawCallInfo"):
+            if name == "UnityPerDraw" or name.startswith("UnityInstancing_") or name == "UnityDrawCallInfo":
                 continue
             if name == "UnityPerMaterial":
                 key = "matbytes" + str(id(prog))
@@ -330,6 +331,17 @@ class Renderer:
                     inv = np.linalg.inv(a.reshape(-1, 4, 4).astype("f8")).astype("f4").reshape(-1, 16)
                     buf[:len(a), w2o // 4:w2o // 4 + 16] = inv
                 dev.upload(prog, "UnityInstancing_PerDraw0", buf.tobytes().ljust(b.size, b"\0")[:b.size])
+                for name, own in prog.blocks.items():
+                    if name.startswith("UnityInstancing_") and name != "UnityInstancing_PerDraw0":
+                        out = np.zeros(own.size, "u1")
+                        array = next(v for k, v in own.members.items() if k.endswith("[]"))
+                        for k, (off, _, comps, _, _) in own.members.items():
+                            v = d.get("inst_values", {}).get(k.split(".")[-1])
+                            if not k.endswith("[]") and v is not None:
+                                for i, row in enumerate(v[s:s + 500]):
+                                    at = off + i * array[4]
+                                    out[at:at + 4 * comps] = np.frombuffer(row[:comps].tobytes(), "u1")
+                        dev.upload(prog, name, out.tobytes())
                 vao.render(moderngl.TRIANGLES, vertices=count, first=first, instances=len(a))
         else:
             if "UnityPerDraw" in prog.blocks:

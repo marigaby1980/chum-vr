@@ -109,10 +109,11 @@ def save(path, img, size=None):
     im.save(path, optimize=False, compress_level=9)
 
 
-def write_set(b, folder, name, albedo, nts, metal, occlusion, thin, smooth, emission=None, alpha=None, emission_size=1024):
+def write_set(b, folder, name, albedo, nts, metal, occlusion, thin, smooth, emission=None, alpha=None, emission_size=1024, gland=None):
     """The four textures of ASSETS.md. albedo and emission are linear rows, the rest 0..1 rows."""
     folder.mkdir(parents=True, exist_ok=True); n = len(b.idx); col = lambda a: np.broadcast_to(np.asarray(a, f).reshape(-1, 1), (n, 1))
     A = b.image(np.concatenate([to_srgb(albedo)] + ([col(alpha)] if alpha is not None else []), 1)); save(folder / f"{name}_A.png", A)
     I = b.image(nts); I = unit(I); save(folder / f"{name}_N.png", I * 0.5 + 0.5)
     save(folder / f"{name}_M.png", b.image(np.concatenate([col(metal), col(occlusion), col(thin), col(smooth)], 1)))
-    if emission is not None: save(folder / f"{name}_E.png", b.image(to_srgb(emission)), emission_size)
+    if emission is not None: # with gland rows (1 = lure, gill sacs) the picture gets an alpha: 255 follows EyeGlow, 0 follows GlandGlow
+        E = b.image(np.concatenate([to_srgb(emission)] + ([1 - col(gland)] if gland is not None else []), 1)); save(folder / f"{name}_E.png", E, emission_size)

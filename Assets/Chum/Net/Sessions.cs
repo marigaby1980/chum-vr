@@ -34,13 +34,16 @@ namespace Chum.Net
             return new ClientSession(profile, own.Connect(), new ServerThread(config, options, own, transports));
         }
 
-        /// <summary>Hosts on the local network. If the port is taken the next few are tried; JoinCode has the address to read out.</summary>
-        public static IClientSession HostLan(PlayerProfile profile, WorldConfig config, int port = Tuning.DefaultPort, HostOptions options = null)
+        /// <summary>
+        /// Hosts on the local network. If the port is taken the next few are tried; JoinCode has the address to read out. also is
+        /// a second way in, such as a relay: its code is then the one to read out, and the game goes on without the local network if it must.
+        /// </summary>
+        public static IClientSession HostLan(PlayerProfile profile, WorldConfig config, int port = Tuning.DefaultPort, HostOptions options = null, IServerTransport also = null)
         {
             LiteNetServer lan;
             try { lan = new LiteNetServer(port); }
-            catch (InvalidOperationException e) { return new ClientSession(e.Message); }
-            return Host(profile, config, options, lan);
+            catch (InvalidOperationException e) { return also == null ? new ClientSession(e.Message) : Host(profile, config, options, also); }
+            return also == null ? Host(profile, config, options, lan) : Host(profile, config, options, also, lan);
         }
 
         /// <summary>address may be a name, an IP or "ip:port"; a port inside the address wins.</summary>
