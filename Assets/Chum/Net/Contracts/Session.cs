@@ -44,6 +44,9 @@ namespace Chum.Net
         /// <summary>Queue a command. Returns its sequence number.</summary>
         uint Send(ClientCommand command);
 
+        /// <summary>Highest command Seq the server has dealt with. Inventory already reflects it, so predictions up to here can be dropped.</summary>
+        uint LastProcessedCommand { get; }
+
         /// <summary>Call every frame with the body in world space. Set FrameRaft when standing on a raft; the session makes it raft-relative and rate-limits.</summary>
         void SetLocalPose(in PlayerPose pose);
 

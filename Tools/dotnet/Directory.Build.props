@@ -8,8 +8,10 @@
     <Assets>$(MSBuildThisFileDirectory)../../Assets/</Assets>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <NoWarn>$(NoWarn);CS1591;CS0649;CS0169</NoWarn>
-    <BaseIntermediateOutputPath>/tmp/chum-obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
-    <OutputPath>/tmp/chum-bin/$(MSBuildProjectName)/</OutputPath>
+    <!-- Builders working in parallel each set ChumOut (e.g. export ChumOut=/tmp/chum-net) so their builds do not collide. -->
+    <ChumOut Condition="'$(ChumOut)' == ''">/tmp/chum</ChumOut>
+    <BaseIntermediateOutputPath>$(ChumOut)-obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>$(ChumOut)-bin/$(MSBuildProjectName)/</OutputPath>
     <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

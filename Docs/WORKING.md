@@ -28,3 +28,6 @@ Read `DESIGN.md`, then `ASSETS.md`, `ART_BIBLE.md` if you touch anything visible
 ## When you finish
 
 Reply with at most 350 words: what exists now, how you verified it (commands and results), what is missing or uncertain, and anything another area must know. Honest gaps are useful; a silent gap costs us a round.
+
+- Several of us build the same .NET projects at once. Run `export ChumOut=/tmp/chum-<your area>` before any `dotnet` command so output folders do not collide.
+- `Chum.Core` is called from the server thread and the Unity main thread at the same time when hosting: no static scratch buffers and no unlocked lazy caches in it.
