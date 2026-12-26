@@ -1,0 +1,1 @@
+{ "name": "Chum.Net", "references": ["Chum.Core", "LiteNetLib", "Concentus"], "noEngineReferences": true, "autoReferenced": true, "allowUnsafeCode": false }

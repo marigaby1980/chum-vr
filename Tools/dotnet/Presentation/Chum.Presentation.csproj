@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><AssemblyName>Chum.Presentation</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="$(Assets)Chum/Presentation/**/*.cs" Exclude="$(Assets)Chum/Presentation/**/*~/**" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Core/Chum.Core.csproj" /></ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><AssemblyName>Concentus</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>$(NoWarn);CS0162;CS0219;CS0168;CS1570;CS1572;CS1573;CS1587;CS0414</NoWarn></PropertyGroup>
+  <ItemGroup><Compile Include="$(Assets)ThirdParty/Concentus/**/*.cs" Exclude="$(Assets)ThirdParty/Concentus/**/*~/**" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+</Project>

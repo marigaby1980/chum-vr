@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><AssemblyName>LiteNetLib</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>$(NoWarn);CS1570;CS1572;CS1573;CS0618</NoWarn></PropertyGroup>
+  <ItemGroup><Compile Include="$(Assets)ThirdParty/LiteNetLib/**/*.cs" Exclude="$(Assets)ThirdParty/LiteNetLib/**/*~/**" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+</Project>

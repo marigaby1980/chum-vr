@@ -1,0 +1,16 @@
+<Project>
+  <!-- The game's engine-free assemblies, compiled from the very same files Unity uses. -->
+  <PropertyGroup>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Assets>$(MSBuildThisFileDirectory)../../Assets/</Assets>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591;CS0649;CS0169</NoWarn>
+    <BaseIntermediateOutputPath>/tmp/chum-obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>/tmp/chum-bin/$(MSBuildProjectName)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

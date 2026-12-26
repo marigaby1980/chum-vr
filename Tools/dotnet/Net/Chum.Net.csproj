@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><AssemblyName>Chum.Net</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="$(Assets)Chum/Net/**/*.cs" Exclude="$(Assets)Chum/Net/**/*~/**" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Core/Chum.Core.csproj" /><ProjectReference Include="../ThirdParty.LiteNetLib/LiteNetLib.csproj" /><ProjectReference Include="../ThirdParty.Concentus/Concentus.csproj" /></ItemGroup>
+</Project>

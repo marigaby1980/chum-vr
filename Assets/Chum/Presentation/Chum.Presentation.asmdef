@@ -1,0 +1,1 @@
+{ "name": "Chum.Presentation", "references": ["Chum.Core"], "noEngineReferences": true, "autoReferenced": true }
