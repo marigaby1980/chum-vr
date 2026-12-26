@@ -1,0 +1,1 @@
+{ "name": "Chum.Voice", "references": ["Chum.Core", "Chum.Net", "Concentus"], "autoReferenced": true }

@@ -1,0 +1,5 @@
+{
+  "name": "Chum.Rendering",
+  "references": ["Chum.Core", "Chum.Presentation", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+  "autoReferenced": true
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Chum.Editor",
+  "references": ["Chum.Core", "Chum.Net", "Chum.Presentation", "Chum.Rendering", "Chum.Voice", "Chum.Game", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Universal.Editor", "Unity.RenderPipelines.Core.Runtime", "Unity.XR.Management", "Unity.XR.Management.Editor", "Unity.XR.OpenXR", "Unity.XR.OpenXR.Editor", "Unity.InputSystem"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}
