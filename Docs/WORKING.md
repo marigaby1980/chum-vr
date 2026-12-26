@@ -31,4 +31,14 @@ Reply with at most 350 words: what exists now, how you verified it (commands and
 
 - Several of us build the same .NET projects at once. Run `export ChumOut=/tmp/chum-<your area>` before any `dotnet` command so output folders do not collide.
 - `Chum.Core` is called from the server thread and the Unity main thread at the same time when hosting: no static scratch buffers and no unlocked lazy caches in it.
-- Message each other directly for interface questions (SendMessage `to` these ids): SIM `a947869de6c2cfea1`, NET `aa57c869ec4cf6e3a`, CREATURES `ab5dd0865738ba6f2`, WORLDART `a130642a7cc5c6b82`, GFX `a187b9b42d3296f43`, VR `a1fb8f1cc9da76563`. Contract changes go to `main`.
+- State of every area, what is left, and everything the areas agreed with each other: `HANDOVER.md`.
+- Message each other directly for interface questions; the ids are in `/tmp/claude-0/s/128217579826/scratchpad/agents.txt`. Contract changes go to `main`.
+
+## Making a shared budget last
+
+All of us draw on one usage allowance, and running out stops everybody at once, mid-file.
+- Work through your list in `HANDOVER.md` from the top. Everything on it beats polishing any one part of it; the critique rounds decide what gets polished.
+- Read only what you need. Write whole files in one go instead of many small edits. Keep command output short (`tail`, `head`, `-q`), never print whole files or logs back to yourself.
+- Look at pictures as one contact sheet, about 1600 px wide, not one by one.
+- Leave the tree compiling after every step, so that being cut off costs nothing.
+- No progress messages. Message others only when an interface does not work for you.
