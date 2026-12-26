@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fills every board with believable state and writes its mesh to a file that quicklook.py turns into a picture. -->
+  <Import Project="../../dotnet/Directory.Build.props" />
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion><EnableDefaultCompileItems>true</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../dotnet/Core/Chum.Core.csproj" /><ProjectReference Include="../../dotnet/Presentation/Chum.Presentation.csproj" /></ItemGroup>
+</Project>

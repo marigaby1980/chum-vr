@@ -1,5 +1,19 @@
 {
   "name": "Chum.Game",
-  "references": ["Chum.Core", "Chum.Net", "Chum.Presentation", "Chum.Rendering", "Chum.Voice", "GorillaLocomotion", "Unity.InputSystem", "Unity.XR.Management", "Unity.XR.OpenXR", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+  "references": [
+    "Chum.Core",
+    "Chum.Net",
+    "Chum.Presentation",
+    "Chum.Rendering",
+    "Chum.Voice",
+    "Chum.Audio",
+    "Chum.Relay",
+    "GorillaLocomotion",
+    "Unity.InputSystem",
+    "Unity.XR.Management",
+    "Unity.XR.OpenXR",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
   "autoReferenced": true
 }

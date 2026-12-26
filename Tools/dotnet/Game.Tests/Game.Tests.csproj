@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the headset-side game code for real, on a small stand-in for UnityEngine (FakeUnity/). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion><EnableDefaultCompileItems>true</EnableDefaultCompileItems><IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS0660;CS0661;CS0108;CS0067;CS0414;CS0169;CS0649;CS8632</NoWarn>
+    <Original>$(Assets)ThirdParty/GorillaLocomotion/Original~/Player.cs</Original>
+    <OriginalCopy>$(BaseIntermediateOutputPath)OriginalPlayer.cs</OriginalCopy>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" /><PackageReference Include="xunit" Version="2.9.*" /><PackageReference Include="xunit.runner.visualstudio" Version="2.8.*" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Chum.Core.csproj" /><ProjectReference Include="../Net/Chum.Net.csproj" /><ProjectReference Include="../Presentation/Chum.Presentation.csproj" />
+    <Compile Include="$(Assets)ThirdParty/GorillaLocomotion/*.cs" LinkBase="GorillaLocomotion" />
+  </ItemGroup>
+  <!-- The untouched original, in its own namespace, so the two can race each other over the same ground. -->
+  <Target Name="CopyOriginal" BeforeTargets="CoreCompile" Inputs="$(Original);$(MSBuildProjectFile)" Outputs="$(OriginalCopy)">
+    <WriteLinesToFile File="$(OriginalCopy)" Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('$(Original)').Replace('namespace GorillaLocomotion', 'namespace OriginalLocomotion').Replace('GetComponent&lt;Surface&gt;', 'GetComponent&lt;GorillaLocomotion.Surface&gt;').Replace('Surface gorillaSurface', 'GorillaLocomotion.Surface gorillaSurface'))))" Overwrite="true" />
+  </Target>
+  <ItemGroup><Compile Include="$(OriginalCopy)" Link="OriginalPlayer.cs" /></ItemGroup>
+</Project>

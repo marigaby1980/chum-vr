@@ -1,0 +1,5 @@
+{
+  "name": "Chum.Relay",
+  "references": ["Chum.Core", "Chum.Net", "Unity.Networking.Transport", "Unity.Collections", "Unity.Burst", "Unity.Services.Core", "Unity.Services.Authentication", "Unity.Services.Multiplayer"],
+  "autoReferenced": true
+}
