@@ -31,3 +31,4 @@ Reply with at most 350 words: what exists now, how you verified it (commands and
 
 - Several of us build the same .NET projects at once. Run `export ChumOut=/tmp/chum-<your area>` before any `dotnet` command so output folders do not collide.
 - `Chum.Core` is called from the server thread and the Unity main thread at the same time when hosting: no static scratch buffers and no unlocked lazy caches in it.
+- Message each other directly for interface questions (SendMessage `to` these ids): SIM `a947869de6c2cfea1`, NET `aa57c869ec4cf6e3a`, CREATURES `ab5dd0865738ba6f2`, WORLDART `a130642a7cc5c6b82`, GFX `a187b9b42d3296f43`, VR `a1fb8f1cc9da76563`. Contract changes go to `main`.
