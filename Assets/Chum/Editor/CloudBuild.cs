@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using UnityEditor;
 using UnityEditor.Android;
@@ -18,8 +19,28 @@ namespace Chum.Editor
             Debug.Log("CHUM: setting the project up.");
             // A headset, and Meta's upload page, only take a build that is numbered higher than the one before: the minutes since 2026 began.
             PlayerSettings.Android.bundleVersionCode = (int)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes; Debug.Log("CHUM: this is build " + PlayerSettings.Android.bundleVersionCode + ".");
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Check();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Link(); Check();
             Debug.Log("CHUM: everything the build needs is in place.");
+        }
+
+        /// <summary>
+        /// Room codes go through Unity's online service, which wants to know the project a game belongs to. The files of this project do not say it,
+        /// because anybody may read them; the build service writes it into a note of its own. Without it everything but room codes works.
+        /// </summary>
+        static void Link()
+        {
+            const string note = "Assets/__UnityCloud__/Resources/UnityCloudBuildManifest.json.txt";
+            if (string.IsNullOrEmpty(Application.cloudProjectId) && File.Exists(note))
+            {
+                var id = Regex.Match(File.ReadAllText(note), "\"projectId\"\\s*:\\s*\"(?:[^\"/]*/)?([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\"");
+                var player = Unsupported.GetSerializedAssetInterfaceSingleton("PlayerSettings");
+                if (id.Success && player != null)
+                {
+                    var file = new SerializedObject(player); var field = file.FindProperty("cloudProjectId"); var on = file.FindProperty("cloudEnabled");
+                    if (field != null) field.stringValue = id.Groups[1].Value; if (on != null) on.boolValue = true; file.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets();
+                }
+            }
+            Debug.Log(string.IsNullOrEmpty(Application.cloudProjectId) ? "CHUM: this build knows no Unity project, so room codes will not work." : "CHUM: this build knows its Unity project, room codes can work.");
         }
 
         public static void Check()

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace Chum.Presentation
@@ -82,10 +83,12 @@ namespace Chum.Presentation
             new MaterialSpec { Name = "Ui", Shader = "Chum/Ui", CastsShadows = false, Textures = new[] { ("_MainTex", "Textures/Ui/ui_atlas") } },
         };
 
-        static (string, string)[] Creature(string set) => new[]
+        static (string, string)[] Creature(string set)
         {
-            ("_AlbedoTex", "Textures/Creatures/" + set + "_A"), ("_NormalTex", "Textures/Creatures/" + set + "_N"), ("_MaskTex", "Textures/Creatures/" + set + "_M"), ("_GlowTex", "Textures/Creatures/" + set + "_E"),
-        };
+            string at = "Textures/Creatures/" + set; var skin = new List<(string, string)> { ("_AlbedoTex", at + "_A"), ("_NormalTex", at + "_N"), ("_MaskTex", at + "_M") };
+            if (set is "ripjaw" or "hookmaw" or "leviathan") skin.Add(("_GlowTex", at + "_E")); // only the monsters glow; for all others the shader falls back to black
+            return skin.ToArray();
+        }
 
         /// <summary>
         /// The material a glTF file asks for by name. A name that is not in the table is a creature with its own texture set.

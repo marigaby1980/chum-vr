@@ -23,6 +23,8 @@ namespace Chum.Editor
     public static class ProjectSetup
     {
         public const string Scene = "Assets/Scenes/Main.unity", Loader = "UnityEngine.XR.OpenXR.OpenXRLoader", Quest = "com.unity.openxr.feature.metaquest";
+        /// <summary>Two ways to help a Quest: draw the rim of the lens more coarsely, and ask for steady speed. FrameGuard uses them.</summary>
+        const string Foveation = "com.unity.openxr.feature.foveatedrendering", Speed = "com.unity.openxr.feature.extension.performance_settings";
         /// <summary>What Meta takes for headset games: Android 12L at least (every Quest since the second has it), made for Android 14.</summary>
         const int OldestAndroid = 32, MetaAndroid = 34;
         static readonly string[] questControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.metaquestplus", "com.unity.openxr.feature.input.metaquestpro" };
@@ -67,7 +69,7 @@ namespace Chum.Editor
             var android = NamedBuildTarget.Android; PlayerSettings.colorSpace = ColorSpace.Linear;
             if (PlayerSettings.GetScriptingBackend(android) != ScriptingImplementation.IL2CPP) PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64; PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)OldestAndroid; PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)MetaAndroid; PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
-            PlayerSettings.Android.forceInternetPermission = true; PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity; PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft; PlayerSettings.runInBackground = true;
+            PlayerSettings.Android.forceInternetPermission = true; PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity; PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft; PlayerSettings.runInBackground = true; PlayerSettings.enableFrameTimingStats = true;
             if (PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android)) PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android); if (apis.Length != 1 || apis[0] != GraphicsDeviceType.Vulkan) PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             if (string.IsNullOrEmpty(PlayerSettings.GetApplicationIdentifier(android)) || PlayerSettings.GetApplicationIdentifier(android).StartsWith("com.DefaultCompany")) PlayerSettings.SetApplicationIdentifier(android, "com.chum.survival");
@@ -97,8 +99,10 @@ namespace Chum.Editor
             }
             EditorUtility.SetDirty(manager); EditorUtility.SetDirty(all);
 
-            FeatureHelpers.RefreshFeatures(group); foreach (string id in quest ? controllers.Append(Quest) : controllers) { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, id); if (f == null || f.enabled) continue; f.enabled = true; EditorUtility.SetDirty(f); }
+            FeatureHelpers.RefreshFeatures(group); foreach (string id in quest ? controllers.Concat(new[] { Quest, Foveation, Speed }) : controllers) { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, id); if (f == null || f.enabled) continue; f.enabled = true; EditorUtility.SetDirty(f); }
             var open = OpenXRSettings.GetSettingsForBuildTargetGroup(group); if (open != null) { open.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced; if (quest) open.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None; EditorUtility.SetDirty(open); }
+            // Without this the game would ask every owner of a Quest Pro whether it may watch their eyes.
+            var lens = quest ? FeatureHelpers.GetFeatureWithIdForBuildTarget(group, Foveation) : null; if (lens != null) { var so = new SerializedObject(lens); var eyes = so.FindProperty("useEyeTracking"); if (eyes != null && eyes.boolValue) { eyes.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(lens); } }
             // Whatever else this version of the package wants and can put right by itself.
             foreach (var rule in Issues(group)) if (rule.error && rule.fixIt != null && rule.fixItAutomatic) try { rule.fixIt(); } catch (Exception e) { Debug.LogWarning("Could not put this right: " + rule.message + " " + e.Message); }
         }

@@ -78,7 +78,7 @@ namespace ShotDump
         string Texture(string file)
         {
             string path = "Assets/Chum/Resources/Chum/" + file + ".png";
-            if (!File.Exists(Path.Combine(Resources, file + ".png"))) { if (!file.EndsWith("_E")) Missing.Add(Path.GetFileName(file)); return file.EndsWith("_E") ? "black" : file.EndsWith("_N") ? "bump" : file.EndsWith("_M") ? "grey" : "white"; }
+            if (!File.Exists(Path.Combine(Resources, file + ".png"))) { Missing.Add(Path.GetFileName(file)); return file.EndsWith("_E") ? "black" : file.EndsWith("_N") ? "bump" : file.EndsWith("_M") ? "grey" : "white"; }
             if (!textures.ContainsKey(file)) textures[file] = new Dictionary<string, object> { ["file"] = path, ["srgb"] = IsSrgb(file), ["repeat"] = !IsClamped(file) };
             return file;
         }
@@ -99,6 +99,7 @@ namespace ShotDump
             if (!shaders.Contains(spec.Shader)) { Missing.Add("shader " + spec.Shader); return false; }
             if (materials.ContainsKey(spec.Name)) return true;
             var m = new Dictionary<string, object> { ["shader"] = spec.Shader, ["values"] = spec.Values.ToDictionary(v => v.property, v => Four(v.value)), ["textures"] = spec.Textures.ToDictionary(t => t.property, t => Texture(t.file)) };
+            var bound = (Dictionary<string, string>)m["textures"]; if (!bound.ContainsKey("_GlowTex")) bound["_GlowTex"] = "black"; // what the shader falls back to in Unity
             if (spec.Queue >= 0) m["queue"] = spec.Queue;
             materials[spec.Name] = m;
             return true;

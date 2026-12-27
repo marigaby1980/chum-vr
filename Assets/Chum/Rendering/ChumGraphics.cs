@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Chum.Presentation;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 
@@ -34,6 +35,14 @@ namespace Chum.Rendering
             var cube = new Texture3D(n, n, n, GraphicsFormat.R8G8_UNorm, TextureCreationFlags.None) { name = "Cloud noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
             cube.SetPixelData(noise.bytes, 0); cube.Apply(false, true);
             Shader.SetGlobalTexture("_ChumCloudNoise", cube);
+        }
+
+        /// <summary>Fewer pixels and shorter shadows, for a graphics chip that cannot keep up. Not in the editor, where this would be written into the project.</summary>
+        public static void Soften(float sharpness, float shadows)
+        {
+            if (Application.isEditor || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset now)) return;
+            if (!Mathf.Approximately(now.renderScale, sharpness)) now.renderScale = sharpness;
+            if (!Mathf.Approximately(now.shadowDistance, shadows)) now.shadowDistance = shadows;
         }
 
         internal static Texture2D Load(string file)
