@@ -7,6 +7,8 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Assets>$(MSBuildThisFileDirectory)../../Assets/</Assets>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- No compiler server left behind: it would inherit the lock that heavy jobs share and never give it back. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
     <NoWarn>$(NoWarn);CS1591;CS0649;CS0169</NoWarn>
     <!-- Builders working in parallel each set ChumOut (e.g. export ChumOut=/tmp/chum-net) so their builds do not collide. -->
     <ChumOut Condition="'$(ChumOut)' == ''">/tmp/chum</ChumOut>

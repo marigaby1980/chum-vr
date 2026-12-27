@@ -61,3 +61,11 @@ The first builders were cut off by a usage limit. What they finished is in the t
 ## The ten shots
 
 `beach_day` camp beach in the morning, session board on the mast, palms, lagoon, two other apes. `raft_dusk` a proper raft under sail at sunset with a crew and a lantern. `hunted` at the surface, fins closing in, the raft edge just out of reach and a friend holding out a hand. `underwater` below the surface looking down: Ripjaws rising, light shafts, a Hookmaw's lure in the dark. `gore_death` an ape coming apart in the middle of the pack. `hunt` a harpooned Hookmaw breaching beside the raft, rope taut, ballista manned. `butcher` carcass alongside, knife in hand, deck covered. `pack_open` first person, pack board open with 3D items in the slots. `crafting` first person at the workbench, craft board open. `storm_night` the Leviathan rising over a small lantern-lit raft in rain and lightning.
+
+## Hook-ups
+
+The drawing code offers these calls; Chum.Game has to use them:
+- `WorldView.Ready` turns true once the ground near the eye is drawn and solid; ground and scenery are built on worker threads, so hold the fade and the rig until then.
+- Boards: place item models with `Chum.Presentation.ItemFit.OnBoard(element, boundsMin, boundsMax)` as the local matrix (the preview does). It makes them a flat relief leaning towards the reader; Ui.shader leans the numbers the same way. Without it icons drift off their cells towards the edges.
+- `ChumMaterials.Wake(gameObject, 1)` lights the gland inside a burning lantern or lantern post; 0 puts it out.
+- With the board 0.5 m ahead of the eyes, a player standing at arm's length of the workbench has the bench cutting through it: hang it a little higher or nearer when a bench is that close.

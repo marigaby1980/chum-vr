@@ -232,10 +232,19 @@ sealed class Ape
         double end = g.T + seconds; g.Until(() => !g.State.Monsters.TryGetValue(id, out var m) || m.Action == MonsterAction.Carcass, 15);
         while (g.T < end && Alive && g.State.Monsters.TryGetValue(id, out var m) && m.ButcherStage < 4)
         {
-            if (Raft == 0 || (Vector3.Distance(m.Position, Head) > 2.4f + MonsterTable.Get(m.Kind).BodyRadius && !PaddleTo(() => m.Position, 2.2f + MonsterTable.Get(m.Kind).BodyRadius, 90))) return false;
-            Hold(knife); Do(ClientCommand.Butcher(id, Hand.Right, Vector3.Zero)); g.Run(0.4);
+            float r = MonsterTable.Get(m.Kind).BodyRadius, reach = 2.6f + r * 0.5f; var hide = Hide(m); Vector3 World() => m.Position + Vector3.Transform(Hide(m), m.Rotation);
+            if (Raft == 0 || (Vector3.Distance(World(), Head) > reach && !PaddleTo(World, reach - 0.8f, 90))) return false;
+            Hold(knife); Do(ClientCommand.Butcher(id, Hand.Right, hide)); g.Run(0.4);
         }
         return !g.State.Monsters.TryGetValue(id, out var left) || left.ButcherStage == 4;
+    }
+
+    /// <summary>The nearest place on the skin of a floating body, in the body's own space: that is where a player puts the knife, not into its middle.</summary>
+    Vector3 Hide(MonsterState m)
+    {
+        var def = MonsterTable.Get(m.Kind); var l = Vector3.Transform(Head - m.Position, Quaternion.Conjugate(m.Rotation));
+        var side = SimMath.SafeNormalize(new Vector3(l.X, l.Y, 0), Vector3.UnitY) * (def.BodyRadius * 0.9f);
+        return new Vector3(side.X, side.Y, Math.Clamp(l.Z, def.HeadLength - def.Length * 0.8f, 0));
     }
 }
 

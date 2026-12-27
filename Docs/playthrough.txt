@@ -22,25 +22,25 @@ Nothing is given to it, and the tester's commands are switched off.
 04:41  Puts the paddle down. With the sail furled the raft drifts 13 m in 20 s, with the sail up it makes 22 m towards the north-west (wind 5.1 m/s towards the north).
 04:44  Jumps in next to the raft and splashes. After 3.9 seconds there are 7 fins around, so out again.
 04:48  Kills a Ripjaw with 2 stabs of a wooden spear, standing on the raft. Health 100.
-04:53  Paddles over and cuts it up. In the pack now: 13 wood, 8 stone, 2 coconut, 3 raw meat, 4 bone, 1 hide, 3 ripjaw tooth, 3 rope, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear.
-05:30  Paddles home and beaches the raft.
-05:48  Cooks 3 pieces of meat and eats one: food 62 to 100. Drinks a coconut: water 84.
-05:57  Builds a workbench next to the fire and saws the first 4 planks. It is 15:57.
-05:57  Now what the game warns about: Bobo wades in, swims out and stays there.
-06:19  1.0 s in the water: noticed. Shapes come up from the dark.
-06:22  3.9 s: 7 fins are circling.
-06:25  6.5 s: the safe time is over.
-06:25  6.5 s: bitten for 18. Health 82.
-06:26  7.3 s: bitten for 18. Health 64.
-06:26  8.1 s: bitten for 18, and that was the right leg. Health 45.
-06:27  8.8 s: bitten for 18, and that was the left leg. Health 26.
-06:28  9.5 s: bitten for 18. Health 5.
+04:52  Paddles over and cuts it up. In the pack now: 13 wood, 8 stone, 2 coconut, 3 raw meat, 4 bone, 1 hide, 3 ripjaw tooth, 3 rope, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear.
+05:29  Paddles home and beaches the raft.
+05:47  Cooks 3 pieces of meat and eats one: food 62 to 100. Drinks a coconut: water 84.
+05:56  Builds a workbench next to the fire and saws the first 4 planks. It is 15:56.
+05:56  Now what the game warns about: Bobo wades in, swims out and stays there.
+06:18  1.0 s in the water: noticed. Shapes come up from the dark.
+06:21  3.9 s: 7 fins are circling.
+06:24  6.5 s: the safe time is over.
+06:24  6.5 s: bitten for 18, and that was the right leg. Health 82.
+06:25  7.3 s: bitten for 18. Health 63.
+06:25  8.1 s: bitten for 18, and that was the left leg. Health 44.
+06:26  8.8 s: bitten for 18, and that was the left arm. Health 23.
+06:27  9.5 s: bitten for 18. Health 3.
 06:28  10.2 s: bitten for 18. Health 0.
 06:28  Eaten by Ripjaws after a life of 6.5 minutes. Everything it carried is floating in a bag.
 06:36  Wakes up on the beach 8.0 s later with empty hands, all limbs back, health 100.
-07:22  Swims 13 m out to the bag, empties it and is back on the beach 8.9 s after the splash, having used 88% of the safe time. Not a scratch: health 100.
-07:22  Has back what was in the bag: 2 wood, 4 stone, 1 coconut, 4 bone, 1 hide, 3 ripjaw tooth, 1 rope, 4 plank, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear, 2 cooked meat.
-07:22  End of part 1. 1 Ripjaw killed, eaten 1 time, 1 raft on the beach.
+07:21  Swims 13 m out to the bag, empties it and is back on the beach 8.9 s after the splash, having used 88% of the safe time. Not a scratch: health 100.
+07:21  Has back what was in the bag: 2 wood, 4 stone, 1 coconut, 4 bone, 1 hide, 3 ripjaw tooth, 1 rope, 4 plank, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear, 2 cooked meat.
+07:21  End of part 1. 1 Ripjaw killed, eaten 1 time, 1 raft on the beach.
 
 PART 2: THREE APES AND THE LEVIATHAN
 To keep this short the tester's commands hand out the building materials, call the Leviathan and skip the voyage home.
@@ -54,4 +54,7 @@ Building, loading, aiming, shooting, cutting up, climbing and lighting the beaco
 00:30  The Leviathan has 22% of its health left after 7 hits. The raft has lost 0 squares.
 00:36  It comes for the raft, jaws open.
 00:38  The Leviathan is dead: 15 bolts shot, 12 hits, 31 s of fighting, 0 squares of raft lost.
-04:08  STOPPED HERE: did not get the heart
+01:14  Bobo cuts it open: 6 scales, 2 fangs and the heart, still beating.
+01:14  Back on the beach (this is where the voyage home was skipped).
+01:42  Climbs to the idol on the peak, 31 m up, in 28 s.
+01:43  Puts the heart into the idol. The beacon burns. The game is won.

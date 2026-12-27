@@ -1,0 +1,2 @@
+# No build processes left behind after a build, for the same reason as in Directory.Build.props
+-nodeReuse:false
