@@ -244,7 +244,7 @@ namespace ShotDump
             s.World.Hour = s.Get("hour", 15.2f); s.World.WindSpeed = 4; s.World.WindHeading = 0.9f; s.World.Storm01 = 0.02f;
             float yaw = 0.2f; var r = Ship(s, new Vector3(60, 0, -380), yaw, false, 0.1f); r.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
             var fish = s.Monster(MonsterKind.Ripjaw, r.ToWorld(new Vector3(2.72f, -0.10f, 1.75f)), r.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.10f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1.9f), 1.5f, MonsterAction.Carcass); fish.ButcherStage = (byte)s.Get("stage", 2); fish.Health01 = 0;
-            for (int i = 0; i < 4; i++) fish.Wounds.Add(new WoundMark { Position = new Vector3(0.12f, -0.10f + 0.04f * i, -0.35f - 0.38f * i), Radius = s.Get("wound", 0.22f), Bornf = (float)s.Now - 2 });
+            for (int i = 0; i < 4; i++) fish.Wounds.Add(new WoundMark { Position = new Vector3(0.12f, -0.10f + 0.04f * i, -0.35f - 0.38f * i), Radius = s.Get("wound", 0.09f), Bornf = (float)s.Now - 2 });
             var me = Aboard(s, r, 1, "Mango", Cocoa, new Vector3(1.55f, 0, -0.2f), 1.45f, 0.35f); s.Self = 1; me.HeldR = new ItemStack(ItemId.BoneKnife); me.Pose.Flags = 0;
             me.Pose.HandR = new Vector3(2.02f, 0.40f, -0.32f); me.Pose.HandRRot = Stage.Fist(false, new Vector3(0.35f, 0.85f, 0.35f), new Vector3(1, 0, 0.1f)); me.Pose.HandL = new Vector3(2.0f, 0.27f, 0.18f); me.Pose.HandLRot = Stage.Palm(new Vector3(1, 0.1f, 0.1f), new Vector3(0, 1, 0.2f));
             var pal = Aboard(s, r, 2, "Biscuit", Ginger, new Vector3(1.45f, 0, 1.55f), 1.9f, 0.4f); pal.HeldR = new ItemStack(ItemId.RawMeat); pal.Pose.HandR = new Vector3(1.75f, 0.42f, 1.30f);
@@ -257,7 +257,7 @@ namespace ShotDump
         static void GoreDeath(Stage s)
         {
             s.World.Hour = s.Get("hour", 14.5f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; s.World.Storm01 = 0.05f;
-            var eye = new Vector3(60, -2.75f, -380); var f = Vector3.Normalize(new Vector3(0.35f, 0, 1)); var side = new Vector3(f.Z, 0, -f.X); var centre = eye + f * s.Get("near", 1.55f) + Vector3.UnitY * 0.95f;
+            var eye = new Vector3(60, -2.75f, -380); var f = Vector3.Normalize(new Vector3(0.35f, 0, 1)); var side = new Vector3(f.Z, 0, -f.X); var centre = eye + f * s.Get("near", 1.85f) + Vector3.UnitY * 0.95f;
             var victim = new PlayerState { Id = 2, Name = "Biscuit", FurColor = Ginger, Hunt = HuntPhase.Swarm, Life = LifeState.Dying, LifeChangedAt = s.Now - 2.1, Health = 0, LostLimbs = LimbFlags.LegLeft | LimbFlags.ArmRight };
             victim.Pose.Head = centre + Vector3.UnitY * 0.25f; victim.Pose.HeadRot = Swim(-f + side * 0.5f + Vector3.UnitY * 0.3f); victim.Pose.HandL = centre - side * 0.5f + Vector3.UnitY * 0.45f; victim.Pose.HandR = centre + side * 0.4f; victim.Pose.HandLRot = victim.Pose.HandRRot = Swim(Vector3.UnitY + f * 0.2f); victim.Pose.Flags = PoseFlags.Swimming | PoseFlags.HeadUnderwater; s.World.Players[2] = victim;
             victim.Wounds.Add(new WoundMark { Position = new Vector3(0.05f, 0.22f, 0.10f), Radius = 0.10f, Bornf = (float)s.Now - 1.5f }); victim.Wounds.Add(new WoundMark { Position = new Vector3(-0.08f, 0.32f, 0.06f), Radius = 0.07f, Bornf = (float)s.Now - 0.8f });

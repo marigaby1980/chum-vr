@@ -21,8 +21,6 @@ namespace Chum.Presentation
         public readonly Vector4[] Color = new Vector4[Max];
         public int Count { get; private set; }
 
-        public void Begin() => count = 0;
-
         /// <summary>Color is linear radiance on a white surface one metre away.</summary>
         public void Add(Vector3 position, Vector3 color, float range)
         {
@@ -32,7 +30,7 @@ namespace Chum.Presentation
             offered[Offered - 1] = l;
         }
 
-        /// <summary>Pick the brightest as seen from the eye.</summary>
+        /// <summary>Pick the brightest as seen from the eye, out of everything added since the last call.</summary>
         public void Finish(Vector3 eye)
         {
             for (int i = 0; i < count; i++)
@@ -53,6 +51,7 @@ namespace Chum.Presentation
                 Color[i] = new Vector4(offered[i].Color * fade, 1);
             }
             for (int i = Count; i < Max; i++) { Position[i] = new Vector4(0, -1000, 0, 1); Color[i] = Vector4.Zero; }
+            count = 0;                                  // the next frame offers its lights afresh
         }
 
         /// <summary>An unsteady flame: 0.75 to 1.15, different for every seed.</summary>

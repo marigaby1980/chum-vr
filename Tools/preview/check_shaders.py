@@ -35,6 +35,16 @@ def combos(p, tier, quick):
     return [(k, s) for k in out for s in ([[stereo]] if quick else [[], [stereo]])]
 
 
+# DXC takes these as names, but Unity compiles for Direct3D 11, Vulkan and GLES with FXC, which does not.
+RESERVED = ("pass technique technique10 technique11 point line triangle lineadj triangleadj sample compile stateblock stateblock_state asm asm_fragment "
+            "texture sampler shared export precise snorm unorm interface class namespace template typedef string vector matrix pixelshader vertexshader").split()
+
+
+def reserved_words(text):
+    code = re.sub(r"//[^\n]*|/\*.*?\*/|^\s*#[^\n]*", "", text, flags=re.S | re.M)
+    return [f"uses the word '{w}', which Unity's shader compiler keeps for itself" for w in RESERVED if re.search(r"(?<![\w.])" + w + r"(?!\w)", code)]
+
+
 def source_rules(sh, p):
     text = p.source
     folder = cc.SHADERS
@@ -50,7 +60,7 @@ def source_rules(sh, p):
     text_parts = [text]
     expand(text)
     full = "\n".join(text_parts)
-    bad = []
+    bad = reserved_words(full)
     if p.name != "Clouds":
         if "UNITY_VERTEX_OUTPUT_STEREO" not in full or "UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO" not in full:
             bad.append("does not pass the eye index on (UNITY_VERTEX_OUTPUT_STEREO)")

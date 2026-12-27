@@ -193,7 +193,7 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
 
     half3 dry = 0.86 * (sun * saturate(dot(big, L) * 0.8 + 0.2) * shade + day);
     half3 c = mirror * fresnel + road + body;
-    half pass = 1 - fresnel;
+    half passing = 1 - fresnel;
 
     ChumMedium(P, P.y - 1e-3, through, add);
 #if defined(CHUM_DESKTOP)
@@ -201,12 +201,12 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     float2 bend = mul((float3x3)UNITY_MATRIX_V, N - big * 0.4 - float3(0, 0.6, 0)).xy * (0.42 * saturate(depth * 0.7) / (1 + dist * 0.35));
     float2 bent = clamp(uv + bend, 0.001, 0.999);
     if (LinearEyeDepth(SampleSceneDepth(bent), _ZBufferParams) < i.positionCS.w) bent = uv;
-    c = lerp(c + SampleSceneColor(bent) * (pass / max(through, 0.05)), dry, foam);
+    c = lerp(c + SampleSceneColor(bent) * (passing / max(through, 0.05)), dry, foam);
     // The haze between here and the eye is already in what the opaque texture holds.
-    return half4(ChumFinish(c * through + add - add * pass * (1 - foam)), 0);
+    return half4(ChumFinish(c * through + add - add * passing * (1 - foam)), 0);
 #else
     c = lerp(c, dry, foam);
-    half keep = pass * (1 - foam);
+    half keep = passing * (1 - foam);
     return half4(ChumFinish(c * through + add * (1 - keep)), keep);
 #endif
 }

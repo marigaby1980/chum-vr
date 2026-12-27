@@ -81,7 +81,7 @@ half WoundAt(float3 p, half ragged, out half fresh, out half lip, out half aroun
         lip = max(lip, saturate(1 - abs(d - 1.02) * 9));
         if (k > deep) { deep = k; fresh = exp(-age[i] / 45); }
         fresh = max(fresh, saturate(1.6 - d) * 0.6 * exp(-age[i] / 45));
-        around = max(around, saturate((2.6 - d) * 0.7) * exp(-age[i] / 120));
+        around = max(around, saturate((1.8 - d) * 0.9) * exp(-age[i] / 120));
     }
     return deep;
 }
@@ -135,7 +135,7 @@ half4 CreatureFrag(Varyings i) : SV_Target
     // ---- blood and water on top
     float over = P.y - i.positionWS.w;
     half wet = max(look.z, max(saturate(1 - over * 2.5), saturate(_ChumTime.z * 2.5 - 1) * 0.7));
-    half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.70 * around;     // hide sheds it, fur soaks it up
+    half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.55 * around;     // hide sheds it, fur soaks it up
     // It runs: long streaks down the flanks, so that hide always shows between them.
     half run = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 1.3, i.bind.y * 0.30 + i.bind.x * 0.2)).r;
     half k = saturate((blood * 1.05 - run * 0.95 - noise.a * 0.30 + 0.04) * 4) * saturate(blood * 4) * (over < -0.3 ? 0.35 : 1);

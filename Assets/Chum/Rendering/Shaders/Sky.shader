@@ -130,7 +130,12 @@ Shader "Chum/Sky"
                         c = lerp(c, c + face * 1.55, disc * show);
                         c += half3(0.42, 0.55, 0.78) * (show * (0.10 * exp(-am * 13) + 0.05 * exp(-am * 3.5))) * _ChumTime.w;
                     }
-                    half4 cloud = ChumCloudLayer(d, 0);
+                    // Just off the sharpest mip: that melts the sampling pattern of the bake.
+                    #if defined(CHUM_QUEST)
+                    half4 cloud = ChumCloudLayer(d, 1.0);
+                    #else
+                    half4 cloud = ChumCloudLayer(d, 0.9);
+                    #endif
                     half silver = exp(-ang * 5) * saturate(cloud.a * (1 - cloud.a) * 4);
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
                     if (_ChumFlash.w > 0.01) c += ChumFlashGlow(d) + half3(0.80, 0.86, 1.2) * (_ChumFlash.w * Strike(d));

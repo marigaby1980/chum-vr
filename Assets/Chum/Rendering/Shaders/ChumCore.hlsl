@@ -111,10 +111,10 @@ void ChumBloodFog(float3 from, float3 d, float s, float start, inout half3 throu
     half3 light = _ChumWaterGlow.w * lit / tau;
     // Never quite opaque: teeth and limbs in the red are worse than a red wall.
     tau = 2.0 * (1 - exp(-tau * 0.75));
-    half3 pass = exp(-tau * half3(0.42, 1.25, 1.10));
-    half3 red = half3(0.30, 0.010, 0.011) * light * (1 - pass);
-    add = add * pass + red * (0.35 + 0.65 * exp(-tau * 0.5));
-    through *= pass;
+    half3 passing = exp(-tau * half3(0.42, 1.25, 1.10));
+    half3 red = half3(0.30, 0.010, 0.011) * light * (1 - passing);
+    add = add * passing + red * (0.35 + 0.65 * exp(-tau * 0.5));
+    through *= passing;
 }
 
 /// Everything between the eye and P as "colour * through + add". water = height of the surface above or below P.

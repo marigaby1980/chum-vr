@@ -189,11 +189,13 @@ namespace ShotDump
             {
                 var m = Model("ape"); var a = AnimatorOf(p); if (m == null || a == null || a.RootScale == 0) continue;
                 Posed(m, a, LookOf(a, p.Wounds, p.FurColor, p.Pose.Head), p.Id == Self ? n => n.Name.StartsWith("ape_head") : null, p.Pose.Head);
+                if (p.LostLimbs != LimbFlags.None && Model(CreatureParts.Stumps) != null) Posed(Model(CreatureParts.Stumps), a, LookOf(a, p.Wounds, p.FurColor, p.Pose.Head), n => !CreatureParts.Shows(n.Name, p.LostLimbs), p.Pose.Head);
                 for (int slot = 0; slot < 2; slot++) Worn(slot == 0 ? p.WornBack : p.WornBody, a);
             }
             foreach (var c in World.Monsters.Values)
             {
                 var m = Model(MonsterTable.Get(c.Kind).Model); var a = AnimatorOf(c); if (m == null || a == null) continue;
+                if (CreatureParts.OnlyRibs(a.Look) && Model(CreatureParts.Ribs(m.Name)) != null) { Rigid(CreatureParts.Ribs(m.Name), Place(a.RootPosition, a.RootRotation, a.RootScale)); continue; }
                 Posed(m, a, LookOf(a, c.Wounds, 0, c.Position), null, c.Position);
 #if CREATURES
                 if (a is MonsterAnimator ma && ma.GutCount > 1) { var g = Tubes.NewGuts(ma.GutCount); Tubes.Along(g, ma.Guts.AsSpan(0, ma.GutCount), ma.GutRadius, Tubes.GutSides, 0.28f, 0, 1); Out.Draw(Materials.Find("Guts"), Out.Mesh(g), new[] { Matrix4x4.Identity }, 0, g.IndexCount); }

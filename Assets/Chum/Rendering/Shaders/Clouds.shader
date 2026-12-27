@@ -73,7 +73,7 @@ Shader "Hidden/Chum/Clouds"
                 float phase = lerp((1 - g2 * g2) / pow(max(1 + g2 * g2 - 2 * g2 * ca, 1e-3), 1.5), (1 - g1 * g1) / pow(max(1 + g1 * g1 - 2 * g1 * ca, 1e-3), 1.5), 0.42) * 0.25 * INV_PI;
                 half3 top = ChumAmbient(half3(0, 1, 0)), bottom = ChumAmbient(half3(0, -1, 0)) * 0.8, light = _ChumCloudLight.rgb;
                 float dt = (to - from) / steps, t = from + dt * frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));     // even noise: filtering hides it
-                float pass = 1; half3 sum = 0; float mid = 0, weight = 0;
+                float passing = 1; half3 sum = 0; float mid = 0, weight = 0;
                 for (int n = 0; n < steps; n++, t += dt)
                 {
                     float r = sqrt((Earth + 0.02) * (Earth + 0.02) + t * t + 2 * (Earth + 0.02) * t * d.y);
@@ -88,24 +88,24 @@ Shader "Hidden/Chum/Clouds"
                     float reach = exp(-depth) + 0.32 * exp(-depth * 0.22), powder = 1 - 0.55 * exp(-k * 7);
                     half3 src = light * (reach * powder * (phase * 5.2 + 0.20)) + lerp(bottom, top, 0.25 + 0.75 * h) * (0.62 + 0.25 * h);
                     float sigma = k * 7.5, step = exp(-sigma * dt);
-                    sum += src * (pass * (1 - step));
-                    mid += t * pass * (1 - step); weight += pass * (1 - step);
-                    pass *= step;
-                    if (pass < 0.01) { pass = 0; break; }
+                    sum += src * (passing * (1 - step));
+                    mid += t * passing * (1 - step); weight += passing * (1 - step);
+                    passing *= step;
+                    if (passing < 0.01) { passing = 0; break; }
                 }
                 // Distance takes the contrast out of the far ones.
                 float away = weight > 0 ? mid / weight : from;
                 half fade = exp(-away * (0.030 + 0.03 * _ChumCloudShape.z));
                 half3 air = ChumSkyColor(float3(d.x, max(d.y, 0.01), d.z));
-                sum = lerp(air * (1 - pass), sum, fade);
+                sum = lerp(air * (1 - passing), sum, fade);
 
                 // Mares' tails, far above.
                 float hi = Ring(d.y, 9);
                 float2 q = d.xz * hi / 70 + _ChumCloudDrift.xy * 0.006;
                 half wisp = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(q.x * 0.7 + q.y * 0.3, q.y * 2.6 - q.x), 0).r * SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.45 + 0.2, 0).g;
                 half tail = smoothstep(0.30, 0.75, wisp) * 0.34 * saturate(d.y * 5) * (1 - _ChumCloudShape.z);
-                sum += (light * (0.16 + phase * 0.9) + top * 0.4) * tail * pass; pass *= 1 - tail;
-                return half4(sum, pass);
+                sum += (light * (0.16 + phase * 0.9) + top * 0.4) * tail * passing; passing *= 1 - tail;
+                return half4(sum, passing);
             }
             ENDHLSL
         }
