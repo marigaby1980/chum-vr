@@ -25,14 +25,16 @@ namespace Chum.Editor
 
         /// <summary>
         /// Room codes go through Unity's online service, which wants to know the project a game belongs to. The files of this project do not say it,
-        /// because anybody may read them; the build service writes it into a note of its own. Without it everything but room codes works.
+        /// because anybody may read them. The build service says it twice: in the environment variable CHUM_UNITY_PROJECT of the configuration, and
+        /// in a note of its own, which it only writes once the pre-export method is over. Without it everything but room codes works.
         /// </summary>
-        static void Link()
+        internal static bool Link()
         {
-            const string note = "Assets/__UnityCloud__/Resources/UnityCloudBuildManifest.json.txt";
-            if (string.IsNullOrEmpty(Application.cloudProjectId) && File.Exists(note))
+            const string note = "Assets/__UnityCloud__/Resources/UnityCloudBuildManifest.json.txt", number = "([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})";
+            if (string.IsNullOrEmpty(Application.cloudProjectId))
             {
-                var id = Regex.Match(File.ReadAllText(note), "\"projectId\"\\s*:\\s*\"(?:[^\"/]*/)?([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\"");
+                var id = Regex.Match(Environment.GetEnvironmentVariable("CHUM_UNITY_PROJECT") ?? "", "^" + number + "$");
+                if (!id.Success && File.Exists(note)) id = Regex.Match(File.ReadAllText(note), "\"projectId\"\\s*:\\s*\"(?:[^\"/]*/)?" + number + "\"");
                 var player = Unsupported.GetSerializedAssetInterfaceSingleton("PlayerSettings");
                 if (id.Success && player != null)
                 {
@@ -40,7 +42,7 @@ namespace Chum.Editor
                     if (field != null) field.stringValue = id.Groups[1].Value; if (on != null) on.boolValue = true; file.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets();
                 }
             }
-            Debug.Log(string.IsNullOrEmpty(Application.cloudProjectId) ? "CHUM: this build knows no Unity project, so room codes will not work." : "CHUM: this build knows its Unity project, room codes can work.");
+            bool known = !string.IsNullOrEmpty(Application.cloudProjectId); Debug.Log(known ? "CHUM: this build knows its Unity project, room codes can work." : "CHUM: this build does not know its Unity project yet; without it room codes will not work."); return known;
         }
 
         public static void Check()
@@ -53,7 +55,12 @@ namespace Chum.Editor
     sealed class BeforeEveryBuild : IPreprocessBuildWithReport
     {
         public int callbackOrder => -1000;
-        public void OnPreprocessBuild(BuildReport report) { if (report.summary.platform == BuildTarget.Android || BuildPipeline.GetBuildTargetGroup(report.summary.platform) == BuildTargetGroup.Standalone) CloudBuild.Check(); }
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.Android && BuildPipeline.GetBuildTargetGroup(report.summary.platform) != BuildTargetGroup.Standalone) return;
+            // Half an hour of a build machine for a game in which nobody can meet anybody would be a waste.
+            CloudBuild.Check(); if (!CloudBuild.Link() && Directory.Exists("Assets/__UnityCloud__")) throw new BuildFailedException("CHUM: the build service did not say which Unity project this game belongs to, so room codes could not work.");
+        }
     }
 
     /// <summary>Writes the manifest that really went into the game file to the log. A build machine's files are gone afterwards, its log is not.</summary>

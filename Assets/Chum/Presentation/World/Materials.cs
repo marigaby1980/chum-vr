@@ -92,6 +92,21 @@ namespace Chum.Presentation
         }
 
         /// <summary>
+        /// Every material that has to lie in the project: the table above, the clouds, whose shader is only ever asked for by name, one for each
+        /// creature that has textures, and one more for the inside of each creature that can be cut up. What is missing here is missing in the game.
+        /// </summary>
+        public static List<MaterialSpec> Everything(IEnumerable<string> creatureSets)
+        {
+            var all = new List<MaterialSpec>(All) { new MaterialSpec { Name = "Clouds", Shader = CloudShader } };
+            foreach (string set in creatureSets)
+            {
+                if (set == "gore_atlas") continue; all.Add(Find(char.ToUpperInvariant(set[0]) + set.Substring(1)));
+                if (set is "ripjaw" or "hookmaw" or "leviathan") all.Add(Find("carcass_" + set));
+            }
+            return all;
+        }
+
+        /// <summary>
         /// The material a glTF file asks for by name. A name that is not in the table is a creature with its own texture set.
         /// </summary>
         public static MaterialSpec Find(string name)

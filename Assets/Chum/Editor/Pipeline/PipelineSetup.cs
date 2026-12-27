@@ -80,13 +80,7 @@ namespace Chum.Editor.Pipeline
 
         // ------------------------------------------------------------------ materials
 
-        /// <summary>The material table, a creature for every texture set, and the clouds, whose shader is only ever asked for by name.</summary>
-        public static List<MaterialSpec> Table()
-        {
-            var all = new List<MaterialSpec>(Materials.All) { new MaterialSpec { Name = "Clouds", Shader = Materials.CloudShader } };
-            if (Directory.Exists(Creatures)) foreach (string f in Directory.GetFiles(Creatures, "*_A.png")) { string set = Path.GetFileNameWithoutExtension(f); set = set.Substring(0, set.Length - 2); if (set != "gore_atlas") all.Add(Materials.Find(char.ToUpperInvariant(set[0]) + set.Substring(1))); }
-            return all;
-        }
+        public static List<MaterialSpec> Table() => Materials.Everything(Directory.Exists(Creatures) ? Directory.GetFiles(Creatures, "*_A.png").Select(f => { string set = Path.GetFileNameWithoutExtension(f); return set.Substring(0, set.Length - 2); }) : Enumerable.Empty<string>());
 
         // These assets are what carries the shaders into a build, with instancing switched on; whoever draws may use them or make its own from the same table.
         static void Keep(MaterialSpec spec)

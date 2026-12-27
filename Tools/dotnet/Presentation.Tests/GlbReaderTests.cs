@@ -206,6 +206,19 @@ public class GlbReaderTests
     }
     static string SourceDir([System.Runtime.CompilerServices.CallerFilePath] string f = "") => Path.GetDirectoryName(f);
 
+    /// <summary>A material that no model brings along itself has to be made in Unity beforehand, or whatever wears it is not to be seen in the game.</summary>
+    [Fact]
+    public void EveryMaterialAModelAsksForIsMadeForUnity()
+    {
+        if (!Directory.Exists(ModelsFolder)) return;
+        var sets = Directory.GetFiles(Path.Combine(ModelsFolder, "../Textures/Creatures"), "*_A.png").Select(f => Path.GetFileNameWithoutExtension(f)[..^2]);
+        var made = Materials.Everything(sets).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); var bad = new SortedSet<string>();
+        foreach (var f in Directory.GetFiles(ModelsFolder, "*.glb"))
+            foreach (var mesh in GlbReader.Read(File.ReadAllBytes(f), Path.GetFileNameWithoutExtension(f)).Meshes)
+                foreach (var part in mesh.Parts) if (!made.Contains(Materials.Find(part.Material).Name)) bad.Add(Path.GetFileNameWithoutExtension(f) + ": " + part.Material);
+        Assert.True(bad.Count == 0, "No material is made for\n" + string.Join("\n", bad));
+    }
+
     [Fact]
     public void EveryModelInTheProjectLoads()
     {
