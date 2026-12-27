@@ -117,4 +117,18 @@ public sealed class HandLogicTests
     {
         var hand = Rot.Yaw(0.7f) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.4f); foreach (bool left in new[] { true, false }) { Rot.InHand(left, new Vector3(1, 2, 3), hand, out var p, out var q); ApeHands.ItemPose(left, new Vector3(1, 2, 3), hand, out var p2, out var q2); Assert.True(Vector3.Distance(p, p2) < 1e-4f); Assert.True(MathF.Abs(Quaternion.Dot(q, q2)) > 0.9999f); }
     }
+
+    sealed class Stick : ICreatureAnimator
+    {
+        public SkeletonDef Skeleton { get; } = new SkeletonDef { Names = new[] { "body", "tail" }, Parents = new[] { -1, 0 }, BindPosition = new[] { Vector3.Zero, new Vector3(0, 0, -2) }, BindRotation = new[] { Quaternion.Identity, Quaternion.Identity } };
+        public Vector3 RootPosition => new Vector3(10, 0, 0); public Quaternion RootRotation => Quaternion.Identity; public float RootScale => 2; public CreatureLook Look => default;
+        public BonePose[] Pose { get; } = { new BonePose { Rotation = Quaternion.Identity, Scale = 1 }, new BonePose { Position = new Vector3(1, 0, -2), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), Scale = 1 } };
+    }
+
+    [Fact]
+    public void Blood_leaves_the_tail_where_the_tail_is_and_not_a_tail_that_is_gone()
+    {
+        var beast = new Stick(); var spot = new Vector3(0, 0, -2.5f); Assert.True(Vector3.Distance(new Vector3(11, 0, -4), BodyPoint.Now(beast, spot)) < 1e-3f);
+        beast.Pose[1].Scale = 0; Assert.True(Vector3.Distance(new Vector3(10, 0, -5), BodyPoint.Now(beast, spot)) < 1e-3f);
+    }
 }

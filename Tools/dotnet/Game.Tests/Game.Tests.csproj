@@ -19,4 +19,7 @@
     <WriteLinesToFile File="$(OriginalCopy)" Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('$(Original)').Replace('namespace GorillaLocomotion', 'namespace OriginalLocomotion').Replace('GetComponent&lt;Surface&gt;', 'GetComponent&lt;GorillaLocomotion.Surface&gt;').Replace('Surface gorillaSurface', 'GorillaLocomotion.Surface gorillaSurface'))))" Overwrite="true" />
   </Target>
   <ItemGroup><Compile Include="$(OriginalCopy)" Link="OriginalPlayer.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/Chum/Tests/Editor/AssetNames.cs" Link="AssetNames.cs" />
+  </ItemGroup>
 </Project>

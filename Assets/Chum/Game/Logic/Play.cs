@@ -102,11 +102,11 @@ namespace Chum.Game
         public void Tell(in Card card) => Cards.Push(card, Time);
 
         /// <summary>No, and why. Quiet when the same thing is tried again and again.</summary>
-        public void Refuse(int hand, string why)
+        public void Refuse(int hand, string why, string sound = "ui_error")
         {
             Buzz(hand, 0.5f, 0.05f);
             if (Time - lastRefusal < 0.6f) return;
-            lastRefusal = Time; SoundHere("ui_error", 0.6f);
+            lastRefusal = Time; SoundHere(sound, 0.6f);
             if (!string.IsNullOrEmpty(why)) Tell(new Card { Title = "No.", Text = why, Icon = "icon_close", Color = UiTheme.Gold, Seconds = 2.5f, Group = 3 });
         }
     }

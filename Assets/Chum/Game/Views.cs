@@ -156,6 +156,9 @@ namespace Chum.Game
 
         void Landed(WorldItemState i) { if (play.Me == null || (i.ThrownBy != play.Me.Id && i.OwnerId != play.Me.Id)) return; for (int k = 0; k < flying.Count; k++) if (flying[k].Id == i.Stack.Id) { flying[k].Until = -1; return; } }
 
+        /// <summary>For the gore: where a spot on an animal's skin is right now.</summary>
+        public System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind) => beasts.TryGetValue(m.Id, out var v) && v.Seen > 0 ? BodyPoint.Now(v.Animator, bind) : m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
+
         void Beasts(WorldState w, double now, float dt)
         {
             foreach (var kv in w.Monsters)

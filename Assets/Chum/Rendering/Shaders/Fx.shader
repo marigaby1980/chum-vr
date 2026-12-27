@@ -58,7 +58,7 @@ Shader "Chum/Fx"
                 float behind = LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(i.positionCS)), _ZBufferParams);
                 fade = saturate((behind - i.positionCS.w) / max(i.uv.w * 0.7, 0.02));
             #endif
-                half3 sun = _MainLightColor.rgb, sky = ChumAmbient(half3(0, 1, 0));
+                half3 sun = _MainLightColor.rgb, sky = ChumAmbient(half3(0, 1, 0)) + _ChumFlash.w * half3(0.30, 0.36, 0.50);
                 float depth = i.positionWS.w - P.y;
                 if (depth > 0) { half3 k = exp(-_ChumWaterFade.rgb * depth); sun *= k; sky *= k; }
                 half forward = pow(saturate(dot(-V, _MainLightPosition.xyz)), 5);

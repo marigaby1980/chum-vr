@@ -33,6 +33,8 @@ Shader "Chum/Ui"
             {
                 Out o = (Out)0;
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                // What stands out from the board leans in towards a reader half a metre away, so it stays over its cell at the edges too.
+                i.positionOS.xy *= 1 + i.positionOS.z * 1.9;
                 o.positionCS = TransformObjectToHClip(i.positionOS.xyz);
                 o.local = i.local; o.shape = i.shape; o.atlas = i.atlas; o.fill = i.fill; o.edge = i.edge;
                 return o;

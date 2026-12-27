@@ -1,8 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
-using Chum.Core;
 using Chum.Game;
 using Chum.Presentation;
 using NUnit.Framework;
@@ -10,6 +7,7 @@ using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Chum.Tests
 {
@@ -17,44 +15,59 @@ namespace Chum.Tests
     public sealed class ProjectTests
     {
         static void Nothing(IEnumerable<string> missing, string what) { var l = missing.Distinct().OrderBy(x => x).ToList(); Assert.IsEmpty(l, l.Count + " " + what + ":\n" + string.Join("\n", l)); }
-        static IEnumerable<string> Code() => Directory.GetFiles("Assets/Chum", "*.cs", SearchOption.AllDirectories).Where(f => !f.Replace('\\', '/').Contains("/Tests/")).Select(File.ReadAllText);
-        static IEnumerable<string> Named(string pattern) => Code().SelectMany(t => Regex.Matches(t, pattern).Cast<Match>()).Select(m => m.Groups[1].Value).Distinct();
+        static bool Model(string n) => Resources.Load<GameObject>("Chum/Models/" + n) != null;
+        static bool Sound(string n) => Resources.Load<AudioClip>("Chum/Audio/" + n) != null || Resources.Load<AudioClip>("Chum/Audio/" + n + "_1") != null;
+
+        [Test] public void Every_model_is_there() => Nothing(AssetNames.Models().Where(n => !Model(n)), "models are missing from Assets/Chum/Resources/Chum/Models");
+        [Test] public void Every_sound_is_there() => Nothing(AssetNames.Sounds(".").Where(n => !Sound(n)), "sounds are missing from Assets/Chum/Resources/Chum/Audio");
 
         [Test]
-        public void Every_model_is_there()
-        {
-            var names = new List<string> { "ape", "chum_bag", "flotsam_crate", "flotsam_barrel" };
-            names.AddRange(ItemTable.All.Select(i => i.Model)); names.AddRange(CellTable.All.SelectMany(c => new[] { c.Model, c.Model + "_damaged" })); names.AddRange(StructureTable.All.Select(s => s.Model)); names.AddRange(MonsterTable.All.Select(m => m.Model));
-            names.AddRange(NodeTable.All.SelectMany(n => n.Models)); names.AddRange(NodeTable.All.Select(n => NodeTable.DepletedModel(n.Kind))); names.AddRange(WorldGen.Props.Select(p => p.Model));
-            Nothing(names.Where(n => !string.IsNullOrEmpty(n) && Resources.Load<GameObject>("Chum/Models/" + n) == null), "models are missing from Assets/Chum/Resources/Chum/Models");
-        }
-
-        [Test]
-        public void Every_sound_is_there()
-        {
-            var names = Named("(?:Sound|SoundHere|SoundBank\\.\\w+|Play|PlayHere|PlayOn|Loop)\\((?:[^\"()]*\\? )?\"([a-z][a-z0-9_]+)\"").Concat(Named("sound = \"([a-z][a-z0-9_]+)\""));
-            Nothing(names.Where(n => Resources.Load<AudioClip>("Chum/Audio/" + n) == null && Resources.Load<AudioClip>("Chum/Audio/" + n + "_1") == null), "sounds are missing from Assets/Chum/Resources/Chum/Audio");
-        }
-
-        [Test]
-        public void The_lettering_has_every_icon()
+        public void Every_icon_is_there()
         {
             Assert.IsNotNull(Resources.Load<Texture2D>("Chum/Textures/Ui/ui_atlas"), "ui_atlas.png is missing."); var data = Resources.Load<TextAsset>("Chum/Textures/Ui/ui_metrics"); Assert.IsNotNull(data, "ui_metrics.bytes is missing.");
-            var atlas = new UiFontAtlas(data.bytes); Nothing(Named("\"(icon_[a-z_]+)\"").Where(n => !atlas.TryIcon(n, out _)), "icons are missing from the interface atlas");
+            var atlas = new UiFontAtlas(data.bytes); Nothing(AssetNames.Icons(".").Where(n => !atlas.TryIcon(n, out _)), "icons are missing from the interface atlas");
+            Nothing(AssetNames.Any(".").Where(n => !atlas.TryIcon(n, out _) && !Sound(n) && !Model(n)), "names in the code are neither a sound, a model nor an icon");
         }
 
         [Test]
+        public void Every_texture_is_there()
+        {
+            var bad = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Chum/Resources" }).Select(AssetDatabase.GUIDToAssetPath).Where(p => { var t = AssetDatabase.LoadAssetAtPath<Texture2D>(p); return t == null || t.width < 4; }).ToList();
+            foreach (var m in AssetDatabase.FindAssets("t:Material", new[] { "Assets/Chum" }).Select(g => AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(g))))
+            {
+                if (m == null || m.shader == null || m.shader.name == "Hidden/InternalErrorShader") { bad.Add((m == null ? "a material" : m.name) + ": its shader is missing"); continue; }
+                var file = new SerializedObject(m).FindProperty("m_SavedProperties.m_TexEnvs");
+                for (int i = 0; i < file.arraySize; i++) { var t = file.GetArrayElementAtIndex(i).FindPropertyRelative("second.m_Texture"); if (t != null && t.objectReferenceValue == null && t.objectReferenceInstanceIDValue != 0) bad.Add(m.name + ": " + file.GetArrayElementAtIndex(i).FindPropertyRelative("first").stringValue); }
+            }
+            Nothing(bad, "textures or materials are broken");
+        }
+
+        [Test, Timeout(1200000)]
         public void Every_shader_compiles()
         {
-            var bad = new List<string>();
+            var bad = new List<string>(); bool quest = BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android);
             foreach (string path in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath))
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(path); if (shader == null) { bad.Add(path + ": not imported"); continue; }
-                foreach (var m in ShaderUtil.GetShaderMessages(shader)) if (m.severity == ShaderCompilerMessageSeverity.Error) bad.Add(path + "(" + m.line + "): " + m.message);
-                if (ShaderUtil.ShaderHasError(shader)) bad.Add(path + ": has errors");
+                foreach (var m in ShaderUtil.GetShaderMessages(shader)) Note(bad, path, m);
+                if (ShaderUtil.ShaderHasError(shader)) { bad.Add(path + ": has errors"); continue; }
+                if (!quest) continue;
+                // Importing only looks at the text. This asks for the real thing: Vulkan code for the headset, one eye at a time and both at once.
+                var data = ShaderUtil.GetShaderData(shader);
+                for (int s = 0; s < data.SubshaderCount; s++) for (int p = 0; p < data.GetSubshader(s).PassCount; p++) foreach (var stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
+                {
+                    var pass = data.GetSubshader(s).GetPass(p); if (!pass.HasShaderStage(stage)) continue;
+                    foreach (var words in new[] { new string[0], new[] { "STEREO_MULTIVIEW_ON" } })
+                    {
+                        var made = pass.CompileVariant(stage, words, ShaderCompilerPlatform.Vulkan, BuildTarget.Android); foreach (var m in made.Messages) Note(bad, path + " " + pass.Name + " " + stage, m);
+                        if (!made.Success) bad.Add(path + " " + pass.Name + " " + stage + " " + string.Join(" ", words) + ": does not compile for Quest");
+                    }
+                }
             }
             Nothing(bad, "shader errors");
         }
+
+        static void Note(List<string> bad, string where, ShaderMessage m) { if (m.severity == ShaderCompilerMessageSeverity.Error) bad.Add(where + "(" + m.line + "): " + m.message); }
 
         [Test]
         public void The_scene_opens_without_holes()

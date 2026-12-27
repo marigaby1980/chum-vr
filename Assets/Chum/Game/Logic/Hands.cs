@@ -449,7 +449,7 @@ namespace Chum.Game
             }
             if (!hit) return;
             if (could != null && missing == null) { play.Do(ClientCommand.SmashCraft()); play.Buzz(2, 1, 0.12f); play.Sound("smash_craft", (a + b) / 2); hintAt = play.Time + 30; }
-            else if (could != null) play.Refuse(2, "You also need " + missing + ".");
+            else if (could != null) play.Refuse(2, "You also need " + missing + ".", "craft_fail");
             else if (!play.Inv.Hands[0].IsEmpty && !play.Inv.Hands[1].IsEmpty) { play.Buzz(2, 0.35f, 0.04f); play.Sound("hand_slap_wood", (a + b) / 2, 0.5f); }
         }
 

@@ -37,3 +37,9 @@ Layers not listed (wood_endgrain, rope, obsidian, cloth, leaf, flesh, coconut_hu
 | `Fonts/Title.ttf` | Rubik Wet Paint Regular, (c) 2020 The Rubik Filtered Project Authors | SIL OFL 1.1, text in `Fonts/OFL-RubikWetPaint.txt` | https://fonts.google.com/specimen/Rubik+Wet+Paint |
 | `Fonts/Bold.ttf` | Rubik Bold, (c) 2015 The Rubik Project Authors | SIL OFL 1.1, text in `Fonts/OFL-Rubik.txt` | https://fonts.google.com/specimen/Rubik |
 | `Fonts/Body.ttf` | Rubik Medium, (c) 2015 The Rubik Project Authors | SIL OFL 1.1, text in `Fonts/OFL-Rubik.txt` | https://fonts.google.com/specimen/Rubik |
+
+## Test data
+
+| File | What it is | Licence |
+|---|---|---|
+| `Tools/dotnet/Net.Tests/Data/speech.wav` | Computer voice (Flite, voice "slt") reading a line written for this project; used by the voice tests only, not in the game | Flite is under a BSD-style licence |

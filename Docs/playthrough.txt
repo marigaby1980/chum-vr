@@ -1,0 +1,29 @@
+CHUM, played by a script
+
+Apes steered by a script play the real rules of the game here, without a headset and without pictures.
+They move at an ape's pace and can only ask for what a player can ask for. Times are minutes:seconds of play.
+This file is written again every time the tests in Tools/dotnet/Core.Tests run.
+
+PART 1: ONE APE, EMPTY HANDS
+Nothing is given to it, and the tester's commands are switched off.
+
+00:00  Bobo wakes up on the beach at 09:00 with empty hands.
+00:18  Has pulled together 8 wood, 14 palm fiber, 10 stone by hand.
+00:18  Bangs a stone against a piece of wood: a stone axe.
+00:23  Twists fiber into rope and makes a builder's hammer.
+00:47  Has felled 6 palms and has 48 wood.
+00:54  Climbs a palm, 5 m up, and comes back with 2 coconuts.
+02:02  Rope and sailcloth are done. In the pack: 48 wood, 8 stone, 2 coconut, 21 rope, 4 cloth, 1 stone axe, 1 builder's hammer.
+02:27  Found old bones. Makes a bone knife, two wooden spears and a paddle.
+02:48  Lights the old campfire on the beach. It is 12:16.
+02:54  Builds a raft of four log squares in the shallows.
+02:54  Puts up a mast with a sail and hangs a rudder on the back.
+03:04  DBG pos 1.8 0.21 -117.4 v -0.13 -1.76 depth 0.82 spin 0.02 wind 6.4 0.1 goal -185 sail 0 last None
+03:14  DBG pos 1.1 0.22 -132.1 v -0.00 0.00 depth 0.11 spin -0.00 wind 7.5 0.1 goal -185 sail 0 last BadPlacement
+03:25  DBG pos 1.2 0.21 -131.8 v 0.01 0.05 depth 0.15 spin -0.01 wind 6.8 -0.0 goal -185 sail 0 last BadPlacement
+03:35  DBG pos 1.3 0.25 -131.7 v 0.01 0.05 depth 0.17 spin -0.01 wind 4.3 -0.3 goal -185 sail 0 last BadPlacement
+03:45  DBG pos 1.5 0.25 -131.6 v 0.02 0.09 depth 0.18 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
+03:55  DBG pos 1.6 0.22 -131.6 v 0.02 0.04 depth 0.19 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
+04:05  DBG pos 1.7 0.17 -131.6 v 0.02 0.03 depth 0.18 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
+04:16  DBG pos 1.9 0.19 -131.6 v 0.02 0.04 depth 0.19 spin -0.00 wind 3.8 -0.2 goal -185 sail 0 last BadPlacement
+06:46  STOPPED HERE: could not paddle out

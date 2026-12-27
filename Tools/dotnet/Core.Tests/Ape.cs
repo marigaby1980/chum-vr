@@ -184,8 +184,13 @@ sealed class Ape
 
     public bool PaddleTo(Func<Vector3> target, float within, double seconds)
     {
-        Hold(ItemId.Paddle); int k = 0;
-        for (double end = g.T + seconds; g.T < end && Alive && Raft != 0; k++) { var to = SimMath.Flat(target() - Head); if (to.Length() <= within) return true; Stroke(to, k); g.Run(0.27); }
+        Hold(ItemId.Paddle); var way = Land.Path(Head, target(), true) ?? new List<Vector3>(); int k = 0, next = 0;
+        for (double end = g.T + seconds; g.T < end && Alive && Raft != 0; k++)
+        {
+            var to = SimMath.Flat(target() - Head); if (to.Length() <= within) return true;
+            while (next < way.Count && SimMath.FlatDistance(way[next], Head) < 3) next++;
+            Stroke(next < way.Count ? way[next] - Head : to, k); g.Run(0.27);
+        }
         return false;
     }
 
@@ -234,29 +239,31 @@ sealed class Ape
     }
 }
 
-/// <summary>The way over land: a two metre grid of everything that is not deeper than an ape can wade.</summary>
+/// <summary>The way over land, or for a raft over water: a two metre grid of everything shallow enough to wade or deep enough to float.</summary>
 static class Land
 {
     const int N = 201, Half = N / 2; const float Step = 2;
     static readonly Lazy<float[]> heights = new(() => { var h = new float[N * N]; for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) h[z * N + x] = WorldGen.Height((x - Half) * Step, (z - Half) * Step); return h; });
 
-    static int Cell(Vector3 at)
+    static bool Open(float h, bool water) => water ? h < -0.7f : h > -0.6f;
+
+    static int Cell(Vector3 at, bool water)
     {
         var h = heights.Value; int cx = (int)MathF.Round(at.X / Step) + Half, cz = (int)MathF.Round(at.Z / Step) + Half, best = -1; float near = float.MaxValue;
         for (int z = Math.Max(0, cz - 8); z <= Math.Min(N - 1, cz + 8); z++) for (int x = Math.Max(0, cx - 8); x <= Math.Min(N - 1, cx + 8); x++)
-        { float d = (x - cx) * (x - cx) + (z - cz) * (z - cz); if (h[z * N + x] > -0.6f && d < near) { near = d; best = z * N + x; } }
+        { float d = (x - cx) * (x - cx) + (z - cz) * (z - cz); if (Open(h[z * N + x], water) && d < near) { near = d; best = z * N + x; } }
         return best;
     }
 
-    public static List<Vector3> Path(Vector3 from, Vector3 to)
+    public static List<Vector3> Path(Vector3 from, Vector3 to, bool water = false)
     {
-        int a = Cell(from), b = Cell(to); if (a < 0 || b < 0) return null;
+        int a = Cell(from, water), b = Cell(to, water); if (a < 0 || b < 0) return null;
         var h = heights.Value; var cost = new float[N * N]; Array.Fill(cost, float.MaxValue); var came = new int[N * N]; var open = new PriorityQueue<int, float>(); cost[b] = 0; came[b] = b; open.Enqueue(b, 0);
         while (open.TryDequeue(out int i, out float c))
         {
             if (i == a) break; if (c > cost[i]) continue; int x = i % N, z = i / N;
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
-            { int nx = x + dx, nz = z + dz, j = nz * N + nx; if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= N || nz >= N || h[j] <= -0.6f) continue; float n = c + Step * MathF.Sqrt(dx * dx + dz * dz) + 1.5f * MathF.Abs(h[j] - h[i]); if (n < cost[j]) { cost[j] = n; came[j] = i; open.Enqueue(j, n); } }
+            { int nx = x + dx, nz = z + dz, j = nz * N + nx; if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= N || nz >= N || !Open(h[j], water)) continue; float n = c + Step * MathF.Sqrt(dx * dx + dz * dz) + (water ? 6 * MathF.Max(0, h[j] + 1.5f) : 1.5f * MathF.Abs(h[j] - h[i])); if (n < cost[j]) { cost[j] = n; came[j] = i; open.Enqueue(j, n); } }
         }
         if (cost[a] == float.MaxValue) return null;
         var path = new List<Vector3>(); for (int i = a; i != b; i = came[i]) path.Add(new Vector3((came[i] % N - Half) * Step, 0, (came[i] / N - Half) * Step)); return path;

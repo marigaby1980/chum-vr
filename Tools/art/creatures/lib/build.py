@@ -25,7 +25,7 @@ def rigid(n, name, all_names): W = np.zeros((n, len(all_names)), f); W[:, all_na
 class Part:
     """One piece of the low-poly model.
     uv: per corner in metres, or None to cut and flatten automatically. charts: patch id per face (uv given) or labels to cut by.
-    copies: further placements [(V, W, mirrored)] that reuse this part's texture. hi: sculpt meshes that bake onto it."""
+    copies: further placements [(V, W, mirrored[, normals])] that reuse this part's texture. hi: sculpt meshes that bake onto it."""
     def __init__(self, name, V, F, W, uv=None, charts=None, density=1.0, cage=0.02, hi=None, mirror=False, copies=(), lod=1.0, sees=(), ao_dist=None, importance=None, chart_min=0.02):
         self.name, self.V, self.F, self.W = name, np.asarray(V, f), np.asarray(F, np.int32), np.asarray(W, f); self.uv, self.charts, self.density, self.cage, self.hi, self.mirror = uv, charts, density, cage, hi, mirror
         self.copies, self.lod, self.sees, self.ao_dist, self.importance, self.chart_min = list(copies), lod, sees, ao_dist, importance, chart_min
@@ -91,9 +91,9 @@ class Model:
             if lod and p.lod <= 0: continue
             if lod and p.lod < 1: Fp, U = decimate_uv(p.V, p.F, p.uvc, max(4, int(len(p.F) * p.lod)), p.importance)
             if not p.template: v = p.V if p.posed is None else np.asarray(p.posed, f); out.append((v, Fp, U, p.W, v, p.F)) # templates only lend their texture to the copies
-            for V, W, flip in p.copies + ([(p.V * f([-1, 1, 1]), p.W[:, self.swap], True)] if p.mirror else []):
+            for V, W, flip, *given in list(p.copies) + ([(p.V * f([-1, 1, 1]), p.W[:, self.swap], True)] if p.mirror else []):
                 if p.mirror and flip == "both": continue
-                Fq, Uq, Fn = (Fp[:, ::-1], U[:, ::-1], p.F[:, ::-1]) if flip else (Fp, U, p.F); out.append((np.asarray(V, f), Fq, Uq, W, np.asarray(V, f), Fn))
+                Fq, Uq, Fn = (Fp[:, ::-1], U[:, ::-1], p.F[:, ::-1]) if flip else (Fp, U, p.F); out.append((np.asarray(V, f), Fq, Uq, W, given[0], None) if given else (np.asarray(V, f), Fq, Uq, W, np.asarray(V, f), Fn)) # given normals keep copies that touch free of a seam
         return out
 
     def vertex_mask(self, albedo):
@@ -103,7 +103,7 @@ class Model:
 
     def assemble(self, lod=0, node=None):
         V, F, U, W, N, o = [], [], [], [], [], 0
-        for v, t, u, w, vn, fn in self._placed(lod, node): V.append(v); F.append(t + o); U.append(u); W.append(w); N.append(mesh.normals(vn, fn)); o += len(v)
+        for v, t, u, w, vn, fn in self._placed(lod, node): V.append(v); F.append(t + o); U.append(u); W.append(w); N.append(vn if fn is None else mesh.normals(vn, fn)); o += len(v)
         return dict(V=np.concatenate(V), F=np.concatenate(F), uvc=np.concatenate(U), W=np.concatenate(W), N=np.concatenate(N))
 
     def write(self, lods=1, log=print, extra=()):

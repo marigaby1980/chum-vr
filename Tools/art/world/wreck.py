@@ -55,8 +55,8 @@ def plate(fn, side, a0, a1, t0, t1, colour=None, lift=.05, open_=""):
     if colour is not None:
         k = (.62 * smooth(.02, .5, fbm(m.V * .33 + 11, 1, 2) + j(.12)) + rnd(0, .16, len(m.V)))[:, None]; e = ((L[:, ::-1] if side > 0 else L).ravel() == 0)[:, None] & (not far()); c = dye(PAINT, colour) * rnd(.80, 1.0); o = dye(PAINT, OXIDE); m.C = np.where(e, o * rnd(.6, 1.05), c * (1 - k) + o * k)
     else: m.tint(aged(.66, 1.0))
-    a, t = np.meshgrid(A if far() else np.concatenate([[a0], A[2:-2] if len(A) > 5 else A[2:3], [a1]]), [t0, t1]); I = patch(fn, side, a, t, a * 0 - .10); o = [m, sheet(I[:, ::-1], RUST).tint(.42)]
-    if open_: P = patch(fn, side, a, t, a * 0); I, P = (I[:, ::-1], P[:, ::-1]) if side > 0 else (I, P); mid = P.mean((0, 1)); o += [strip(p, q, p.mean(0) - mid) for f, p, q in (("t", P[0], I[0]), ("T", P[1], I[1]), ("a", P[:, 0], I[:, 0]), ("A", P[:, -1], I[:, -1])) if f in open_]
+    a, t = np.meshgrid(A if far() else np.concatenate([[a0], A[2:-2] if len(A) > 5 else A[2:3], [a1]]), [t0, t1]); I = patch(fn, side, a, t, a * 0 - .10); o = [m] if a0 > .62 and t1 < .8 else [m, sheet(I[:, ::-1], RUST).tint(.42)]  # nobody sees the inside of the narrow end
+    if open_: P = patch(fn, side, a, t, a * 0); I, P = (I[:, ::-1], P[:, ::-1]) if side > 0 else (I, P); mid = P.mean((0, 1)); o += [strip(p, q, p.mean(0) - mid) for f, p, q in (("t", P[0], I[0]), ("T", P[1], I[1]), ("a", P[:, 0], I[:, 0]), ("A", P[:, -1], I[:, -1])) if f in open_ or ("u" in open_ and f in "tT")]
     return join(o)
 
 
@@ -76,9 +76,16 @@ def hullof(fn, strakes, joints, colours, holes=(), raised=False, clean=(-1, 0)):
             J = joints[k]; up = raised and k == len(strakes) - 2
             for i, (a0, a1) in enumerate(zip(J[:-1], J[1:])):
                 if (side, k, i) in holes: continue
-                e = "".join(c for c, y in (("a", i == 0 or (side, k, i - 1) in holes), ("A", (side, k, i + 1) in holes), ("t", any(q == k - 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost)), ("T", k == 5 or up or any(q == k + 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost))) if y)
+                e = "".join(c for c, y in (("a", i == 0 or (side, k, i - 1) in holes), ("A", (side, k, i + 1) in holes), ("t", any(q == k - 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost)), ("T", k == 5 or up or any(q == k + 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost)), ("u", i == 0)) if y)
                 o.append(plate(fn, side, a0, a1, t0, t1, None if colours[k] is None or (rnd() < .17 and not (k == clean[0] and a1 > clean[1])) else colours[k], rnd(.03, .07), e))
             if not up: o.append(torn(fn, side, J[0], t0, t1, rnd(.045, .115), pick(.1, .3, .5) if k < 2 else pick(-.45, -.2, .3, .6, .9), colours[k]))
+        for k in range(5 if not far() else 0): # a strap behind every seam, so that none of them shows the sky
+            S = np.linspace(max(joints[k][0], joints[k + 1][0]), .64, 8); T = strakes[k + 1]; q = .17 * (T - strakes[k]) / max(np.linalg.norm(fn(.3, strakes[k]) - fn(.3, T)), .1)
+            for b0, b1 in zip(S[:-1], S[1:]):
+                if any(p in (k, k + 1) and c0 < b1 and c1 > b0 for p, c0, c1 in lost): continue
+                G = patch(fn, side, np.array([[b0, b1]] * 2), np.array([[T - q] * 2, [T + q] * 2]), np.full((2, 2), -.15)); o.append(strip(G[0], G[1], np.array([0, 2.6, G[..., 2].mean()]) - G.mean((0, 1))).tint(.6))
+    B = np.stack([fn(.66, q) for q in np.linspace(0, .86, 7)]) + [0, .02, 0]; o.append(strip(B * [-1, 1, 1], B, -Z).tint(.5)) # the bulkhead that kept this half afloat
+    if not far(): C = fn(np.linspace(joints[0][0], .64, 9), 0); o.append(strip(C + [-.32, .17, 0], C + [.32, .17, 0], Y).tint(.6))
     return o
 
 
@@ -195,7 +202,7 @@ def _():
     o = _sternshell(); y = stern(.6, .86)[1] + .12; hx = .44 * (stern(.3, .86)[0] - .06); zz = lambda a: stern(a, .86)[2]; o += [rib_(stern, a, t, u) for a, t, u in ((.03, .93, .62), (.125, .60, .84), (.23, .84, .84), (.335, .84, .84), (.44, .84, .84))[:: 2 if far() else 1]] + coaming(hx, y - .25, zz(.10), zz(.42))
     n = seg(15, 6) + 1; o.append(sweep(np.array([stern(a, 1.0) * [1, 1, 1] + [0, .03, 0] for a in np.linspace(.60, 1, n)] + [stern(a, 1.0) * [-1, 1, 1] + [0, .03, 0] for a in np.linspace(1, .42, n)][1:]), rect(.24, .13), RUST, RUST, Y, crease=30).tint(.95)); o += _house(y)
     # bridge windows, most of them gone; doors, portholes, wings
-    yb = y + 4.0; o += [pane((x, yb, 1.0), -Z, .86, .84, i in (1, 3)) for i, x in enumerate((-2.0, -1.0, 0, 1.0, 2.0))] + [pane((s * 2.65, yb, q), X * s, .86, .84, q > 3 and s > 0) for s in (-1, 1) for q in (1.75, 2.75, 3.75)] + [pane((x, y + 1.02, .6), -Z, .9, 1.85, False) for x in (-1.9, 1.7)]; o += [porthole((s * 3.3, y + 1.45, q), X * s, .23) for s in (-1, 1) for q in (2.0, 3.6, 5.2, 6.6)] + [porthole((x, y + 1.5, .6), -Z, .22) for x in (-.55, .55)] if not far() else []
+    yb = y + 4.0; o += [pane((x, yb, 1.0), -Z, .86, .84, i in (1, 3)) for i, x in enumerate((-1.84, -.92, 0, .92, 1.84))] + [pane((s * 2.65, yb, q), X * s, .86, .84, q > 3 and s > 0) for s in (-1, 1) for q in (1.75, 2.75, 3.75)] + [pane((x, y + 1.02, .6), -Z, .9, 1.85, False) for x in (-1.9, 1.7)]; o += [porthole((s * 3.3, y + 1.45, q), X * s, .23) for s in (-1, 1) for q in (2.0, 3.6, 5.2, 6.6)] + [porthole((x, y + 1.5, .6), -Z, .22) for x in (-.55, .55)] if not far() else []
     for s in (-1, 1): o += [box((min(s * 2.6, s * 4.55), y + 2.46, 1.0), (max(s * 2.6, s * 4.55), y + 2.62, 2.7), RUST, .03, .06).tint(.8), box((min(s * 4.42, s * 4.55), y + 2.6, 1.0), (max(s * 4.42, s * 4.55), y + 3.55, 2.7), PAINT, .03, .03, HULL), box((min(s * 2.7, s * 4.5), y + 2.6, .98), (max(s * 2.7, s * 4.5), y + 3.55, 1.1), PAINT, .03, .03, HULL), tube([(s * 4.35, y + 2.5, 1.2), (s * 3.3, y + .9, 1.2)], .07, 1, 5)]
     # funnel: the flower on a cream band
     fr, fy = 1.02, y + 2.6; prof = [(1.06, 0), (1.0, .14), (1.0, 1.35), (1.0, 2.75), (1.0, 3.35), (1.06, 3.40), (1.06, 3.55), (.92, 3.56), (.86, 2.4)]; sq = np.array([.80, 1, 1.18]) * fr; lean = lambda V: V + [0, 0, 1] * (V[:, 1:2] * .13); F = lathe(prof, 16, PAINT, 40); F.V *= [sq[0], 1, sq[2]]; h = F.V[F.F].mean(1)[:, 1]; F.dye(HULL); q = F.V[:, 1]; ins = np.hypot(F.V[:, 0] / sq[0], F.V[:, 2] / sq[2]) < .95; F.C[(q > 3.3) & ~ins] = dye(PAINT, TAR); F.C[ins] = dye(PAINT, "#07090A"); B = lathe([(1.018, 1.35), (1.018, 2.75)], 16, PAINT, 60).dye(CREAM).tint(.95); B.V *= [sq[0], 1, sq[2]]; T_ = np.array([0, fy, 6.35])

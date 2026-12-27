@@ -18,7 +18,9 @@ namespace Chum.Presentation
             var min = new Vector3(1e9f); var max = new Vector3(-1e9f);
             for (int i = 0; i < 8; i++) { var p = Vector3.Transform(new Vector3((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z), turn); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
             var span = max - min; float s = MathF.Min(e.W / span.X, e.H / span.Y) * (tall || longX || longZ ? 1.04f : 1.0f); var mid = (min + max) / 2;
-            return Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(-mid) * Matrix4x4.CreateScale(s) * Matrix4x4.CreateTranslation(e.X, e.Y, -e.Depth - MathF.Min(span.Z * s * 0.5f, 0.03f));
+            // A relief rather than a full model, and leaning in like everything else that stands out (Ui.shader), so it never hides its neighbours.
+            const float flat = 0.45f; float lift = e.Depth * 0.5f + MathF.Min(span.Z * s * flat * 0.5f, 0.012f), lean = 1 - lift * 1.9f;
+            return Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(-mid) * Matrix4x4.CreateScale(s, s, s * flat) * Matrix4x4.CreateTranslation(e.X * lean, e.Y * lean, -lift);
         }
 
         static Quaternion About(Vector3 axis, float angle) => Quaternion.CreateFromAxisAngle(axis, angle);

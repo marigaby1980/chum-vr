@@ -38,7 +38,8 @@ namespace Chum.Editor
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer) return;
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) { EditorApplication.delayCall += WhenReady; return; }
-            try { Apply(); } catch (Exception e) { Debug.LogException(e); }
+            // Once per start of the editor, and after that only when something is missing: this also runs after every change to a script.
+            if (!SessionState.GetBool("Chum.SetUp", false) || Problems().Count > 0) try { Apply(); SessionState.SetBool("Chum.SetUp", true); } catch (Exception e) { Debug.LogException(e); }
             var wrong = Problems(); if (wrong.Count > 0) Debug.LogWarning("CHUM is not completely set up yet. Choose Chum > Set up project to try again.\n- " + string.Join("\n- ", wrong));
             // An untouched project opens on an empty scene; the game's own is more useful.
             if (!Application.isBatchMode && EditorSceneManager.sceneCount == 1 && string.IsNullOrEmpty(EditorSceneManager.GetActiveScene().path) && !EditorSceneManager.GetActiveScene().isDirty) EditorSceneManager.OpenScene(Scene);
@@ -93,9 +94,10 @@ namespace Chum.Editor
         {
             var all = Everything(true); if (!all.HasSettingsForBuildTarget(group)) all.CreateDefaultSettingsForBuildTarget(group); if (!all.HasManagerSettingsForBuildTarget(group)) all.CreateDefaultManagerSettingsForBuildTarget(group);
             var general = all.SettingsForBuildTarget(group); var manager = all.ManagerSettingsForBuildTarget(group); if (!general.InitManagerOnStart) { general.InitManagerOnStart = true; EditorUtility.SetDirty(general); }
-            if (!HasLoader(manager) && !XRPackageMetadataStore.AssignLoader(manager, Loader, group))
+            if (!HasLoader(manager)) XRPackageMetadataStore.AssignLoader(manager, Loader, group);
+            if (!HasLoader(manager))
             {
-                // The same thing by hand, for editors that have not read the package's description yet.
+                // The same thing by hand: on the very first start the editor may not know the package's loaders yet, and then drops the one it was given.
                 if (!AssetDatabase.IsValidFolder("Assets/XR/Loaders")) { if (!AssetDatabase.IsValidFolder("Assets/XR")) AssetDatabase.CreateFolder("Assets", "XR"); AssetDatabase.CreateFolder("Assets/XR", "Loaders"); }
                 string path = "Assets/XR/Loaders/OpenXRLoader.asset"; var loader = AssetDatabase.LoadAssetAtPath<OpenXRLoader>(path); if (loader == null) { loader = ScriptableObject.CreateInstance<OpenXRLoader>(); AssetDatabase.CreateAsset(loader, path); }
                 manager.TryAddLoader(loader);
@@ -145,6 +147,7 @@ namespace Chum.Editor
             foreach (var layer in new Dictionary<int, string> { { 6, "Locomotion" }, { 7, "Grabbable" }, { 8, "PlayerBody" }, { 9, "Creature" }, { 10, "Gore" }, { 11, "Board" }, { 12, "OwnHead" } }) Need(LayerMask.LayerToName(layer.Key) == layer.Value, "Layer " + layer.Key + " should be called " + layer.Value + ".");
             foreach (string file in new[] { "Chum/Textures/Ui/ui_atlas", "Chum/Textures/Ui/ui_metrics" }) Need(Resources.Load(file) != null, "Assets/Chum/Resources/" + file + " is missing.");
             foreach (string name in new[] { "Chum/Ui", "Chum/Ghost" }) Need(Shader.Find(name) != null, "The shader " + name + " is missing or does not compile.");
+            foreach (string path in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath)) { var shader = AssetDatabase.LoadAssetAtPath<Shader>(path); Need(shader != null && !ShaderUtil.ShaderHasError(shader), "The shader " + path + " does not compile."); }
             Headset(BuildTargetGroup.Android, "Android", bad); Headset(BuildTargetGroup.Standalone, "PC", bad);
             var quest = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, Quest); Need(quest != null && quest.enabled, "The OpenXR feature 'Meta Quest Support' is not switched on for Android.");
             Need(questControllers.Any(id => { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, id); return f != null && f.enabled; }), "No Quest controller profile is switched on for Android.");
@@ -155,7 +158,7 @@ namespace Chum.Editor
         static void Headset(BuildTargetGroup group, string name, List<string> bad)
         {
             var all = Everything(false); var general = all != null && all.HasSettingsForBuildTarget(group) ? all.SettingsForBuildTarget(group) : null;
-            if (general == null || !HasLoader(general.AssignedSettings)) bad.Add("OpenXR is not the headset loader for " + name + "."); else if (!general.InitManagerOnStart) bad.Add("The headset is not started together with the game on " + name + ".");
+            if (general == null || !HasLoader(general.Manager)) bad.Add("OpenXR is not the headset loader for " + name + "."); else if (!general.InitManagerOnStart) bad.Add("The headset is not started together with the game on " + name + ".");
         }
     }
 }

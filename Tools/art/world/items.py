@@ -219,10 +219,12 @@ def _():
 @item("conch_shell")
 def _(): # held by the lip, spire to the mouth
     n = seg(44, 18); t = np.linspace(0, 1, n + 1); a = t * 4.1 * 2 * np.pi; g = np.exp((t - 1) * 2.25); r = .048; c = np.stack([np.cos(a) * r * g * .72, .115 - .150 * g, np.sin(a) * r * g * .72], 1); w = 1 + .16 * np.maximum(0, np.cos(a * 4)) ** 4 * (t > .45); fl = smooth(.93, 1.0, t); K = np.stack([g * 1.04 * w * (1 + .62 * fl), g * 1.18 * (1 + .30 * fl)], 1)
-    m = sweep(c, circle(r, seg(10, 6)), BONE, BONE, Y, K, ends=(1, 0), crease=70).dye("#E3B58C"); m.tint(lambda V: (.80 + .20 * np.sin(V[:, 1] * 130) ** 2)[:, None] * np.ones(3)); q = t > .72; inn = sweep(c[q], circle(r, seg(10, 6)), BONE, BONE, Y, K[q] * np.interp(t[q], [.72, .97, 1], [.86, .93, 1.0])[:, None], ends=(1, 0), crease=70).dye("#F09A8E").flip() # the pink throat
+    i0 = int(.93 * n); sec = circle(r, seg(10, 6)); Q = K * np.interp(t, [t[i0], 1], [.70, 1.0])[:, None]; E = np.repeat(np.stack([np.cos(a), a * 0, np.sin(a)], 1), len(sec), 0)
+    def hug(m, lo): m.V = m.V + E * np.maximum(np.repeat(lo, len(sec)) - (m.V * E).sum(1), 0)[:, None]; return m # no whorl grows through the axis: that turned it inside out
+    m = hug(sweep(c, sec, BONE, BONE, Y, K, ends=(1, 0), crease=70), t * 0 + .003).dye("#E3B58C"); m.tint(lambda V: (.80 + .20 * np.sin(V[:, 1] * 130) ** 2)[:, None] * np.ones(3)); inn = sweep(c[i0:], sec, BONE, BONE, Y, Q[i0:], ends=(1, 0), crease=70); inn.V = hug(sweep(c, sec, BONE, BONE, Y, Q, ends=(0, 0)), np.interp(t, [t[i0], 1], [.012, .003])).V[i0 * len(sec):]; inn.dye("#F09A8E").flip() # the pink throat
     k = []
     for s in np.linspace(.70, .965, 6 if not far() else 3): j_ = int(s * n); e = np.array([np.cos(a[j_]), .62, np.sin(a[j_])]); p = c[j_] + e * r * g[j_] * .80; k.append(tooth([p, p + unit(e) * .017 * g[j_] + [0, .004, 0], p + unit(e) * .030 * g[j_] + [0, .010, 0]], .0125 * g[j_], sides=5, n=2).dye("#F0CFA8"))
-    e = np.array([np.cos(a[-1]), 0, np.sin(a[-1])]); tail = sweep(bez([(0, -.045, 0), (e * .010 + [0, -.090, 0]), (e * .022 + [0, -.128, 0])], 5), circle(.030, 8), BONE, BONE, X, [1.0, .72, .45, .28, .16], crease=70).dye("#E3B58C"); return mid(join(m, inn, k, tail, wrap(tail, (e * .012 + [0, -.092, 0]), Y, .0042, 4, .1, 9, tail=(1, 0, 0))))
+    e = np.array([np.cos(a[-1]), 0, np.sin(a[-1])]); tail = sweep(bez([(0, -.045, 0), (e * .010 + [0, -.090, 0]), (e * .022 + [0, -.128, 0])], 5), circle(.030, 8), BONE, BONE, X, [1.0, .72, .45, .28, .16], crease=70).dye("#E3B58C"); return mid(join(m, inn, k, tail, wrap(tail, (e * .012 + [0, -.092, 0]), Y, .0042, 4, .1, 9, tail=(1, 0, 0), loose=True)))
 
 
 # ---------------------------------------------------------------- adrift

@@ -78,7 +78,7 @@ namespace Chum.Presentation
         public static Card Learned(RecipeDef r)
         {
             string how = r.SmashA != ItemId.None ? "Clap " + ItemTable.Get(r.SmashA).Name + " and " + ItemTable.Get(r.SmashB).Name + " together." : r.Station != Station.None ? "Made at the " + UiTheme.NameOf(r.Station) + "." : "Made on the craft board.";
-            return new Card { Title = "New: " + ItemTable.Get(r.Output).Name, Text = how, Item = r.Output, Color = UiTheme.Teal, Seconds = 5, Recipe = r.Id };
+            return new Card { Title = ItemTable.Get(r.Output).Name, Text = "New! " + how, Item = r.Output, Color = UiTheme.Teal, Seconds = 5, Recipe = r.Id };
         }
 
         public static Card Made(RecipeDef r) => new Card { Title = ItemTable.Get(r.Output).Name + (r.OutputCount > 1 ? " x" + r.OutputCount : ""), Text = "Done. It is in your pack.", Item = r.Output, Color = UiTheme.Teal, Seconds = 3, Group = 2 };

@@ -15,7 +15,7 @@ namespace Chum.Audio.Editor
             var i = (AudioImporter)assetImporter; bool loop = assetPath.EndsWith(".ogg"); var s = i.defaultSampleSettings;
             s.loadType = loop ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
             s.compressionFormat = loop ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM; s.quality = .6f; s.preloadAudioData = true;
-            i.defaultSampleSettings = s; i.loadInBackground = loop;
+            i.defaultSampleSettings = s; i.loadInBackground = false;
         }
     }
 }

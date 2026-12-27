@@ -43,7 +43,7 @@ Shader "Chum/Foam"
                 half amount = i.a.y * saturate(i.a.x * 6) * saturate((1 - i.a.x) * 1.8);
                 half lace = a.r * 0.7 + b.r * 0.4, froth = a.b * 0.5 + b.g * 0.6;
                 half cover = max(saturate((lace - (1 - amount) * 0.95) * 3), saturate((froth + amount * 1.5 - 1.35) * 2.4));
-                half3 c = 0.86 * (_MainLightColor.rgb * (saturate(_MainLightPosition.y) * 0.8 + 0.15) * ChumShadow(i.positionWS) + ChumAmbient(half3(0, 1, 0)));
+                half3 c = 0.86 * (_MainLightColor.rgb * (saturate(_MainLightPosition.y) * 0.8 + 0.15) * ChumShadow(i.positionWS) + ChumAmbient(half3(0, 1, 0)) + _ChumFlash.w * half3(0.30, 0.36, 0.50));
                 return half4(ChumFinish(c * i.through + i.add), cover * 0.92);
             }
             ENDHLSL

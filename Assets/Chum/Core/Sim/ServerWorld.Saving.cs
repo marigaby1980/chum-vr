@@ -50,7 +50,9 @@ namespace Chum.Core
         static void Put(BinaryWriter w, ItemStack[] a) { w.Write((ushort)a.Length); foreach (var s in a) Put(w, s); }
         static float Real(BinaryReader r) { float f = r.ReadSingle(); return SimMath.IsFinite(f) ? f : throw new InvalidDataException("The saved world is damaged."); }
         static Vector3 Vec(BinaryReader r) => new Vector3(Real(r), Real(r), Real(r));
-        static Quaternion Quat(BinaryReader r) => SimMath.SafeRotation(new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+        // Normalising twice shifts the last digit, and a world that is loaded and saved again should not differ from itself.
+        static Quaternion Quat(BinaryReader r) { var q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); return MathF.Abs(q.LengthSquared() - 1) < 1e-3f ? q : SimMath.SafeRotation(q); }
+        static Vector3 Way(BinaryReader r) { var v = Vec(r); return MathF.Abs(v.LengthSquared() - 1) < 1e-3f ? v : SimMath.SafeNormalize(v, Vector3.UnitZ); }
         static ItemStack Stack(BinaryReader r) { var s = new ItemStack((ItemId)r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16()); return s.IsEmpty || ItemTable.Get(s.Id) == null ? ItemStack.Empty : s; }
         static ItemStack[] Stacks(BinaryReader r) { var a = new ItemStack[r.ReadUInt16()]; for (int i = 0; i < a.Length; i++) a[i] = Stack(r); return a; }
         static void Fill(ItemStack[] slots, ItemStack[] from) { for (int i = 0; i < slots.Length && i < from.Length; i++) slots[i] = from[i]; }
@@ -149,7 +151,7 @@ namespace Chum.Core
             for (int i = r.ReadInt32(); i > 0; i--)
             {
                 int id = r.ReadInt32(); var def = MonsterTable.Get((MonsterKind)r.ReadByte()) ?? throw new InvalidDataException("The saved world is damaged.");
-                var at = Vec(r); var dir = SimMath.SafeNormalize(Vec(r), Vector3.UnitZ); var m = new Monster(def, id, at, dir, Real(r)) { Born = Now }; m.Roll = Real(r);
+                var at = Vec(r); var dir = Way(r); var m = new Monster(def, id, at, dir, Real(r)) { Born = Now }; m.Roll = Real(r);
                 m.S.LostParts = r.ReadUInt16(); m.S.ButcherStage = r.ReadByte(); m.ButcherWork = Real(r); m.Meals = r.ReadInt32(); m.Until = r.ReadDouble(); Wounds(r, m.S.Wounds);
                 m.Health = 0; m.S.Health01 = 0; m.Speed = 0; m.S.Action = MonsterAction.Carcass; m.S.ActionStart = Now; m.S.Rotation = SimMath.Look(dir, m.Roll); m.DepthHere = WorldGen.Depth(at.X, at.Z);
                 monsters.Add(m); State.Monsters.Add(id, m.S);

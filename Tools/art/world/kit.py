@@ -276,7 +276,7 @@ _sphere = _ico(4)
 def settle(V, F, tris, skin, crease=38, soft=0.5, far_k=None, uv=None):
     """High resolution shape to a light mesh that keeps some of the lost shading in its normals."""
     from lib.mesh import normals
-    t = max(12, int(tris * (State.d if far_k is None or not far() else far_k))); N = normals(V, F); v, f, _ = decimate(V, F, t); v = v.astype(float); B = BVH(V, F); k = B.nearest(v[f].mean(1))[0]; back = (np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * N[F[k]].mean(1)).sum(1) < 0; f[back] = f[back][:, ::-1]; m = M(v, f, boxmap(v, f) if uv is None else uv(v, f), skin, crease)
+    t = max(12, int(tris * (State.d if far_k is None or not far() else far_k))); N = normals(V, F); v, f, _ = decimate(V, F, t); v = v.astype(float); B = BVH(V, F); k = B.nearest(v[f].mean(1))[0]; nf = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); f = f[:, ::-1].copy() if (nf * N[F[k]].mean(1)).sum() < 0 else f; m = M(v, f, boxmap(v, f) if uv is None else uv(v, f), skin, crease)
     if soft: k, b, _ = B.nearest(v); n = unit(N[F[k]].mean(1)); c = corner_normals(m); m.N = unit(c * (1 - soft) + n[f] * soft)
     return m
 

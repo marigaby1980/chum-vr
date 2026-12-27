@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using Chum.Core;
 using Chum.Game;
 using NUnit.Framework;
@@ -23,7 +24,9 @@ namespace Chum.Tests
             public void Close() { }
         }
 
-        [TearDown] public void TearDown() { Boot.Devices = null; }
+        // The player's own island is not a place for tests.
+        [SetUp] public void SetUp() { Boot.Folder = Path.Combine(Application.temporaryCachePath, "chum-test"); if (Directory.Exists(Boot.Folder)) Directory.Delete(Boot.Folder, true); Directory.CreateDirectory(Boot.Folder); }
+        [TearDown] public void TearDown() { Boot.Devices = null; Boot.Folder = null; }
 
         [UnityTest, Timeout(120000)]
         public IEnumerator A_solo_game_starts_and_plays()

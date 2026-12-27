@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Chum.Core;
 using UnityEngine;
 
@@ -69,13 +70,33 @@ namespace Chum.Audio
             slow.Go(noticed ? Mathf.Lerp(.55f, .9f, (m - .15f) / .45f) : phase == HuntPhase.Cooling ? Mathf.Min(.6f, m) : 0, dt, false, fast.Level > 0 ? fast.Source.time : 0);
             fast.Go(closing || swarm ? 1 : 0, dt, false, slow.Level > 0 ? slow.Source.time : 0);
             HeartBeat = Mathf.Max(Pulse(slow, 1, .3f), Pulse(fast, .5f, .17f));
+            Notice(world);
         }
+
+        // Two things the server sends no event for, but the world shows: a loaded ballista that no longer is, and stumps that pump.
+        readonly HashSet<int> loaded = new HashSet<int>(); readonly Dictionary<byte, AudioSource> stumps = new Dictionary<byte, AudioSource>(); readonly List<byte> dry = new List<byte>();
+        void Notice(WorldState world)
+        {
+            foreach (var s in world.Structures.Values)
+                if (s.Kind == StructureKind.Ballista) { if (s.Active) loaded.Add(s.Id); else if (loaded.Remove(s.Id)) SoundBank.Play("ballista_fire", U(world.WorldPosition(s))); }
+
+            dry.Clear(); foreach (var id in stumps.Keys) if (!world.Players.TryGetValue(id, out var p) || !Pumps(p)) dry.Add(id);
+            foreach (byte id in dry) { if (stumps[id] != null) Destroy(stumps[id].gameObject); stumps.Remove(id); }
+            foreach (var p in world.Players.Values)
+            {
+                if (!Pumps(p)) continue;
+                if (!stumps.TryGetValue(p.Id, out var s) || s == null) { stumps[p.Id] = s = SoundBank.Loop("blood_spurt_loop", transform, 1, 18); if (s == null) continue; }
+                s.transform.position = U(p.Pose.Head) + Vector3.down * .55f; s.volume = Mathf.Clamp01(.35f + p.Bleeding * .2f);
+            }
+        }
+        static bool Pumps(PlayerState p) => p.Life == LifeState.Alive && p.Bleeding > .05f && (p.LostLimbs & (LimbFlags.LegLeft | LimbFlags.LegRight | LimbFlags.ArmLeft | LimbFlags.ArmRight)) != 0;
 
         void OnDisable() => Silence();
 
         void Silence()
         {
             HeartBeat = 0; if (all != null) foreach (var b in all) b.Go(0, 1000, false);
+            loaded.Clear(); foreach (var s in stumps.Values) if (s != null) Destroy(s.gameObject); stumps.Clear();
         }
 
         /// <summary>Feels its way around, two spots a frame, to learn how much of what lies about the listener is sea and how much is forest.</summary>
@@ -94,5 +115,7 @@ namespace Chum.Audio
             if (b.Level < .01f || !b.Source.isPlaying) return 0;
             float t = b.Source.time % period, e = Mathf.Exp(-t / .11f); if (t >= second) e = Mathf.Max(e, .6f * Mathf.Exp(-(t - second) / .09f)); return e * b.Level;
         }
+
+        static Vector3 U(System.Numerics.Vector3 v) => new Vector3(v.X, v.Y, v.Z);
     }
 }

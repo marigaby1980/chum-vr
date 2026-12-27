@@ -36,7 +36,7 @@ namespace Chum.Game
             controls = devices; settingsFile = file; var settings = PlayerSettings.Fresh(Environment.TickCount);
             try { if (File.Exists(file)) PlayerSettings.Read(File.ReadAllText(file), settings); } catch (Exception e) { Debug.LogWarning("Your settings could not be read, so the usual ones are used. " + e.Message); }
             play = new Play(settings); boards = new Boards(play, atlas); hands = new Hands(play, boards); boards.View.Headset = controls.Headset;
-            rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform); gore = new GoreStage(transform);
+            rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform); gore = new GoreStage(transform, (m, at) => views.OnBody(m, at));
             var ui = new UiMeshBuilder(atlas); views = new Views(transform, play, boards, hands, fx, ui, paper);
             faces = new BoardSurface[boards.All.Length]; for (int i = 0; i < faces.Length; i++) faces[i] = BoardSurface.Create(transform, boards.All[i], ui, paper);
             // The session board is nailed to the mast of the wreck, tilted back a little like a lectern.
@@ -199,7 +199,7 @@ namespace Chum.Game
             }
             play.Cards.Tick(play.Time); boards.Step(body); Crew(); foreach (var f in faces) f.Show();
             if (!play.Live) { Finish(dt, 0); return; }
-            double now = play.Session.RenderTime; views.Step(body, pose, now, dt); gore.Step(play.World, now, dt, play.Settings.Gore, world); world.Render(play.World, now, rig.Eye);
+            double now = play.Session.RenderTime; views.Step(body, pose, now, dt); gore.Step(play.World, now, dt, play.Settings.Gore, rig.View.position, world, visor); world.Render(play.World, now, rig.Eye);
             SoundBank.ListenerUnderwater = body.HeadUnder; ambience.Tick(play.World, play.Me, rig.View, now); mic.TalkHeld = controls.Headset ? frame.Hands[0].StickClick : frame.Keys.Talk; voices.Tick(play.Session, rig.View, body.HeadUnder);
             float danger = play.Alive ? play.Me.HuntMeter : 0, beat = ambience.HeartBeat; visor.SetDanger(danger, beat); if (danger > 0.35f && beat > 0.5f) play.Rumble.Hum(2, beat * danger * 0.45f);
             play.World.Rafts.TryGetValue(raft, out var on); bool held = hands.Left.Hanging || hands.Right.Hanging || (controls.Headset && (rig.Walker.IsHandTouching(true) || rig.Walker.IsHandTouching(false)));
@@ -298,7 +298,7 @@ namespace Chum.Game
         {
             if (why == RejectReason.None || why == RejectReason.Cooldown || why == RejectReason.NotAlive || why == RejectReason.AlreadyTaken) return;
             bool fighting = what == CommandType.HitMonster || what == CommandType.HitNode || what == CommandType.Butcher || what == CommandType.PaddleStroke || what == CommandType.OpenContainer || what == CommandType.CloseContainer; if (fighting && why != RejectReason.WrongTool) return;
-            play.Refuse(2, Card.Reason(why));
+            play.Refuse(2, Card.Reason(why), what == CommandType.Craft || what == CommandType.CancelCraft || what == CommandType.SmashCraft ? "craft_fail" : "ui_error");
         }
 
         void Die(DeathCause why, float seconds)

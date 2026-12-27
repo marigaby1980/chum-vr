@@ -82,10 +82,10 @@ half3 ChumAmbient(half3 n)
 
 // ---------------------------------------------------------------- what the eye looks through
 /// Red water between two points: how much light gets through it, and how much red it adds.
-void ChumBloodFog(float3 from, float3 d, float s, half3 light, inout half3 through, inout half3 add)
+void ChumBloodFog(float3 from, float3 d, float s, float start, inout half3 through, inout half3 add)
 {
     int n = (int)_ChumBloodCount.x;
-    float tau = 0;
+    float tau = 0; float3 lit = 0;
     UNITY_LOOP
     for (int i = 0; i < n; i++)
     {
@@ -99,13 +99,16 @@ void ChumBloodFog(float3 from, float3 d, float s, half3 light, inout half3 throu
         float3 p = q / r;
         float2 uv = (abs(d.y) > 0.6 ? p.xz : float2(p.x + p.z, p.y * 1.4)) * 0.23 + _ChumBloodInk[i].xy * 0.37;
         half2 w = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, uv + CHUM_TIME * 0.006, 0).rb;
-        x *= 0.62 + 1.25 * w.x * w.x + 0.35 * (1 - w.y);
+        x *= 0.78 + 1.6 * w.x * w.x + 0.45 * (1 - w.y);
         float soft = saturate(1 - x); soft = soft * soft * (3 - 2 * soft);
         float reach = r * sqrt(max(0, 1 - min(x, 1)));
         float chord = max(0, min(s, t + reach) - max(0, t - reach));
-        tau += _ChumBloodInk[i].w * soft * chord * (0.75 + 0.5 * w.y) / sqrt(0.35 + r);
+        float here = _ChumBloodInk[i].w * soft * chord * (0.75 + 0.5 * w.y) / sqrt(0.35 + r);
+        // Every cloud is lit at its own depth; one light for the whole ray would break along the horizon.
+        tau += here; lit += here * exp(-_ChumWaterFade.rgb * max(0, start - d.y * t));
     }
     if (tau <= 0) return;
+    half3 light = _ChumWaterGlow.w * lit / tau;
     // Never quite opaque: teeth and limbs in the red are worse than a red wall.
     tau = 2.0 * (1 - exp(-tau * 0.75));
     half3 pass = exp(-tau * half3(0.42, 1.25, 1.10));
@@ -137,9 +140,9 @@ void ChumMedium(float3 P, float water, out half3 through, out half3 add)
         }
         float3 c = _ChumWaterAbsorb.rgb, k = _ChumWaterFade.rgb, e = c - k * up;
         e = abs(e) < 1e-3 ? 1e-3 : e;
-        through = exp(-c * s);
+        // For an eye in the water red lives on for a few metres longer than it should: blood has to stay red.
+        through = exp(-c * (eyeBelow > 0 ? float3(s * s / (s + 2.5), s, s) : float3(s, s, s)));
         add = _ChumWaterGlow.rgb * exp(-k * start) * (1 - exp(-e * s)) / e;
-        half3 light = _ChumWaterGlow.w * exp(-k * max(0, min(start, start - up * s * 0.5)));
         #if defined(CHUM_DESKTOP)
         // Lures and lanterns light up the water round them.
         int n = (int)_ChumLightCount.x;
@@ -151,7 +154,7 @@ void ChumMedium(float3 P, float water, out half3 through, out half3 add)
             add += _ChumLightColor[i].rgb * exp(-c * max(t, 0) * 0.8) * (0.016 * max(glow, 0) * saturate(1.6 - h * sqrt(_ChumLightPos[i].w)) * step(_ChumLightPos[i].y, water + 0.1));
         }
         #endif
-        if (_ChumBloodCount.x > 0) ChumBloodFog(from, dir, s, light, through, add);
+        if (_ChumBloodCount.x > 0) ChumBloodFog(from, dir, s, start, through, add);
         if (eyeBelow > 0) return;
     }
     float x = d.y * dist * _ChumHaze.y;
@@ -225,7 +228,7 @@ half3 ChumLight(ChumSurface s, float3 P, half3 V, float water)
         half3 k = exp(-_ChumWaterFade.rgb * depth);
         sun *= k * ChumCaustics(P, depth);
         // Down here light comes from the bright ceiling above and a little from the water all round.
-        sky = lerp(sky, ChumAmbient(half3(0, 1, 0)), 0.5) * k * (0.62 + 0.38 * s.normal.y);
+        sky = lerp(sky, ChumAmbient(half3(0, 1, 0)), 0.5) * k * (0.84 + 0.30 * s.normal.y);
         mirror = sky * 0.6;
     }
     half nl = dot(s.normal, L);

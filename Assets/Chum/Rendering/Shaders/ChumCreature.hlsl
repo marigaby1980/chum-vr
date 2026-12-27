@@ -68,11 +68,11 @@ Varyings CreatureVert(Attributes i)
 }
 
 /// 0 outside every wound, 1 in the middle of one. fresh: 1 just now, 0 minutes ago.
-half WoundAt(float3 p, half ragged, out half fresh, out half lip)
+half WoundAt(float3 p, half ragged, out half fresh, out half lip, out half around)
 {
     float4 w[8] = { _Wound0, _Wound1, _Wound2, _Wound3, _Wound4, _Wound5, _Wound6, _Wound7 };
     float age[8] = { _WoundAge0.x, _WoundAge0.y, _WoundAge0.z, _WoundAge0.w, _WoundAge1.x, _WoundAge1.y, _WoundAge1.z, _WoundAge1.w };
-    half deep = 0; fresh = 0; lip = 0;
+    half deep = 0; fresh = 0; lip = 0; around = 0;
     int n = (int)_Look2.w;
     for (int i = 0; i < n; i++)
     {
@@ -81,6 +81,7 @@ half WoundAt(float3 p, half ragged, out half fresh, out half lip)
         lip = max(lip, saturate(1 - abs(d - 1.02) * 9));
         if (k > deep) { deep = k; fresh = exp(-age[i] / 45); }
         fresh = max(fresh, saturate(1.6 - d) * 0.6 * exp(-age[i] / 45));
+        around = max(around, saturate((2.6 - d) * 0.7) * exp(-age[i] / 120));
     }
     return deep;
 }
@@ -108,7 +109,7 @@ half4 CreatureFrag(Varyings i) : SV_Target
     s.translucency = m.b * 0.32 * (1 - hair);
 
     // ---- torn open: raw flesh with a pale lip, darkening as it dries
-    half fresh, lip, deep = WoundAt(i.bind, noise.r * 0.65 + noise.b * 0.35, fresh, lip);
+    half fresh, lip, around, deep = WoundAt(i.bind, noise.r * 0.65 + noise.b * 0.35, fresh, lip, around);
     // A flayed carcass loses its hide in sheets, not evenly: big ragged patches that grow with every cut.
     half sheet = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z, i.bind.x + i.bind.y) * 0.55).r;
     half strip = smoothstep(0, 0.13, _Look2.y * 1.55 - 0.16 - sheet * 0.95 - noise.b * 0.20);
@@ -134,12 +135,14 @@ half4 CreatureFrag(Varyings i) : SV_Target
     // ---- blood and water on top
     float over = P.y - i.positionWS.w;
     half wet = max(look.z, max(saturate(1 - over * 2.5), saturate(_ChumTime.z * 2.5 - 1) * 0.7));
-    half blood = look.w + 0.55 * saturate(deep + lip * 0.7) * fresh;
-    half k = saturate((blood * 1.55 - noise.r * 0.75 - noise.a * 0.30) * 5) * saturate(blood * 4) * (over < -0.3 ? 0.35 : 1);
+    half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.70 * around;     // hide sheds it, fur soaks it up
+    // It runs: long streaks down the flanks, so that hide always shows between them.
+    half run = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 1.3, i.bind.y * 0.30 + i.bind.x * 0.2)).r;
+    half k = saturate((blood * 1.05 - run * 0.95 - noise.a * 0.30 + 0.04) * 4) * saturate(blood * 4) * (over < -0.3 ? 0.35 : 1);
     half3 gore = lerp(half3(0.33, 0.006, 0.008), half3(0.085, 0.003, 0.004), saturate(k * 1.2 - 0.35 + noise.g * 0.4));
     s.albedo *= 1 - wet * lerp(0.12, 0.45, hair);
     s.albedo = lerp(s.albedo, gore, k * 0.92);
-    s.smoothness = lerp(lerp(s.smoothness, max(s.smoothness, lerp(0.84, 0.62, hair)), wet), 0.80, k);
+    s.smoothness = lerp(lerp(s.smoothness, max(s.smoothness, lerp(0.56 + 0.20 * noise.r, 0.52, hair)), wet), 0.52 + 0.30 * noise.r, k);
     s.metallic *= 1 - k;
 
     half4 e = SAMPLE_TEXTURE2D(_GlowTex, sampler_TrilinearRepeat_Aniso8, i.uv);

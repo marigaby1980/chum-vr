@@ -87,9 +87,11 @@ namespace Chum.Presentation
             {
                 p.Panel(x, y - 0.0395f, w, h + 0.079f, UiTheme.SlateDeep, 0.011f, 0.0016f, UiTheme.Gold, 0, 0.25f);
                 p.Text(v.IsHost ? "Read this out to your friends" : "You are a guest here", x, y + 0.018f, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Centre);
-                string code = v.IsHost ? (string.IsNullOrEmpty(v.Code) ? "..." : v.Code) : v.PingMs + " ms away";
+                // A headset that is put down falls asleep after a while, and the world it hosts with it.
+                bool sleepy = v.IsHost && v.Headset; string code = v.IsHost ? (string.IsNullOrEmpty(v.Code) ? "..." : v.Code) : v.PingMs + " ms away";
                 p.FitText(code, x, y - 0.036f, code.Length <= 7 ? 0.036f : 0.024f, UiTheme.Gold, w - 0.024f, UiFont.Bold, UiAlign.Centre, 0, 0.010f);
-                p.Text(v.IsHost ? (v.OnlineReady ? "They poke JOIN and type it" : "Same network only") : "The host keeps the world", x, y - 0.090f, UiTheme.Body, UiTheme.Faint, UiFont.Bold, UiAlign.Centre);
+                p.Text(v.IsHost ? (v.OnlineReady ? "They poke JOIN and type it" : "Same network only") : "The host keeps the world", x, y - (sleepy ? 0.078f : 0.090f), UiTheme.Body, UiTheme.Faint, UiFont.Bold, UiAlign.Centre);
+                if (sleepy) p.FitText("Headset off? They drop out", x, y - 0.0975f, UiTheme.Body, UiTheme.Gold, w - 0.020f, UiFont.Bold, UiAlign.Centre, 0, 0.0085f);
                 p.Key(Leave, x, y - 0.158f, w, h, v.IsHost ? "CLOSE GAME" : "LEAVE", UiTheme.Coral, "icon_close", true, false, 0.0185f, UiFont.Title, 0.011f);
             }
 

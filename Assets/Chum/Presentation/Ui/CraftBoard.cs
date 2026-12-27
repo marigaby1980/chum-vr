@@ -73,8 +73,8 @@ namespace Chum.Presentation
                 }
                 else p.Key(FirstCategory + i, x, y, w, h, null, UiTheme.Slot);
                 float ty = here ? y : y + 0.00225f, d = here ? 0 : 0.0015f;
-                p.Icon(UiTheme.IconOf(c), x - w / 2 + 0.0215f, ty, 0.0215f, here ? UiTheme.Teal : UiTheme.Bone, d);
-                p.FitText(NameOf(c), x - w / 2 + 0.0360f, ty, 0.0096f, UiTheme.Bone, w - 0.0390f - (ready > 0 ? 0.0215f : 0), UiFont.Bold, UiAlign.Left, d, 0.0084f);
+                p.Icon(UiTheme.IconOf(c), x - w / 2 + 0.0185f, ty, 0.0205f, here ? UiTheme.Teal : UiTheme.Bone, d);
+                p.FitText(NameOf(c), x - w / 2 + 0.0310f, ty, 0.0096f, UiTheme.Bone, w - 0.0325f - (ready > 0 ? 0.0215f : 0), UiFont.Bold, UiAlign.Left, d, 0.0084f);
                 if (ready > 0) PackHeader.Badge(p, x + w / 2 - 0.0125f, ty, ready);
             }
         }

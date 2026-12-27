@@ -11,7 +11,7 @@ namespace Chum.Game
     /// <summary>The real ways into a world. Your own island lives in one file, whoever is visiting.</summary>
     public sealed class Doors : IDoors
     {
-        readonly string save = Path.Combine(Application.persistentDataPath, "island.chum"); LanBrowser browser;
+        readonly string save = Path.Combine(Boot.Folder, "island.chum"); LanBrowser browser;
         HostOptions Options() => new HostOptions { SavePath = save, Log = line => Debug.Log("[island] " + line) };
         // The same island for everybody, always: WorldGen is fixed, only the dice differ.
         static WorldConfig Config() => new WorldConfig { Seed = (uint)System.DateTime.UtcNow.Ticks };

@@ -29,7 +29,7 @@ namespace Chum.Game
             p.velocityHistorySize = 8; p.velocityLimit = 0.4f; p.maxJumpSpeed = 6.5f; p.jumpMultiplier = 1.1f; p.locomotionEnabledLayers = Layers.LocomotionMask;
             p.enabled = headset;
 
-            Eye = View.gameObject.AddComponent<Camera>(); Eye.nearClipPlane = 0.04f; Eye.farClipPlane = 1400; Eye.fieldOfView = 74; Eye.cullingMask = ~(1 << Layers.OwnHead); View.gameObject.AddComponent<AudioListener>();
+            Eye = View.gameObject.AddComponent<Camera>(); View.gameObject.tag = "MainCamera"; Eye.nearClipPlane = 0.04f; Eye.farClipPlane = 1400; Eye.fieldOfView = 74; Eye.cullingMask = ~(1 << Layers.OwnHead); View.gameObject.AddComponent<AudioListener>();
             root.SetActive(true);
         }
 

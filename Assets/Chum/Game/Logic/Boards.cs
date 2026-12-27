@@ -221,7 +221,7 @@ namespace Chum.Game
         void Follow(in BoardResult r, int hand, BodyPose body)
         {
             if (r.Nav == BoardNav.Close) ClosePack(); else if (r.Nav == BoardNav.Craft) Show(BoardId.Craft, body); else if (r.Nav == BoardNav.Pack) Show(BoardId.Pack, body);
-            if (r.Refused) play.Refuse(hand, r.Reason);
+            if (r.Refused) play.Refuse(hand, r.Reason, this[BoardId.Craft].Open ? "craft_fail" : "ui_error");
             if (r.HasCommand) { play.Do(r.Command); play.Sound("craft_tick", body.Tip[hand], 0.6f); }
         }
 

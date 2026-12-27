@@ -219,15 +219,20 @@ public class GlbReaderTests
                 foreach (var node in m.Nodes)
                 {
                     if (node.Mesh < 0 || node.IsCollider) continue;
-                    var mesh = m.Meshes[node.Mesh]; int wrong = 0, tris = mesh.Indices.Length / 3;
-                    for (int t = 0; t < tris; t++)
+                    var mesh = m.Meshes[node.Mesh];
+                    foreach (var part in mesh.Parts)
                     {
-                        int a = mesh.Indices[t * 3], b = mesh.Indices[t * 3 + 1], c = mesh.Indices[t * 3 + 2];
-                        var fn = Vector3.Cross(mesh.Positions[b] - mesh.Positions[a], mesh.Positions[c] - mesh.Positions[a]);
-                        if (fn.Length() > 1e-8f && Vector3.Dot(fn, mesh.Normals[a] + mesh.Normals[b] + mesh.Normals[c]) < 0) wrong++;
+                        // Two-sided leaves may point either way; solid props may not.
+                        if (part.Material == "Leaf") continue;
+                        int wrong = 0, tris = part.IndexCount / 3;
+                        for (int t = 0; t < tris; t++)
+                        {
+                            int i = part.FirstIndex + t * 3, a = mesh.Indices[i], b = mesh.Indices[i + 1], c = mesh.Indices[i + 2];
+                            var fn = Vector3.Cross(mesh.Positions[b] - mesh.Positions[a], mesh.Positions[c] - mesh.Positions[a]);
+                            if (fn.Length() > 1e-8f && Vector3.Dot(fn, mesh.Normals[a] + mesh.Normals[b] + mesh.Normals[c]) < 0) wrong++;
+                        }
+                        if (wrong > tris * 0.2f) bad.Add($"{m.Name}/{node.Name}, {part.Material}: {wrong} of {tris} triangles face away from their normals");
                     }
-                    // Two-sided leaves may point either way; solid props may not.
-                    if (wrong > tris * 0.2f && mesh.Parts[0].Material != "Leaf") bad.Add($"{m.Name}/{node.Name}: {wrong} of {tris} triangles face away from their normals");
                 }
             }
             catch (GlbException e) { bad.Add(e.Message); }

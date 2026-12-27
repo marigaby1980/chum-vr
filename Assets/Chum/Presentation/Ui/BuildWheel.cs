@@ -93,7 +93,7 @@ namespace Chum.Presentation
                 p.Model(cost[i].Id, x - cw / 2 + 0.0135f, y, 0.0195f, 0.006f);
                 string n = UiPainter.Number(Math.Min(have, 999)) + "/" + UiPainter.Number(cost[i].Count); float nw = p.Width(n, UiTheme.Small, UiFont.Bold);
                 p.Text(n, x + cw / 2 - 0.006f, y, UiTheme.Small, c, UiFont.Bold, UiAlign.Right);
-                p.FitText(ItemTable.Get(cost[i].Id).Name, x - cw / 2 + 0.0265f, y, UiTheme.Small, UiTheme.Bone, cw - 0.036f - nw, UiFont.Body, UiAlign.Left, 0, 0.0078f);
+                p.FitText(ItemTable.Get(cost[i].Id).Name, x - cw / 2 + 0.0265f, y, UiTheme.Small, UiTheme.Bone, cw - 0.0355f - nw, UiFont.Body, UiAlign.Left, 0, 0.0062f);
             }
             bool paid = apart || Affordable(world, inv, head, Selected), go = pointing && paid && verdict == RejectReason.None;
             string say = !pointing ? "Point the hammer where it should go" : !paid ? "You are short of something." : go ? (apart ? "Swing!" : "Trigger puts it down") : Card.Reason(verdict);

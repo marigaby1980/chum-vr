@@ -55,8 +55,8 @@ public class RulesTests
                 case 3: c = ClientCommand.Craft((ushort)r.Next(1, 8), r.Next(1, 3)); break; // paid for now, taken back below
                 default: c = ClientCommand.Move(Any(), Any(), r.Next(4) == 0 ? r.Next(-2, 30) : 0); break;
             }
-            if (a.Do(c) == RejectReason.None) done++; while (a.Inv.Queue.Count > 0) Assert.Equal(RejectReason.None, a.Do(ClientCommand.CancelCraft(0)));
-            if (i % 3 == 0) g.Tick(); foreach (var id in before) Assert.True(id.Value == g.Total(id.Key), $"after {c.Type}: {id.Key} {id.Value} -> {g.Total(id.Key)}");
+            if (a.Do(c) == RejectReason.None) done++; g.Tick(); if (a.Inv.Queue.Count > 0) { Assert.Equal(RejectReason.None, a.Do(ClientCommand.CancelCraft(0))); Assert.Empty(a.Inv.Queue); }
+            foreach (var id in before) Assert.True(id.Value == g.Total(id.Key), $"after {c.Type}: {id.Key} {id.Value} -> {g.Total(id.Key)}");
         }
         Assert.True(done > 800, $"only {done} went through"); Assert.Equal(InventoryOps.Weight(a.Inv), a.Inv.Weight, 3);
     }
@@ -66,8 +66,8 @@ public class RulesTests
     /// <summary>All three stations on the beach, burning.</summary>
     static Ape Workshop(Game g)
     {
-        var a = g.Join("Smith"); a.WalkTo(WorldGen.CampFire + new Vector3(1.5f, 0, 3), 0.5f); a.Give(ItemId.BuildersHammer); foreach (var (id, n) in new[] { (ItemId.Wood, 20), (ItemId.Stone, 20), (ItemId.Rope, 4), (ItemId.ScrapMetal, 4), (ItemId.Hide, 2) }) a.Give(id, n);
-        Vector3 at = a.Head; Assert.Equal(RejectReason.None, a.Do(ClientCommand.PlaceStructure(StructureKind.Workbench, 0, at + new Vector3(1.7f, 0, 0.3f), Quaternion.Identity))); Assert.Equal(RejectReason.None, a.Do(ClientCommand.PlaceStructure(StructureKind.Forge, 0, at + new Vector3(0, 0, 1.7f), Quaternion.Identity)));
+        var a = g.Join("Smith"); a.WalkTo(WorldGen.CampFire + new Vector3(1.2f, 0, 1.2f), 0.1f); a.Give(ItemId.BuildersHammer); foreach (var (id, n) in new[] { (ItemId.Wood, 20), (ItemId.Stone, 20), (ItemId.Rope, 4), (ItemId.ScrapMetal, 4), (ItemId.Hide, 2) }) a.Give(id, n);
+        Vector3 at = a.Head; Assert.Equal(RejectReason.None, a.Do(ClientCommand.PlaceStructure(StructureKind.Workbench, 0, at + new Vector3(1.5f, 0, 0), Quaternion.Identity))); Assert.Equal(RejectReason.None, a.Do(ClientCommand.PlaceStructure(StructureKind.Forge, 0, at + new Vector3(0, 0, 1.6f), Quaternion.Identity)));
         Warm(a); return a;
     }
     static void Warm(Ape a)
@@ -82,7 +82,7 @@ public class RulesTests
         foreach (var r in RecipeTable.All)
         {
             Warm(a); EmptyPockets(a); Assert.NotEqual(RejectReason.None, a.Do(ClientCommand.Craft(r.Id))); foreach (var n in r.Inputs) a.Give(n.Id, n.Count);
-            Assert.True(a.Make(r.Id) == RejectReason.None, $"{r.Output}"); Assert.True(r.OutputCount == a.Count(r.Output), $"{a.Count(r.Output)} {r.Output} instead of {r.OutputCount}"); foreach (var n in r.Inputs) Assert.True(a.Count(n.Id) == 0, $"{r.Output} left {a.Count(n.Id)} {n.Id}"); Assert.Empty(a.Inv.Queue);
+            var no = a.Make(r.Id); Assert.True(no == RejectReason.None, $"{r.Output}: {no}"); Assert.True(r.OutputCount == a.Count(r.Output), $"{a.Count(r.Output)} {r.Output} instead of {r.OutputCount}"); foreach (var n in r.Inputs) Assert.True(a.Count(n.Id) == 0, $"{r.Output} left {a.Count(n.Id)} {n.Id}"); Assert.Empty(a.Inv.Queue);
             if (r.SmashA == ItemId.None) continue;
             EmptyPockets(a); foreach (var n in r.Inputs) a.Give(n.Id, n.Count); a.PutAway(Hand.Left); a.PutAway(Hand.Right); if (r.SmashA == r.SmashB) a.Do(ClientCommand.Move(SlotRef.OfPack(Array.FindIndex(a.Inv.Pack, s => s.Id == r.SmashA)), SlotRef.OfHand(Hand.Left), 1)); g.Run(0.3);
             Assert.True(a.Smash(r.SmashA, r.SmashB), $"smashing {r.Output}"); Assert.Equal(r.OutputCount, a.Count(r.Output)); foreach (var n in r.Inputs) Assert.Equal(0, a.Count(n.Id));
@@ -96,9 +96,8 @@ public class RulesTests
         int k = 0;
         foreach (var d in StructureTable.All)
         {
-            EmptyPockets(a); a.Give(ItemId.BuildersHammer); if (d.OnRaft) Assert.Equal(RejectReason.MissingIngredients, a.Build(d.Kind, Spot(d, k), 0)); foreach (var n in d.Cost) a.Give(n.Id, n.Count);
-            if (!d.OnRaft) continue;
-            var spot = Spot(d, k); a.Local = SimMath.ClampLength(spot, 6) with { Y = Tuning.EyeToFeet }; a.Local.X = Math.Clamp(a.Local.X, 0, 6); a.Local.Z = Math.Clamp(a.Local.Z, 0, 6); g.Run(0.2);
+            EmptyPockets(a); a.Give(ItemId.BuildersHammer); if (!d.OnRaft) continue;
+            var spot = Spot(d, k); a.Local = SimMath.ClampLength(spot, 6) with { Y = Tuning.EyeToFeet }; a.Local.X = Math.Clamp(a.Local.X, 0, 6); a.Local.Z = Math.Clamp(a.Local.Z, 0, 6); g.Run(0.2); Assert.Equal(RejectReason.MissingIngredients, a.Build(d.Kind, spot)); foreach (var n in d.Cost) a.Give(n.Id, n.Count);
             Assert.True(a.Build(d.Kind, spot) == RejectReason.None, $"{d.Kind} at {spot}"); foreach (var n in d.Cost) Assert.Equal(0, a.Count(n.Id)); var s = a.Find(d.Kind); Assert.Equal(raft, s.RaftId);
             if (d.Snap == StructureSnap.CellCenter) k++; if (d.Kind == StructureKind.Anchor) { a.Do(ClientCommand.Interact(s.Id, 4)); g.Run(1); Assert.True(g.State.Rafts[raft].AnchorDown); }
             g.Run(0.3); Assert.Equal(RejectReason.None, a.Do(ClientCommand.Dismantle(raft, default, s.Id))); foreach (var n in d.Cost) Assert.Equal(n.Count / 2, a.Count(n.Id)); Assert.False(g.State.Structures.ContainsKey(s.Id));
@@ -254,7 +253,7 @@ public class RulesTests
         a.Do(ClientCommand.DebugSpawn(MonsterKind.Ripjaw, a.Head + new Vector3(0, -1.5f, -4))); var m = a.Nearest(MonsterKind.Ripjaw); EmptyPockets(a); a.Give(ItemId.Harpoon, 1); a.Give(ItemId.BoomCoconut, 4); bool boom = false, stuck = false; float hit = 0; g.On += e => { boom |= e.Type == EventType.Explosion; stuck |= e.Type == EventType.ItemEmbedded && e.B == (int)AnchorKind.Monster; if (e.Type == EventType.MonsterHit && hit == 0) hit = e.F; };
         for (int i = 0; i < 12 && !stuck; i++) { a.Hold(ItemId.Harpoon); var to = m.Position + m.Velocity * 0.15f - a.Head; a.Do(ClientCommand.Drop(Hand.Right, a.Head + SimMath.SafeNormalize(to, Vector3.UnitZ) * 0.5f, SimMath.Look(SimMath.SafeNormalize(to, Vector3.UnitZ)), SimMath.SafeNormalize(to, Vector3.UnitZ) * 20)); g.Until(() => stuck, 1); if (!stuck) { foreach (var t in g.State.Tethers.Keys.ToArray()) a.Do(ClientCommand.CutTether(t)); EmptyPockets(a); a.Give(ItemId.Harpoon); a.Give(ItemId.BoomCoconut, 4); m = a.Nearest(MonsterKind.Ripjaw) ?? m; } }
         Assert.True(stuck, "twelve throws and not one hit"); Assert.InRange(hit, 20, 200); Assert.Single(g.State.Tethers); g.Run(2);
-        a.Hold(ItemId.BoomCoconut); Assert.Equal(RejectReason.None, a.Do(ClientCommand.Use(SlotRef.OfHand(Hand.Right)))); var cells = g.State.Rafts[raft].Cells.Values.Sum(c => c.Health01); a.Do(ClientCommand.Drop(Hand.Right, a.Head + new Vector3(0, -0.3f, 0.5f), Quaternion.Identity, default)); double lit = g.T; a.Raft = 0; a.Teleport(WorldGen.SpawnPoint(0)); Assert.True(g.Until(() => boom, 6)); Assert.InRange(g.T - lit, 3, 4.2);
+        a.Hold(ItemId.BoomCoconut, Hand.Left); Assert.Equal(RejectReason.None, a.Do(ClientCommand.Use(SlotRef.OfHand(Hand.Left)))); var cells = g.State.Rafts[raft].Cells.Values.Sum(c => c.Health01); a.Do(ClientCommand.Drop(Hand.Left, a.Head + new Vector3(0, -0.3f, 0.5f), Quaternion.Identity, default)); double lit = g.T; a.Raft = 0; a.Teleport(WorldGen.SpawnPoint(0)); Assert.True(g.Until(() => boom, 6)); Assert.InRange(g.T - lit, 3, 4.2);
         g.Run(0.5); Assert.True(!g.State.Rafts.TryGetValue(raft, out var r) || r.Cells.Values.Sum(c => c.Health01) < cells - 0.5f, "the raft did not mind"); Assert.True(a.Alive);
     }
 }
