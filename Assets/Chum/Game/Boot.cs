@@ -16,6 +16,8 @@ namespace Chum.Game
         public static GameLoop Game { get; private set; }
         /// <summary>Tests put their own devices here before the scene loads.</summary>
         public static Func<IControls> Devices;
+        /// <summary>Tests may also bring their own way into a game, and ask for the pictures of another machine.</summary>
+        public static Func<IDoors> Entrance; public static QualityTier? Tier;
         /// <summary>Where the island and the player's settings are kept. Tests use a folder of their own.</summary>
         public static string Folder { get => folder ?? Application.persistentDataPath; set => folder = value; }
         static string folder;
@@ -33,13 +35,13 @@ namespace Chum.Game
 
         void Open(bool headset)
         {
-            ChumGraphics.Initialize(Application.isMobilePlatform ? QualityTier.Quest : QualityTier.Desktop);
+            ChumGraphics.Initialize(Tier ?? (Application.isMobilePlatform ? QualityTier.Quest : QualityTier.Desktop));
             var picture = Resources.Load<Texture2D>("Chum/Textures/Ui/ui_atlas"); var metrics = Resources.Load<TextAsset>("Chum/Textures/Ui/ui_metrics");
             if (picture == null || metrics == null) throw new FileNotFoundException("The lettering is missing: Assets/Chum/Resources/Chum/Textures/Ui should hold ui_atlas.png and ui_metrics.bytes. In Unity, right-click that folder and choose Reimport.");
             var paper = Resources.Load<Material>("Chum/Materials/Ui"); if (paper == null) { var shader = Shader.Find("Chum/Ui"); if (shader == null) throw new FileNotFoundException("The shader Chum/Ui is missing from the build. In Unity, choose Chum > Set up project, then build again."); paper = new Material(shader); }
             paper.mainTexture = picture;
             var devices = Devices != null ? Devices() : headset ? new XrControls() : (IControls)new DesktopControls();
-            Game = GameLoop.Create(transform, devices, new Doors(), new UiFontAtlas(metrics.bytes), paper, Path.Combine(Folder, "player.txt"));
+            Game = GameLoop.Create(transform, devices, Entrance != null ? Entrance() : new Doors(), new UiFontAtlas(metrics.bytes), paper, Path.Combine(Folder, "player.txt"));
         }
 
         // A sentence in front of the eyes, made of nothing but a font, for the day when everything else is missing.

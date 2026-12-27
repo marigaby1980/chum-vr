@@ -24,7 +24,9 @@ namespace Chum.Voice
         float[] chunk, mono;
         int readAt;
         float tryAt, silentSince;
+#if UNITY_ANDROID && !UNITY_EDITOR
         bool asked;
+#endif
 
         public static MicCapture Create(Transform parent) { var g = new GameObject("Microphone"); g.transform.SetParent(parent, false); return g.AddComponent<MicCapture>(); }
 
@@ -111,7 +113,6 @@ namespace Chum.Voice
             else if (State != MicState.Starting) State = MicState.NoPermission;
             return false; // looked at again every two seconds, in case it is granted in the headset's settings
 #else
-            asked = true;
             return true;
 #endif
         }
