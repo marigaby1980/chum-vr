@@ -439,13 +439,24 @@ namespace Chum.Game
         void Together(BodyPose body)
         {
             Shaft(0, body, out var a, out var aEnd, default, out _); Shaft(1, body, out var b, out var bEnd, default, out _);
-            bool full = !play.Inv.Hands[0].IsEmpty || !play.Inv.Hands[1].IsEmpty; if (!full || boards.Busy(0) || boards.Busy(1) || !body.Input[0].Tracked || !body.Input[1].Tracked) { smash.Forget(); SmashHint = null; return; }
+            bool full = !play.Inv.Hands[0].IsEmpty || !play.Inv.Hands[1].IsEmpty; if (!full || !body.MayClap || boards.Busy(0) || boards.Busy(1) || !body.Input[0].Tracked || !body.Input[1].Tracked) { smash.Forget(); SmashHint = null; return; }
             bool hit = smash.Step(a, aEnd, b, bEnd, play.Time, play.Dt); float gap = SmashDetector.SegmentDistance(a, aEnd, b, bEnd);
-            SmashHint = gap < 0.4f ? CraftingRules.EvaluateSmash(play.Inv, out _) : null;
-            if (SmashHint != null && play.Time > hintAt) { hintAt = play.Time + 9; play.Tell(new Card { Title = "Smash them together", Text = "Makes " + ItemTable.Get(SmashHint.Output).Name + ".", Icon = "icon_tools", Item = SmashHint.Output, Color = UiTheme.Teal, Seconds = 3, Group = 4 }); }
+            var could = gap < 0.4f || hit ? CraftingRules.EvaluateSmash(play.Inv, out _) : null; SmashHint = could; string missing = could != null ? Lacking(could) : null;
+            if (could != null && play.Time > hintAt)
+            {
+                hintAt = play.Time + 9; string what = ItemTable.Get(could.Output).Name;
+                play.Tell(missing == null ? new Card { Title = "Smash them together", Text = "Makes " + what + ".", Icon = "icon_tools", Item = could.Output, Color = UiTheme.Teal, Seconds = 3, Group = 4 } : new Card { Title = what + "?", Text = "You also need " + missing + ".", Icon = "icon_tools", Item = could.Output, Color = UiTheme.Gold, Seconds = 4, Group = 4 });
+            }
             if (!hit) return;
-            if (CraftingRules.EvaluateSmash(play.Inv, out var why) != null) { play.Do(ClientCommand.SmashCraft()); play.Buzz(2, 1, 0.12f); play.Sound("smash_craft", (a + b) / 2); hintAt = play.Time + 30; }
+            if (could != null && missing == null) { play.Do(ClientCommand.SmashCraft()); play.Buzz(2, 1, 0.12f); play.Sound("smash_craft", (a + b) / 2); hintAt = play.Time + 30; }
+            else if (could != null) play.Refuse(2, "You also need " + missing + ".");
             else if (!play.Inv.Hands[0].IsEmpty && !play.Inv.Hands[1].IsEmpty) { play.Buzz(2, 0.35f, 0.04f); play.Sound("hand_slap_wood", (a + b) / 2, 0.5f); }
+        }
+
+        string Lacking(RecipeDef r)
+        {
+            foreach (var need in r.Inputs) { int gap = need.Count - InventoryOps.Count(play.Inv, need.Id); if (gap > 0) return gap + " more " + ItemTable.Get(need.Id).Name; }
+            return null;
         }
 
         void Hammer(BodyPose body)

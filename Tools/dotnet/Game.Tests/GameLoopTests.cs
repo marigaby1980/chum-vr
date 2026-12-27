@@ -37,7 +37,7 @@ public sealed class GameLoopTests : IDisposable
         public IClientSession JoinLan(PlayerProfile me, string address, int port) => Sessions.Failed("Nobody answers at " + address + "."); public bool Look(bool on, float dt, List<LanGame> into) => true;
     }
 
-    readonly ITestOutputHelper output; readonly Devices pad = new Devices(); GameLoop game; Keys keys; float yaw, pitch; bool aimed;
+    readonly ITestOutputHelper output; readonly Devices pad = new Devices(); GameLoop game; Keys keys; float yaw, pitch; bool aimed; readonly List<string> refused = new List<string>();
     public GameLoopTests(ITestOutputHelper output) { this.output = output; }
     public void Dispose() { if (game != null) UnityEngine.Object.Destroy(game.gameObject); Engine.Frame(0.016f); Engine.Reset(); }
 
@@ -51,7 +51,7 @@ public sealed class GameLoopTests : IDisposable
         var atlas = new UiFontAtlas(File.ReadAllBytes(Path.Combine(Here(), "../../../Assets/Chum/Resources/Chum/Textures/Ui/ui_metrics.bytes")));
         string settings = Path.Combine(Path.GetTempPath(), "chum-test-player.txt"); File.Delete(settings);
         game = GameLoop.Create(new GameObject("CHUM").transform, pad, new Rooms(), atlas, new Material((Shader)null), settings);
-        Until(() => Play.Live && Play.Alive, 6, "the world to open"); Run(1.6f); Assert.Equal(0, VisorView.Fade);
+        Until(() => Play.Live && Play.Alive, 6, "the world to open"); Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CommandRejected) refused.Add((CommandType)e.A + " " + (RejectReason)e.B); }; Run(1.6f); Assert.Equal(0, VisorView.Fade);
     }
     public static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => Path.GetDirectoryName(file);
     DesktopBody Desk => (DesktopBody)typeof(GameLoop).GetField("desktop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
@@ -78,13 +78,13 @@ public sealed class GameLoopTests : IDisposable
         Begin(false); Assert.InRange(Height, 0.5f, 0.75f);
         var from = game.Body.Head; aimed = true; yaw = MathF.PI; pitch = 0; keys.Move = new N.Vector2(0, 1); Run(1); keys.Move = default; Run(0.3f); float walked = (game.Body.Head - from).Length(); Assert.InRange(walked, 1.8f, 4.5f); Assert.InRange(Height, 0.5f, 0.75f);
 
-        Give(ItemId.Wood, 6); Give(ItemId.Stone, 6); Tap(on => keys.Pack = on); Assert.True(game.Boards.PackOpen); var pack = game.Boards[BoardId.Pack];
+        Give(ItemId.Wood, 6); Give(ItemId.Stone, 6); Give(ItemId.PalmFiber, 6); Tap(on => keys.Pack = on); Assert.True(game.Boards.PackOpen); var pack = game.Boards[BoardId.Pack];
         Assert.InRange(N.Vector3.Distance(pack.Position, game.Body.Head), 0.42f, 0.75f);
         var wood = Find(ItemId.Wood); LookAt(Middle(pack, e => e.Slot.Equals(wood))); Tap(on => keys.ClickLeft = on); Assert.Equal(ItemId.Wood, Play.Inv.Hands[1].Id);
         var stone = Find(ItemId.Stone); LookAt(Middle(pack, e => e.Slot.Equals(stone))); Tap(on => keys.ClickRight = on); Assert.Equal(ItemId.Stone, Play.Inv.Hands[0].Id);
         Tap(on => keys.Pack = on); Assert.False(game.Boards.PackOpen); pitch = 0; Run(0.3f);
-        var recipe = CraftingRules.EvaluateSmash(Play.Inv, out var why); Assert.True(recipe != null, "Wood and stone make nothing: " + why);
-        Tap(on => keys.Clap = on); Until(() => InventoryOps.Count(Play.Session.Inventory, recipe.Output) > 0, 3, "the smashed " + recipe.Output); Assert.Contains("smash_craft", SoundBank.Heard);
+        var recipe = CraftingRules.EvaluateSmash(Play.Inv, out var why); Assert.True(recipe != null && why == RejectReason.None, "Wood and stone make nothing: " + why + " from " + string.Join(", ", Play.Inv.Hands.Concat(Play.Inv.Pack).Concat(Play.Inv.Belt).Where(x => !x.IsEmpty).Select(x => x.Count + " " + x.Id)));
+        Tap(on => keys.Clap = on); output.WriteLine("Refused: " + string.Join(", ", refused) + "; truly holding " + Play.Session.Inventory.Hands[0].Id + " " + Play.Session.Inventory.Hands[1].Id); Until(() => InventoryOps.Count(Play.Session.Inventory, recipe.Output) > 0, 3, "the smashed " + recipe.Output); Assert.Contains("smash_craft", SoundBank.Heard);
 
         // Throwing: along the view, fast, and only once.
         Run(0.4f); if (Play.Inv.Hands[1].Id != recipe.Output) Arm(recipe.Output); pitch = -0.2f; Run(0.3f); Tap(on => keys.Throw = on);

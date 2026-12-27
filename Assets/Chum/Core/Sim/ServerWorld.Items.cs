@@ -61,7 +61,7 @@ namespace Chum.Core
 
         void Vanish(Loose l)
         {
-            l.Gone = true; DropTethersOn(l);
+            l.Gone = true; State.Items.Remove(l.S.Id); DropTethersOn(l);
             if (l.S.ContainerId != 0) State.Containers.Remove(l.S.ContainerId);
         }
 

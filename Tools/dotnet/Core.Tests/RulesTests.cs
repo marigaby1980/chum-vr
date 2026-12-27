@@ -82,7 +82,7 @@ public class RulesTests
         foreach (var r in RecipeTable.All)
         {
             Warm(a); EmptyPockets(a); Assert.NotEqual(RejectReason.None, a.Do(ClientCommand.Craft(r.Id))); foreach (var n in r.Inputs) a.Give(n.Id, n.Count);
-            Assert.True(a.Make(r.Id) == RejectReason.None, $"{r.Output}"); Assert.Equal(r.OutputCount, a.Count(r.Output)); foreach (var n in r.Inputs) Assert.Equal(0, a.Count(n.Id)); Assert.Empty(a.Inv.Queue);
+            Assert.True(a.Make(r.Id) == RejectReason.None, $"{r.Output}"); Assert.True(r.OutputCount == a.Count(r.Output), $"{a.Count(r.Output)} {r.Output} instead of {r.OutputCount}"); foreach (var n in r.Inputs) Assert.True(a.Count(n.Id) == 0, $"{r.Output} left {a.Count(n.Id)} {n.Id}"); Assert.Empty(a.Inv.Queue);
             if (r.SmashA == ItemId.None) continue;
             EmptyPockets(a); foreach (var n in r.Inputs) a.Give(n.Id, n.Count); a.PutAway(Hand.Left); a.PutAway(Hand.Right); if (r.SmashA == r.SmashB) a.Do(ClientCommand.Move(SlotRef.OfPack(Array.FindIndex(a.Inv.Pack, s => s.Id == r.SmashA)), SlotRef.OfHand(Hand.Left), 1)); g.Run(0.3);
             Assert.True(a.Smash(r.SmashA, r.SmashB), $"smashing {r.Output}"); Assert.Equal(r.OutputCount, a.Count(r.Output)); foreach (var n in r.Inputs) Assert.Equal(0, a.Count(n.Id));
@@ -92,7 +92,7 @@ public class RulesTests
     [Fact]
     public void Everything_on_the_build_wheel_can_be_built_and_taken_down_again()
     {
-        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(1f)); a.Afloat = false; a.Head.Y = Ape.Stand(a.Head); Stock(a, 25 * 4, 25 * 2); int raft = a.Launch(Game.Sea(1.4f), 5, 5, no => Assert.Fail(no.ToString())); Assert.Equal(25, g.State.Rafts[raft].Cells.Count);
+        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(5), true); Stock(a, 25 * 4, 25 * 2); int raft = a.Launch(Game.Sea(5.2f), 5, 5, no => Assert.Fail(no.ToString())); Assert.Equal(25, g.State.Rafts[raft].Cells.Count);
         int k = 0;
         foreach (var d in StructureTable.All)
         {
@@ -120,7 +120,7 @@ public class RulesTests
     [Fact]
     public void A_raft_without_its_middle_is_two_rafts()
     {
-        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(1f)); a.Afloat = false; a.Head.Y = Ape.Stand(a.Head); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(2f), 5, 1); var r = g.State.Rafts[raft];
+        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(5), true); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(5.2f), 5, 1, no => Assert.Fail(no.ToString())); var r = g.State.Rafts[raft];
         a.Give(ItemId.Wood, 8); a.Give(ItemId.Rope, 2); a.Hold(ItemId.BuildersHammer); Assert.Equal(RejectReason.None, a.Build(StructureKind.StashChest, new Vector3(6, 0, 0))); var chest = a.Find(StructureKind.StashChest); a.Give(ItemId.Stone, 7); a.Do(ClientCommand.Open(chest.ContainerId));
         a.Do(ClientCommand.Move(SlotRef.OfHand(Hand.Left), SlotRef.OfContainer(chest.ContainerId, 0))); var was = g.State.WorldPosition(chest); int stones = g.Total(ItemId.Stone);
         Assert.Equal(RejectReason.None, a.Do(ClientCommand.Dismantle(raft, new CellCoord(2, 0), 0)));
@@ -133,7 +133,7 @@ public class RulesTests
     [Fact]
     public void A_saved_world_comes_back_the_same_and_a_damaged_one_is_refused()
     {
-        var g = new Game(false, true, 5); var a = g.Join("Ape"); var b = g.Join("Other"); a.Teleport(Game.Sea(1f)); a.Afloat = false; a.Head.Y = Ape.Stand(a.Head); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(2f), 3, 2); a.Give(ItemId.Wood, 30); a.Give(ItemId.Rope, 8); a.Give(ItemId.Cloth, 4); a.Hold(ItemId.BuildersHammer);
+        var g = new Game(false, true, 5); var a = g.Join("Ape"); var b = g.Join("Other"); a.Teleport(Game.Sea(5), true); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(5.2f), 3, 2, no => Assert.Fail(no.ToString())); a.Give(ItemId.Wood, 30); a.Give(ItemId.Rope, 8); a.Give(ItemId.Cloth, 4); a.Hold(ItemId.BuildersHammer);
         Assert.Equal(RejectReason.None, a.Build(StructureKind.StashChest, new Vector3(1.5f, 0, 1.5f))); Assert.Equal(RejectReason.None, a.Build(StructureKind.Mast, default)); a.Do(ClientCommand.Move(SlotRef.OfPack(0), SlotRef.OfContainer(a.Find(StructureKind.StashChest).ContainerId, 3)));
         a.Do(ClientCommand.DebugSpawn(MonsterKind.Ripjaw, Game.Sea(6))); a.Give(ItemId.PalmFiber, 9); a.Do(ClientCommand.Craft(1, 3)); a.Do(ClientCommand.Drop(Hand.Left, a.Head, Quaternion.Identity, new Vector3(0, 3, -4))); g.Run(20); b.Do(ClientCommand.GiveUp()); g.Run(3);
         var saved = g.Saved(); Assert.Equal(saved, g.Saved()); var again = new Game(ServerWorld.Load(new MemoryStream(saved), new WorldConfig { Seed = 9 })); Assert.Equal(saved, again.Saved());
@@ -213,7 +213,7 @@ public class RulesTests
     [Fact]
     public void Nonsense_is_refused_and_leaves_no_trace()
     {
-        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(1f)); a.Afloat = false; a.Head.Y = Ape.Stand(a.Head); Stock(a, 60, 30); int raft = a.Launch(Game.Sea(2f), 2, 2); a.Hold(ItemId.BuildersHammer); int fire = g.State.Structures.Values.First(s => s.Kind == StructureKind.Campfire).Id, conch = g.State.Items.Keys.First(); var nan = new Vector3(float.NaN, 0, 0); var h = Hand.Right; var q = Quaternion.Identity; const int big = int.MaxValue;
+        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(5), true); Stock(a, 60, 30); int raft = a.Launch(Game.Sea(5.2f), 2, 2, no => Assert.Fail(no.ToString())); a.Hold(ItemId.BuildersHammer); int fire = g.State.Structures.Values.First(s => s.Kind == StructureKind.Campfire).Id, conch = g.State.Items.Keys.First(); var nan = new Vector3(float.NaN, 0, 0); var h = Hand.Right; var q = Quaternion.Identity; const int big = int.MaxValue;
         var bad = new List<ClientCommand>
         {
             ClientCommand.PickUp(-1, h), ClientCommand.PickUp(big, h), ClientCommand.PickUp(conch, h), ClientCommand.PickUp(conch, (Hand)7), ClientCommand.Drop((Hand)9, a.Head, q, default), ClientCommand.Drop(h, nan, q, default), ClientCommand.Drop(h, a.Head, new Quaternion(float.NaN, 0, 0, 1), default),
@@ -250,7 +250,7 @@ public class RulesTests
     [Fact]
     public void Harpoons_hold_and_boom_coconuts_boom()
     {
-        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(1f)); a.Afloat = false; a.Head.Y = Ape.Stand(a.Head); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(5f), 3, 3); if (raft == 0) { a.Teleport(Game.Sea(5f), true); raft = a.Launch(Game.Sea(5f), 3, 3); } a.Local = new Vector3(1.5f, 0.62f, 0); g.Run(1);
+        var g = new Game(true); var a = g.Join("Ape"); a.Teleport(Game.Sea(5), true); Stock(a, 40, 20); int raft = a.Launch(Game.Sea(5.2f), 3, 3, no => Assert.Fail(no.ToString())); a.Local = new Vector3(1.5f, 0.62f, 0); g.Run(1);
         a.Do(ClientCommand.DebugSpawn(MonsterKind.Ripjaw, a.Head + new Vector3(0, -1.5f, -4))); var m = a.Nearest(MonsterKind.Ripjaw); EmptyPockets(a); a.Give(ItemId.Harpoon, 1); a.Give(ItemId.BoomCoconut, 4); bool boom = false, stuck = false; float hit = 0; g.On += e => { boom |= e.Type == EventType.Explosion; stuck |= e.Type == EventType.ItemEmbedded && e.B == (int)AnchorKind.Monster; if (e.Type == EventType.MonsterHit && hit == 0) hit = e.F; };
         for (int i = 0; i < 12 && !stuck; i++) { a.Hold(ItemId.Harpoon); var to = m.Position + m.Velocity * 0.15f - a.Head; a.Do(ClientCommand.Drop(Hand.Right, a.Head + SimMath.SafeNormalize(to, Vector3.UnitZ) * 0.5f, SimMath.Look(SimMath.SafeNormalize(to, Vector3.UnitZ)), SimMath.SafeNormalize(to, Vector3.UnitZ) * 20)); g.Until(() => stuck, 1); if (!stuck) { foreach (var t in g.State.Tethers.Keys.ToArray()) a.Do(ClientCommand.CutTether(t)); EmptyPockets(a); a.Give(ItemId.Harpoon); a.Give(ItemId.BoomCoconut, 4); m = a.Nearest(MonsterKind.Ripjaw) ?? m; } }
         Assert.True(stuck, "twelve throws and not one hit"); Assert.InRange(hit, 20, 200); Assert.Single(g.State.Tethers); g.Run(2);

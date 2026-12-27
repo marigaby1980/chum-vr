@@ -31,7 +31,7 @@ X, Y, Z = np.eye(3)
 SHARE = dict(gib_ape_head=9, gib_ape_arm=8, gib_ape_hand=5, gib_ape_leg=5, gib_ape_foot=3.5, gib_ape_torso=9, gib_ape_pelvis=7, stump_neck=1.6, stump_arm_l=1.4, stump_leg_l=1.4, stump_torso=2.4, gib_ripjaw_head=11, gib_ripjaw_tail=6,
              gib_ripjaw_fin=2.5, gib_monster_fin=5, gib_monster_tooth=1.8, gib_meat_a=2, gib_meat_b=1.6, gib_meat_c=2.2, gib_meat_d=1.4, gib_bone_a=1.5, gib_bone_b=1.2, gib_rib=1.1, gib_skull_shard=1.3, gib_heart=1.8, gib_eye=1.1,
              gib_liver=1.8, gib_fur_scrap=1.8, bonevert=1.6, boneriblong=2, meatrag=1, boneskull=4)
-CUTS = {} # group name -> [(centre, radius)] of every torn end, so that the skin round it can be soaked
+CUTS = {} # group name -> [(centre, normal, radius, mirrored)] of every torn end, so that the skin round it can be soaked
 
 
 # ---------------------------------------------------------------- cutting
@@ -115,7 +115,7 @@ def torn(G, node, key, o, W, sides=12, seed=0, depth=1.0, base=None, lift=.0012,
     h = mus * cell * (.42 * bun - .10) + fat * cell * .22 * smoothstep(0, .3 * cell, fb - fa) + R * .030 * fbm(H, 2.5 / R, 3, seed + 4) + R * .012 * fbm(H, 11 / R, 3, seed + 5) - R * .16 * hole * mus; at = dict()
     if ribs is not None: # curved bars under the torn chest, relief only
         d = np.min([np.abs(y - q - .55 * x * x / R) for q in ribs], 0); b = smoothstep(.0085, .0045, d) * smoothstep(.40, .52, t) * smoothstep(.006, .016, np.abs(x)); h = h * (1 - b) + .0085 * np.sqrt(np.clip(b, 0, 1)); at["bone"] = np.stack([b * .9, 0 * b], 1)
-    at["cut"] = np.stack([t, idn, bun, hole * mus], 1); at["mine"] = np.ones(len(H), f); CUTS.setdefault(G.name, []).append((c, R, mirror))
+    at["cut"] = np.stack([t, idn, bun, hole * mus], 1); at["mine"] = np.ones(len(H), f); CUTS.setdefault(G.name, []).append((c, n, R, mirror))
     p = G.add("cap", V, F, weights(W, V, G), U, density=density, cage=R * .16 + .001, hi=[dict(V=displace(H, Q, h), F=Q, attr=at)], mirror=mirror, lod=lod, sees=("bone" + key, "meat" + key, "organ" + key), ao_dist=R * .9); p.node, p.key = node, "cap" + key; return c, e, g, n, R
 
 
@@ -143,14 +143,14 @@ def back(rows): return [(1 - s, r, j, i) for s, r, j, i in rows[::-1]]
 def tip(r): return [(0, r, 0, 0), (.35, r * .85, 0, 0), (.75, r * .5, 0, 0), (1, r * .06, 0, 0)]
 
 
-def end(G, node, key, L, n, W, bones=(), cords=3, seed=0, sides=12, mirror=False, o=None, **kw):
+def end(G, node, key, L, n, W, bones=(), cords=3, seed=0, sides=12, mirror=False, o=None, thin=7, **kw):
     """The whole of a severed end: torn(), broken bones (x, y in radii, radius, how far they stick out) and cords that still hang from it."""
     c, e, g, n, R = torn(G, node, key, o or outline(L, n), W, sides, seed, mirror=mirror, **kw); r = np.random.default_rng(seed + 50); q = R / .045; up = kw.get("depth", 1) * R * .2; base = kw.get("base")
     root = lambda x, y: (base(np.array([x * R]), np.array([y * R]))[0] if base else c + (e * x + g * y) * R)
-    for i, (x, y, w, out) in enumerate(bones): a = root(x, y); m = unit(n + e * r.uniform(-.16, .16) + g * r.uniform(-.16, .16)); ln = out + up + w; limb(G, "bone", node, key, [a - n * w * .6, a + m * (ln - w * .6)], [(0, w * 1.1, 0, 0), (.35, w * .96, 0, 0)] + broken(w, ln), 7, W, seed + i, jag=w * 1.0, mirror=mirror)
+    for i, (x, y, w, out) in enumerate(bones): a = root(x, y); m = unit(n + e * r.uniform(-.16, .16) + g * r.uniform(-.16, .16)); ln = out + up + w; limb(G, "bone", node, key, [a - n * w * .6, a + m * (ln - w * .6)], [(0, w * 1.1, 0, 0), (.35, w * .96, 0, 0)] + broken(w, ln), thin, W, seed + i, jag=w * 1.0, mirror=mirror)
     for i in range(cords):
-        a = r.uniform(0, TAU); s = r.uniform(.45, .82); p0 = root(s * np.cos(a), s * np.sin(a)) + n * up * .4; d = unit(n * r.uniform(.5, 1) + (e * np.cos(a) + g * np.sin(a)) * r.uniform(.1, .5) + V3(0, -.45, 0)); ln = r.uniform(.028, .062) * q; k = V3(*r.uniform(-1, 1, 3)) * ln * .22
-        limb(G, "meat", node, key, [p0 - n * .1 * R, p0 + d * ln * .45 + k, p0 + d * ln + k * .3 + V3(0, -.35 * ln, 0)], tip(r.uniform(.0042, .0068) * q), 5, W, seed + 20 + i, flat=r.uniform(.4, .9), mirror=mirror, density=.7)
+        a = r.uniform(0, TAU); s = r.uniform(.45, .82); p0 = root(s * np.cos(a), s * np.sin(a)) + n * up * .4; d = unit(n * r.uniform(.5, 1) + (e * np.cos(a) + g * np.sin(a)) * r.uniform(.1, .5) + V3(0, -.45, 0)); ln = r.uniform(.020, .044) * q; k = V3(*r.uniform(-1, 1, 3)) * ln * .30
+        limb(G, "meat", node, key, [p0 - n * .1 * R, p0 + d * ln * .45 + k, p0 + d * ln + k * .3 + V3(0, -.35 * ln, 0)], tip(r.uniform(.0070, .0125) * q), 5, W, seed + 20 + i, flat=r.uniform(.28, .6), mirror=mirror, density=.7)
 
 
 # ---------------------------------------------------------------- the animals, cut up
@@ -160,7 +160,7 @@ def ape_pieces(h):
     L = take(G, A, ("arm",) + hand, "gib_ape_arm", [(E + d2 * .016, -d2)], mirror=False); end(G, "gib_ape_arm", "A", L[0], -d2, "forearm_l", [(.24, .12, .0115, .046), (-.36, -.14, .0085, .026)], 3, 2)
     L = take(G, A, ("arm",) + hand, "gib_ape_hand", [(W - hf * .046, -hf)], mirror=False); end(G, "gib_ape_hand", "A", L[0], -hf, "hand_l", [(.30, 0, .0095, .030), (-.32, .05, .008, .042)], 3, 3)
     L = take(G, A, ("leg", "foot"), "gib_ape_leg", [(kn + t2 * .010, -t2)], mirror=False); end(G, "gib_ape_leg", "A", L[0], -t2, "shin_l", [(.05, .05, .0145, .046)], 3, 4)
-    L = take(G, A, ("leg", "foot"), "gib_ape_foot", [(an - t2 * .026, -t2)], mirror=False); end(G, "gib_ape_foot", "B", L[0], -t2, "foot_l", [(.15, 0, .0125, .032), (-.40, .1, .007, .020)], 2, 5)
+    take(G, A, ("foot",), "gib_ape_foot", mirror=False); L = take(G, A, ("leg",), "gib_ape_foot", [(an - t2 * .034, -t2)], mirror=False); end(G, "gib_ape_foot", "B", L[0], -t2, "foot_l", [(.15, 0, .0125, .032), (-.40, .1, .007, .020)], 2, 5)
     # torso: neck, waist and both shoulders are open
     hull = BVH(A.parts[[p.name for p in A.parts].index("torso")].hi[0]["V"], A.parts[[p.name for p in A.parts].index("torso")].hi[0]["F"])
     def onto(o):
@@ -177,11 +177,11 @@ def ape_pieces(h):
     hv, hf_ = p.hi[0]["V"], p.hi[0]["F"]; q = np.linalg.norm(hv[hf_[:, 0]] - c, axis=1) < .13; hv, hf_ = mesh.compact(hv, hf_[q]); hn = mesh.fast_normals(hv, hf_); b, i = fibres(hv, unit(V3(.5, 1, 0)), .011, 5); hv = hv - hn * (.0042 + .0016 * b + .0016 * fbm(hv, 60, 3, 6))[:, None]; q = p.V - N * np.where(rim, .0004, .0042)[:, None]
     q = G.add("meatunder", q, p.F[:, ::-1], p.W, q[p.F[:, ::-1]][..., :2], density=1.0, cage=.006, hi=[dict(V=hv.astype(f), F=hf_[:, ::-1], attr=dict(meat=np.stack([0 * b, .25 + .55 * smoothstep(-.1, .5, fbm(hv, 28, 3, 7)), i, b], 1), mine=np.ones(len(hv), f)))], ao_dist=.02); q.node = "gib_fur_scrap"
     # ------------------------------ stumps, worn over the ape's own limb where the animator lets it end
-    L = take(G, A, ("arm",), "stump_arm_l", [(S + d1 * .338, -d1), (S + d1 * .392, d1)], mirror=False, grow=.0035, bone="upperarm_l"); end(G, "stump_arm_l", "D", L[1], d1, "upperarm_l", [(.08, 0, .0125, .040)], 2, 11, 10)
-    L = take(G, A, ("leg",), "stump_leg_l", [(hip + t1 * l1 * .70, -t1), (hip + t1 * l1 * .955, t1)], mirror=False, grow=.0035, bone="thigh_l"); end(G, "stump_leg_l", "D", L[1], t1, "thigh_l", [(.05, 0, .0145, .032)], 2, 12, 10)
-    L = take(G, A, ("torso",), "stump_neck", [(V3(0, .436, 0), -Y), (V3(0, .4612, 0), Y)], grow=.0025, bone="neck"); c, *q = outline(L[1], Y); end(G, "stump_neck", "D", None, None, "neck", [(0, .25, .0150, .034)], 2, 13, 12, o=(c + Y * .004, *q), depth=.55); limb(G, "organ", "stump_neck", "D", [[0, .455, .020], [.002, .478, .024], [.004, .494, .032]], [(0, .0115, 0, 0), (.5, .0112, 0, 0), (1, .0118, .5, 0), (.98, .0080, .5, 0), (.6, .0070, 0, 0)], 7, "neck", 14, tone=2, jag=.004)
-    o = oval(V3(0, .298, .10), unit(V3(0, .10, 1)), .076, .070); end(G, "stump_torso", "E", None, None, ape.torso_weights, [], 0, 15, 16, o=o, base=onto(o), depth=.75, ribs=(-.012, .012, .036), lift=.002)
-    for i, P in enumerate(([[-.035, .262, .10], [-.040, .250, .135], [-.012, .236, .142], [.006, .254, .136], [.004, .262, .105]], [[.01, .262, .10], [.016, .244, .138], [.040, .222, .140], [.046, .250, .128], [.034, .262, .10]])): limb(G, "organ", "stump_torso", "E", P, [(s, .0115 * w, 0, 0) for s, w in ((0, 1), (.2, 1.05), (.4, 1), (.6, 1.05), (.8, 1), (1, .9))], 6, "spine", 34 + i, tone=2, density=.8)
+    L = take(G, A, ("arm",), "stump_arm_l", [(S + d1 * .338, -d1), (S + d1 * .392, d1)], mirror=False, grow=.0035, bone="upperarm_l"); end(G, "stump_arm_l", "D", L[1], d1, "upperarm_l", [(.08, 0, .0125, .040)], 0, 11, 8, thin=5)
+    L = take(G, A, ("leg",), "stump_leg_l", [(hip + t1 * l1 * .70, -t1), (hip + t1 * l1 * .955, t1)], mirror=False, grow=.0035, bone="thigh_l"); end(G, "stump_leg_l", "D", L[1], t1, "thigh_l", [(.05, 0, .0145, .032)], 0, 12, 8, thin=5)
+    L = take(G, A, ("torso",), "stump_neck", [(V3(0, .436, 0), -Y), (V3(0, .4612, 0), Y)], grow=.0025, bone="neck"); c, *q = outline(L[1], Y); end(G, "stump_neck", "D", None, None, "neck", [(0, .25, .0150, .034)], 0, 13, 9, thin=5, o=(c + Y * .004, *q), depth=.55); limb(G, "organ", "stump_neck", "D", [[0, .455, .020], [.002, .478, .024], [.004, .494, .032]], [(0, .0115, 0, 0), (.5, .0112, 0, 0), (1, .0118, .5, 0), (.98, .0080, .5, 0), (.6, .0070, 0, 0)], 5, "neck", 14, tone=2, jag=.004)
+    o = oval(V3(0, .298, .10), unit(V3(0, .10, 1)), .076, .070); end(G, "stump_torso", "E", None, None, ape.torso_weights, [], 0, 15, 13, o=o, base=onto(o), depth=.75, ribs=(-.012, .012, .036), lift=.002)
+    for i, P in enumerate(([[-.035, .262, .10], [-.040, .250, .135], [-.012, .236, .142], [.006, .254, .136], [.004, .262, .105]], [[.01, .262, .10], [.016, .244, .138], [.040, .222, .140], [.046, .250, .128], [.034, .262, .10]])): limb(G, "organ", "stump_torso", "E", P, [(s, .0115 * w, 0, 0) for s, w in ((0, 1), (.2, 1.05), (.4, 1), (.6, 1.05), (.8, 1), (1, .9))], 4, "spine", 34 + i, tone=2, density=.8)
     return G
 
 
@@ -206,7 +206,7 @@ def lump(G, kind, node, S, target, attr, relief, density=1.0, cage=.004, templat
 def flesh(axis, cell, seed, skin=None, fat=.25):
     """Attributes and relief of a lump of muscle; skin(V) marks the side that still has its hide on."""
     axis = unit(np.asarray(axis, float))
-    def attr(V): b, i = fibres(V, axis, cell, seed); s = skin(V).astype(f) if skin else np.zeros(len(V), f); g = np.clip(smoothstep(.02, .30, s) * smoothstep(.75, .45, s) * 2 + smoothstep(.55 - fat, .85 - fat, fbm(V, .45 / cell, 3, seed + 1) * .5 + .5), 0, 1); return dict(meat=np.stack([smoothstep(.5, .7, s), g, i, b], 1))
+    def attr(V): b, i = fibres(V, axis, cell, seed); s = skin(V).astype(f) if skin else np.zeros(len(V), f); g = np.clip(smoothstep(.02, .30, s) * smoothstep(.75, .45, s) * 2 + smoothstep(.76 - fat * .5, .90 - fat * .5, fbm(V, .45 / cell, 3, seed + 1) * .5 + .5), 0, 1); return dict(meat=np.stack([smoothstep(.5, .7, s), g, i, b], 1))
     return attr, lambda V, a: cell * (.36 * a["meat"][:, 3] * (1 - a["meat"][:, 0]) + .35 * fbm(V, .5 / cell, 3, seed + 2) + .12 * fbm(V, 3 / cell, 3, seed + 3))
 
 
@@ -231,7 +231,7 @@ def loose_pieces():
     limb(G, "meat", None, "", [[0, .012, 0], [.012, -.03, .004], [-.006, -.075, 0], [.010, -.125, .006]], [(0, .010, 0, 0), (.22, .024, 0, 0), (.52, .017, 0, 0), (.80, .010, .4, 0), (1, .001, 0, 0)], 5, "root", 63, flat=.28, jag=.01, name="meatrag", lod=0).template = True
     # the Hookmaw's skull: what is left once the lips are gone
     hm = hookmaw; z = np.linspace(.2, 1.90, 14); zl = np.linspace(.0, 2.16, 16); S = sdf.Sculpt([0, -1.25, -.95], [1.45, 1.45, 2.4], .026, half=True); S.add(ell([0, .42, .05], [.78, .56, .82])); S.add(loft([(.2, 0, .30, .74, .46, .30, 2.2), (.9, 0, .36, .60, .34, .24, 2.3), (1.45, 0, .36, .46, .20, .16, 2.3), (1.86, 0, .30, .18, .08, .08, 2)]), .14); S.add(tube(hm.lip_curve(hm.UX, hm.UY, z, -.05, .02), .085), .06, both=True); S.add(tube([[.80, .86, -.1], [.92, .86, .5], [.80, .76, 1.0], [.50, .62, 1.4]], [.09, .13, .12, .07]), .09, both=True); S.add(tube([[.94, -.20, .22], [1.02, .10, .0], [.98, .30, -.3], [.70, .40, -.6]], [.10, .10, .11, .10]), .08, both=True)
-    S.sub(ell([.82, .52, .90], [.34, .22, .28], rot(0, 30, 0)), .05, both=True); S.sub(ell([.98, .30, .28], [.20, .20, .34]), .06, both=True); S.sub(ell([.15, .56, 1.62], [.07, .07, .16]), .03, both=True); S.sub(ell([0, -.12, .62], [.62, .30, .95]), .06); S.sub(ell([0, 1.0, .70], [.06, .10, .07]), .03); S.add(tube(hm.lip_curve(hm.LX, hm.LY, zl, -.05, -.07), np.interp(zl, [0, .5, 1.6, 2.2], [.15, .15, .115, .12])), .03, both=True); S.add(ell([0, -.10, 2.02], [.26, .24, .16]), .08); S.add(tube([[1.0, -.42, .02], [1.02, -.12, -.16]], [.15, .10]), .06, both=True)
+    S.sub(ell([.74, .54, .92], [.42, .25, .34], rot(0, 30, 0)), .04, both=True); S.sub(ell([.98, .34, .26], [.34, .24, .38]), .05, both=True); S.sub(ell([.46, .98, -.20], [.17, .20, .34], rot(0, 0, -30)), .05, both=True); S.sub(ell([.15, .56, 1.62], [.07, .07, .16]), .03, both=True); S.sub(ell([0, -.12, .62], [.62, .30, .95]), .06); S.sub(ell([0, 1.0, .70], [.06, .10, .07]), .03); S.add(tube(hm.lip_curve(hm.LX, hm.LY, zl, -.05, -.07), np.interp(zl, [0, .5, 1.6, 2.2], [.15, .15, .115, .12])), .03, both=True); S.add(ell([0, -.10, 2.02], [.26, .24, .16]), .08); S.add(tube([[1.0, -.42, .02], [1.02, -.12, -.16]], [.15, .10]), .06, both=True)
     lump(G, "bone", "carcass_ribs_hookmaw", S, 1500, lambda V: dict(bone=np.stack([np.full(len(V), .6, f), np.zeros(len(V), f)], 1)), lambda V, a: .016 * fbm(V, 3, 4, 64) - .020 * smoothstep(.86, .97, fbm(V, 1.7, 3, 65, "ridged")), cage=.07, name="boneskull", lod=.4)
     for i, node in enumerate(dict.fromkeys(p.node or p.name for p in G.parts)): # far apart while they are baked, so that no piece shades another
         for p in G.parts:
@@ -264,31 +264,31 @@ def theirs(module, b):
 
 def paint(b, rows, group, hide):
     """Raw flesh, bone and organs over the animal's own paint. hide: colours of the skin round a cut, or None for fur that takes the ape's tint."""
-    P, a = b.P, b.a; n = len(P); z0 = np.zeros(n, f); get = lambda k, w: a[k] if k in a else np.zeros((n, w), f); c, nts, occ, thin, sm, mask = [np.broadcast_to(np.asarray(q, f), (n, 3) if i < 2 else (n,)).copy() for i, q in enumerate(rows)]; mine = np.clip(get("mine", 1).reshape(-1), 0, 1) > .5; cav = 1 - b.ao; k = .5 if group == "gore_hookmaw" else 1.0
-    fine, mid, big = fbm(P, 230 * k, 4, 70), fbm(P, 70 * k, 4, 71), fbm(P, 24 * k, 3, 72); wet = mottle(P, .022 / k, 73, .45); vein = smoothstep(.84, .96, fbm(P, 60 * k, 4, 74, "ridged"))
-    def muscle(idn, bun): q = ramp(idn * .8 + .35 * mid + .2 * fine, (0, "#6a1113"), (.45, "#9c2322"), (.9, "#c4473d")); q = lerp(q, srgb("#dba28c"), (1 - bun) * (.55 + .4 * mid)); return q * (1 + .22 * fine)[:, None]
-    fatc = over(ramp(mid + fine * .5, (-.6, "#c99a5c"), (0, "#e6cfa0"), (.6, "#f3e6c4")), "#a83226", vein * .8 + .35 * wet)
+    P, a = b.P, b.a; n = len(P); z0 = np.zeros(n, f); get = lambda k, w: a[k] if k in a else np.zeros((n, w), f); c, nts, occ, thin, sm, mask = [np.broadcast_to(np.asarray(q, f), (n, 3) if i < 2 else (n,)).copy() for i, q in enumerate(rows)]; mine = np.clip(get("mine", 1).reshape(-1), 0, 1) > .5; cav = 1 - b.ao; k = .4 if group == "gore_hookmaw" else 1.0; own = P * np.where(b.is_part["boneskull"], .11, np.where(b.is_part["boneriblong"], .6, k)).astype(f)[:, None]
+    fine, mid, big = fbm(own, 230, 4, 70), fbm(own, 70, 4, 71), fbm(own, 24, 3, 72); wet = mottle(own, .030, 73, .45) * smoothstep(-.35, .15, big); vein = smoothstep(.84, .96, fbm(own, 60, 4, 74, "ridged")); crack = smoothstep(.90, .985, fbm(own + .004 * np.stack([mid, big, fine], 1), 17, 4, 78, "ridged"))
+    def muscle(idn, bun): q = ramp(idn * .8 + .35 * mid + .2 * fine, (0, "#430a0d"), (.45, "#7a1719"), (.9, "#a8362e")); q = lerp(q, srgb("#c98a74"), (1 - bun) * (.38 + .5 * mid)); return q * (1 + .22 * fine)[:, None]
+    fatc = over(ramp(mid + fine * .5, (-.6, "#a8743c"), (0, "#d3b27a"), (.6, "#e6cfa0")), "#8c1f1c", vein * .8 + .45 * wet)
     # the hide round every cut is soaked, and loses its tint where it is
     near = np.full(n, 9, f)
-    for q, R, mir in CUTS.get(group, []):
-        near = np.minimum(near, np.linalg.norm(P - q.astype(f), axis=1) / R)
-        if mir: near = np.minimum(near, np.linalg.norm(P - (q * [-1, 1, 1]).astype(f), axis=1) / R)
-    soak = smoothstep(1.75, 1.05, near + .45 * mid + .3 * big) * ~mine; dry = c.copy(); dry[mask > .5] *= .55; c = np.where(mine[:, None], c, lerp(c, lerp(dry * srgb("#8a1a18") * 2.0, srgb("#5a090b"), .55 + .35 * wet), soak * .92)); sm = np.where(mine, sm, lerp(sm, np.full(n, .82, f), soak)); mask = mask * (1 - soak * .95)
+    for q, m, R, mir in CUTS.get(group, []):
+        for side in (1, -1) if mir else (1,): e = P - (q * [side, 1, 1]).astype(f); al = e @ (m * [side, 1, 1]).astype(f); near = np.minimum(near, np.hypot(al, np.maximum(np.linalg.norm(e - np.outer(al, m * [side, 1, 1]), axis=1) - R, 0)) / np.clip(R * .62, .022, .046 if k == 1 and group == "gore_ape" else 9))
+    # colour first, tint last: half soaked fur has to be dark red fur, not grey
+    soak = smoothstep(1.25, .45, near + .55 * mid + .5 * big) * ~mine; c = np.where(mine[:, None], c, lerp(c, lerp(srgb("#7a1212"), srgb("#3c0508"), wet) * (1 + .5 * fine)[:, None], smoothstep(.10, .45, soak) * .95)); sm = np.where(mine, sm, lerp(sm, np.full(n, .82, f), soak)); mask = mask * (1 - smoothstep(.45, .85, soak))
     # ------------------------------ torn ends
-    v, idn, bun, hole = get("cut", 4).T; on = v > 1e-4; t = v + .045 * mid * smoothstep(0, .2, v); skin = smoothstep(.17, .11, t); m = muscle(idn, bun) * (1.12 - .55 * smoothstep(.55, 1.0, t))[:, None]; q = lerp(m, fatc, smoothstep(.50, .42, t)); q = lerp(q, ramp(fine, (-.5, "#5d2a22"), (.5, "#a5604c")), smoothstep(.31, .25, t)); out = ramp(mid + fine, (-.6, hide[0]), (.6, hide[1])) if hide else np.tile(f([.46, .46, .46]), (n, 1)) * (1 + .5 * fine)[:, None]; q = lerp(q, out, skin); q = over(q, "#160203", hole); red = np.clip(smoothstep(.30, .85, cav) * .75 + wet * .40 * smoothstep(.15, .3, t) + skin * (.35 + .5 * wet), 0, .9); q, s = blood(q, red, np.full(n, .74, f), None); c = np.where(on[:, None], q, c); sm = np.where(on, s, sm); thin = np.where(on, .75, thin); mask = np.where(on, skin * (1 - smoothstep(.1, .6, red)) * (hide is None), mask)
+    v, idn, bun, hole = get("cut", 4).T; on = v > 1e-4; t = v + .045 * mid * smoothstep(0, .2, v); skin = smoothstep(.17, .11, t); m = muscle(idn, bun) * (1.12 - .55 * smoothstep(.55, 1.0, t))[:, None]; q = lerp(m, fatc, smoothstep(.45, .37, t)); q = lerp(q, ramp(fine, (-.5, "#5d2a22"), (.5, "#a5604c")), smoothstep(.31, .25, t)); out = ramp(mid + fine, (-.6, hide[0]), (.6, hide[1])) if hide else np.tile(f([.46, .46, .46]), (n, 1)) * (1 + .5 * fine)[:, None]; q = lerp(q, out, skin); q = over(q, "#160203", hole); red = np.clip(smoothstep(.30, .85, cav) * .8 + wet * .72 * smoothstep(.15, .3, t) + skin * (.35 + .5 * wet), 0, .95); q, s = blood(q, red, np.full(n, .74, f), None); c = np.where(on[:, None], q, c); sm = np.where(on, s, sm); thin = np.where(on, .75, thin); mask = np.where(on, skin * (1 - smoothstep(.1, .6, red)) * (hide is None), mask)
     # ------------------------------ meat with, now and then, its hide still on
-    sk, ft, idn, bun = get("meat", 4).T; on = np.logical_or.reduce([w for k_, w in b.is_part.items() if k_.startswith("meat")] + [np.zeros(n, bool)]); q = lerp(muscle(idn, bun), fatc, smoothstep(.45, .75, ft)); q = lerp(q, np.tile(f([.46, .46, .46]), (n, 1)) * (1 + .45 * fbm(P * f([1, .25, 1]), 420, 3, 75))[:, None], sk); red = np.clip(smoothstep(.30, .85, cav) * .7 + wet * .38 * (1 - sk * .5), 0, .9); q, s = blood(q, red, np.full(n, .78, f), None); c = np.where(on[:, None], q, c); sm = np.where(on, lerp(s, np.full(n, .42, f), sk), sm); thin = np.where(on, .7, thin); mask = np.where(on, sk * (1 - smoothstep(.15, .6, red)), mask)
+    sk, ft, idn, bun = get("meat", 4).T; on = np.logical_or.reduce([w for k_, w in b.is_part.items() if k_.startswith("meat")] + [np.zeros(n, bool)]); q = lerp(muscle(idn, bun), fatc, smoothstep(.45, .75, ft)); q = lerp(q, np.tile(f([.46, .46, .46]), (n, 1)) * (1 + .45 * fbm(P * f([1, .25, 1]), 420, 3, 75))[:, None], sk); red = np.clip(smoothstep(.30, .85, cav) * .8 + wet * .74 * (1 - sk * .3), 0, .95); q, s = blood(q, red, np.full(n, .78, f), None); c = np.where(on[:, None], q, c); sm = np.where(on, lerp(s, np.full(n, .42, f), sk), sm); thin = np.where(on, .7, thin); mask = np.where(on, sk * (1 - smoothstep(.15, .6, red)), mask)
     # ------------------------------ bone: ivory, stained where meat was, spongy red inside
-    bv, ins = get("bone", 2).T; on = np.logical_or.reduce([w for k_, w in b.is_part.items() if k_.startswith("bone")] + [np.zeros(n, bool)]); rib = np.where(on, 1, smoothstep(.25, .6, bv)); q = ramp(big * .7 + .4 * mid + .2 * fine, (-.6, "#b99c6e"), (0, "#e2d4b2"), (.6, "#f0e8d2")); q = over(q, "#8f2a20", smoothstep(.55, .05, bv + .30 * mid) * .85 * on); q = over(q, "#9c3a2c", smoothstep(.15, .7, cav) * .75 + wet * .30); q = lerp(q, ramp(mid + fine, (-.6, "#3d0808"), (0, "#8c1d18"), (.6, "#c2523e")), smoothstep(.3, .7, ins)); q, s = blood(q, np.clip(wet * smoothstep(.0, .5, big) * .75 + .3 * rib * (~on), 0, .85), np.full(n, .58, f), None); w = rib if "cut" in a or on.any() else z0; c = lerp(c, q, w); sm = lerp(sm, s, w); thin = lerp(thin, np.full(n, .3, f), w)
+    bv, ins = get("bone", 2).T; on = np.logical_or.reduce([w for k_, w in b.is_part.items() if k_.startswith("bone")] + [np.zeros(n, bool)]); rib = np.where(on, 1, smoothstep(.25, .6, bv)); q = ramp(big * .7 + .4 * mid + .2 * fine, (-.6, "#8f7446"), (0, "#c4ad80"), (.6, "#dccba2")); q = over(q, "#3f2016", crack * .85); q = over(q, "#8f2a20", smoothstep(.55, .05, bv + .30 * mid) * .85 * on); q = over(q, "#9c3a2c", smoothstep(.12, .6, cav) * .85 + wet * .35); q = lerp(q, ramp(mid + fine, (-.6, "#3d0808"), (0, "#8c1d18"), (.6, "#c2523e")), smoothstep(.3, .7, ins)); q, s = blood(q, np.clip(wet * smoothstep(-.1, .4, big) * .85 + .3 * rib * (~on), 0, .9), np.full(n, .58, f), None); w = rib if "cut" in a or on.any() else z0; c = lerp(c, q, w); sm = lerp(sm, s, w); thin = lerp(thin, np.full(n, .3, f), w)
     # ------------------------------ organs: 0 heart, 1 liver, 2 gut, 3 gall
     tone, det = get("organ", 2).T; on = np.logical_or.reduce([w for k_, w in b.is_part.items() if k_.startswith("organ")] + [np.zeros(n, bool)])
     if on.any():
-        q0 = lerp(ramp(big + mid * .5, (-.6, "#4c0c12"), (0, "#8a1c22"), (.6, "#b8403a")), fatc, smoothstep(.3, .7, mid + .3 * big) * smoothstep(-.01, .03, P[:, 1]) * .8); q0 = over(q0, "#3a0a1c", det * .8); q1 = ramp(mid + big, (-.7, "#2f0b0a"), (0, "#5e1a14"), (.7, "#8b3324")); q2 = over(ramp(det + .5 * mid, (-.2, "#8f4a44"), (.4, "#c98577"), (1, "#e6b3a0")), "#7a1420", vein * .8 + wet * .25); q3 = ramp(mid, (-.6, "#2f3a10"), (.6, "#71801f"))
+        q0 = lerp(ramp(big + mid * .5, (-.6, "#4c0c12"), (0, "#8a1c22"), (.6, "#b8403a")), fatc, smoothstep(.02, .40, mid + .3 * big) * smoothstep(-.02, .03, P[:, 1]) * .85); q0 = over(q0, "#3a0a1c", det * .8); q1 = ramp(mid + big, (-.7, "#2f0b0a"), (0, "#5e1a14"), (.7, "#8b3324")); q2 = over(ramp(det + .5 * mid, (-.2, "#8f4a44"), (.4, "#c98577"), (1, "#e6b3a0")), "#7a1420", vein * .8 + wet * .25); q3 = ramp(mid, (-.6, "#2f3a10"), (.6, "#71801f"))
         q = np.where((tone < .5)[:, None], q0, np.where((tone < 1.5)[:, None], q1, np.where((tone < 2.4)[:, None], q2, q3))); q, s = blood(q, np.clip(smoothstep(.35, .9, cav) * .7 + wet * .28, 0, .85), np.full(n, .88, f), None); c = np.where(on[:, None], q, c); sm = np.where(on, s, sm); thin = np.where(on, .7, thin)
     on = b.is_part["gibeye"]
     if on.any():
         d = unit(get("ball", 3)); r = np.arccos(np.clip(d[:, 2], -1, 1)); an = np.arctan2(d[:, 1], d[:, 0]); fib = fbm(np.stack([np.cos(an) * 6, np.sin(an) * 6, r * 3], 1), 1.6, 3, 76); wh = over(ramp(r, (.5, "#efe6d6"), (1.6, "#e0c8b4"), (2.4, "#b5695c")), "#a3161a", smoothstep(.70, .92, fbm(np.stack([np.cos(an) * 4, np.sin(an) * 4, r * 1.5], 1), 1.7, 4, 77, "ridged")) * smoothstep(.5, 1.2, r)); ir = ramp(r / .52 + .22 * fib, (.35, "#c98a3c"), (.7, "#8a5220"), (1, "#2c1709")); ir = lerp(ir, srgb("#040203"), smoothstep(.22, .19, r)); q = lerp(ir, wh, smoothstep(.49, .54, r)); c = np.where(on[:, None], q, c); sm = np.where(on, .96, sm); thin = np.where(on, .5, thin)
-    own = blend_normals(b.nts, b.slope((.00028 * fine / k + .0003 * mid / k) * ~on)); nts = np.where(mine[:, None], own, nts); occ = np.where(mine, np.clip(b.ao * 1.05, 0, 1), occ); mask = np.where(mine & (v < 1e-4) & (sk < .05), 0, mask); return np.clip(c, 0, 1), nts, occ, np.clip(thin, 0, 1), np.clip(sm, .05, .97), np.clip(mask, 0, 1)
+    grain = blend_normals(b.nts, b.slope((.00028 * fine / k + .0003 * mid / k) * ~on)); nts = np.where(mine[:, None], grain, nts); occ = np.where(mine, np.clip(b.ao * 1.05, 0, 1), occ); mask = np.where(mine & (v < 1e-4) & (sk < .05), 0, mask); return np.clip(c, 0, 1), nts, occ, np.clip(thin, 0, 1), np.clip(sm, .05, .97), np.clip(mask, 0, 1)
 
 
 class Together:
@@ -334,7 +334,7 @@ if __name__ == "__main__":
     for p in every: area[p.node or p.name] = area.get(p.node or p.name, 0) + size(p)
     area["boneskull"] = area.pop("carcass_ribs_hookmaw")
     for p in every: k = "boneskull" if p.name == "boneskull" else p.node or p.name; p.density *= (SHARE[k] / area[k]) ** .5
-    J = Model("gore_atlas", "Gore", ape.BONES); J.parts = every; J.charts(res=1024, margin=2); say("packed"); bs, rows = [], []
+    J = Model("gore_atlas", "Gore", ape.BONES); J.parts = every; J.charts(res=512, margin=1); say("packed"); bs, rows = [], []
     for g, dist, look_, hide in zip(groups, (.05, .16, .55, .04), (lambda b: ape.paint_rows(b), lambda b: theirs(ripjaw, b) + [0], lambda b: theirs(hookmaw, b) + [0], lambda b: [np.zeros((len(b.idx), 3), f), b.nts, b.ao, 0, .5, 0]), (None, ("#141d20", "#3b4a48"), ("#2c222b", "#6d5a58"), None)): b = g.bake(res, dist, 4 if full else 1); rows.append(paint(b, look_(b), g.name, hide)); g.high = None; bs.append(b); say(g.name)
     c, nts, occ, thin, sm, mask = (np.concatenate(q) for q in zip(*rows)); bk.write_set(Together(bs), TEXTURES, "gore_atlas", c, nts, 0, occ, thin, sm, alpha=mask); say("textures")
     carcass(groups[3], "carcass_ribs_ripjaw", ripjaw.BODY, np.arange(-.40, -1.10, -.083), (-.39, -1.06), 1.0, 5, lost=((2, -1), (6, 1))); carcass(groups[3], "carcass_ribs_hookmaw", hookmaw.TRUNK, np.arange(-1.0, -6.0, -.33), (-.95, -4.3), 4.1, 6, lost=((3, 1), (4, 1), (8, -1)))

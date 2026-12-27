@@ -200,7 +200,7 @@ namespace Chum.Core
 
         void Recruit(Player p)
         {
-            if (Now < p.NextRecruit || Config.Quiet) return;
+            if (Now < p.NextRecruit) return;
             p.NextRecruit = Now + 0.35;
             int have = 0, hunters = 0, swimmers = 0; bool big = false;
             for (int i = 0; i < monsters.Count; i++)
@@ -230,7 +230,7 @@ namespace Chum.Core
             }
             if (!big) CallHookmaw(p, left);
             if (have > 0 && !p.PartyCalled && have >= want) { p.PartyCalled = true; p.NextReinforce = Now + SimTuning.ReinforceSeconds; }
-            if (have >= want || (p.PartyCalled && Now < p.NextReinforce)) return;
+            if (have >= want || Config.Quiet || (p.PartyCalled && Now < p.NextReinforce)) return;
             FromTheDark(p, p.PartyCalled && have > 0 ? 1 : want - have, left);
             p.PartyCalled = true; p.NextReinforce = Now + SimTuning.ReinforceSeconds;
         }

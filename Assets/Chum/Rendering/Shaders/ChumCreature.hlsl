@@ -109,7 +109,9 @@ half4 CreatureFrag(Varyings i) : SV_Target
 
     // ---- torn open: raw flesh with a pale lip, darkening as it dries
     half fresh, lip, deep = WoundAt(i.bind, noise.r * 0.65 + noise.b * 0.35, fresh, lip);
-    half strip = saturate(_Look2.y * 1.5 - noise.r * 0.5);
+    // A flayed carcass loses its hide in sheets, not evenly: big ragged patches that grow with every cut.
+    half sheet = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z, i.bind.x + i.bind.y) * 0.55).r;
+    half strip = smoothstep(0, 0.13, _Look2.y * 1.55 - 0.16 - sheet * 0.95 - noise.b * 0.20);
     half raw = max(deep, strip);
     if (raw > 0.001 || lip > 0.001)
     {
@@ -118,12 +120,12 @@ half4 CreatureFrag(Varyings i) : SV_Target
         half3 mt = SAMPLE_TEXTURE2D_ARRAY(_PropN, sampler_TrilinearRepeat_Aniso8, fuv, FLESH).rgb * 2 - 1;
         meat = lerp(meat * half3(0.42, 0.24, 0.24), meat * half3(0.72, 0.52, 0.52), max(fresh, strip * 0.6)) * lerp(1.25, 0.45, deep * deep);
         // Under the hide lies a pale layer of fat, then meat, then the ribs.
-        half fat = strip * (1 - strip) * 3.2 * saturate(noise.g * 2.2 - 0.5);
+        half fat = saturate(strip * (1 - strip) * 5 + 0.5 * strip * smoothstep(0.52, 0.70, noise.g));
         meat = lerp(meat, half3(0.62, 0.40, 0.29) * (0.75 + 0.5 * noise.a), saturate(fat));
         half bone = saturate((_Look2.y - 0.62) * 3) * saturate(noise.b * 2 - 0.5);
         meat = lerp(meat, half3(0.72, 0.62, 0.46) * (0.7 + 0.3 * noise.g), bone);
         s.albedo = lerp(s.albedo * lerp(1, half3(0.8, 0.34, 0.30), lip * 0.8), meat, saturate(raw * 1.4));
-        s.smoothness = lerp(s.smoothness, 0.50 + 0.28 * max(fresh, look.z) * (0.5 + 0.5 * noise.r), raw);
+        s.smoothness = lerp(s.smoothness, 0.36 + 0.30 * max(fresh, look.z) * noise.r, raw);
         t = normalize(lerp(t, mt * half3(1.6, 1.6, 1), raw)); s.metallic *= 1 - raw; hair *= 1 - raw;
         s.occlusion *= lerp(1, 0.62, deep); s.translucency = max(s.translucency, 0.18 * raw);
     }

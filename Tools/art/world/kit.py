@@ -63,10 +63,13 @@ class M:
         if layer is None: s.C = s.C * c
         else: v = np.unique(s.F[s.L == layer]); s.C[v] = s.C[v] * (c[v] if np.ndim(c) == 2 else c)
         return s
-    def dye(s, colour): # per layer, so caps and skins land on the same colour
-        for l in np.unique(s.L): s.tint(dye(l, colour), l)
+    def dye(s, colour):
+        """Every layer to the same colour. Corners shared by a skin and its cap take the tint of the one that covers more."""
+        ar = np.linalg.norm(np.cross(s.V[s.F[:, 1]] - s.V[s.F[:, 0]], s.V[s.F[:, 2]] - s.V[s.F[:, 0]]), axis=1); todo = np.ones(len(s.V), bool)
+        for l in sorted(np.unique(s.L), key=lambda q: -ar[s.L == q].sum()): v = np.unique(s.F[s.L == l]); v = v[todo[v]]; s.C[v] = s.C[v] * dye(l, colour); todo[v] = False
         return s
     def wind(s, w): s.W = np.clip(w(s.V) if callable(w) else np.broadcast_to(w, len(s.V)).astype(float), 0, 1).copy(); return s
+    def flip(s): s.F, s.U, s.N = s.F[:, ::-1].copy(), s.U[:, ::-1].copy(), -s.N[:, ::-1]; return s  # inside out: linings
     def lump(s, amp, freq=3.0, seed=None):
         """Handmade: push the surface about with slow noise. Corners that share a place stay together."""
         q = s.V * freq + (rnd(0, 99) if seed is None else seed); s.V = s.V + np.stack([fbm(q + 31 * i, 1, 2, i) for i in range(3)], 1) * amp; return s
@@ -142,7 +145,7 @@ def lathe(prof, sides=12, skin=DRIFT, crease=40, uvk=1.0, wob=0.0, ends=(0, 0), 
 
 def slab(out, t, bevel=0.0, skin=IRON, edge=None, back=True, crease=35):
     """An outline (x, y; counter-clockwise from the front) cut from sheet or stone, front at z = +t/2, rims bevelled. edge(x, y) -> 0..1 thins it towards a cutting edge."""
-    p = np.asarray(out, float); m = len(p); q = shrink(p, bevel) if bevel else p; h = t / 2; th = lambda a: h * (np.ones(len(a)) if edge is None else edge(a[:, 0], a[:, 1])); z = lambda a, k: np.concatenate([a, k[:, None]], 1)
+    p = np.asarray(out, float); p = p if (p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]).sum() > 0 else p[::-1]; m = len(p); q = shrink(p, bevel) if bevel else p; h = t / 2; th = lambda a: h * (np.ones(len(a)) if edge is None else edge(a[:, 0], a[:, 1])); z = lambda a, k: np.concatenate([a, k[:, None]], 1)
     hp, hq = th(p), th(q); b = np.minimum(bevel, hp * 0.8); V = np.concatenate([z(q, -hq), z(p, -hp + b), z(p, hp - b), z(q, hq)]) if back else np.concatenate([z(p, -hp), z(p, hp - b), z(q, hq)]); n = len(V) // m; F = grid(m, n); T = ears(q); F = np.concatenate([F, T + (n - 1) * m] + ([T[:, ::-1]] if back else []))
     o = rnd(0, 1, 2); e = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(p, -1, 0) - p, axis=1))]); W = V[:, :2] * [1, -1] + o; U = W[F]; side = np.abs(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])[:, 2]) < 0.35 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1); ei = np.where((F % m).max(1) - (F % m).min(1) > 1, 1, 0)[:, None] * ((F % m) == 0) * m + F % m
     U[side] = np.stack([e[ei], V[F][..., 2]], -1)[side]; keep = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1) > 1e-11; return M(V, F[keep], U[keep], skin, crease)
@@ -214,8 +217,9 @@ def rivet(p, n, r=0.014, skin=RUST): return lathe([(r, -r * .5), (r * .95, r * .
 
 
 def splinter(m, d, depth=0.12, pale=1.0):
-    """Snaps the end that points along d into jagged splinters."""
-    d = unit(np.asarray(d, float)); h = m.V @ d; s = np.where(h > h.max() - .035)[0]; s = s[np.argsort(np.arctan2(*(m.V[s] @ np.stack([np.cross(d, [.3, .9, .2]), np.cross(d, np.cross(d, [.3, .9, .2]))], 1)).T))]; m.V[s] -= d * (np.where(np.arange(len(s)) % 2, 1, .15) * rnd(.5, 1, len(s)) * depth)[:, None]; m.S[m.L == END] = .95; return m
+    """Snaps the end that points along d into jagged splinters. Corners at the same bearing (a rim and its bevel) break together, so nothing turns inside out."""
+    d = unit(np.asarray(d, float)); h = m.V @ d; s = np.where(h > h.max() - .035)[0]; a = np.arctan2(*(m.V[s] @ np.stack([np.cross(d, [.3, .9, .2]), np.cross(d, np.cross(d, [.3, .9, .2]))], 1) - (m.V[s] @ np.stack([np.cross(d, [.3, .9, .2]), np.cross(d, np.cross(d, [.3, .9, .2]))], 1)).mean(0)).T); o = np.argsort(a); s, a = s[o], a[o]
+    g = np.concatenate([[0], np.cumsum(np.diff(a) > 1.2 / len(s))]); r = rnd(.5, 1, len(s)); m.V[s] -= d * (np.where(g % 2, 1, .15) * r[np.searchsorted(g, g)] * depth)[:, None]; m.S[m.L == END] = .95; return m
 
 
 def sheet(G, skin=CLOTH, uv=None, thick=0.0, leaf=False, crease=60, turn_uv=False):

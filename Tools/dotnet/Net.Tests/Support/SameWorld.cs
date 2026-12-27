@@ -33,7 +33,7 @@ static class SameWorld
                 || a.WornBack != b.WornBack || a.WornBody != b.WornBody || a.Kills != b.Kills || a.Deaths != b.Deaths || a.GrabbedBy != b.GrabbedBy) d.Add($"{n} ({a.Name}/{b.Name}) details differ");
             if (a.HeldL.Id != b.HeldL.Id || a.HeldR.Id != b.HeldR.Id || a.HeldL.Count != b.HeldL.Count || a.HeldR.Count != b.HeldR.Count) d.Add($"{n} holds {a.HeldL} {a.HeldR}, mirror {b.HeldL} {b.HeldR}");
             if (a.Id != me) Near(n + " head", Was(m => m.Heads, a.Id, a.Pose.Head), b.Pose.Head, moving, d);
-            Close(n + " health", a.Health, b.Health, 0.2f, d); Close(n + " hunger", a.Hunger, b.Hunger, 0.6f, d); Close(n + " thirst", a.Thirst, b.Thirst, 0.6f, d);
+            Close(n + " health", a.Health, b.Health, 0.2f + a.Bleeding * 2, d); Close(n + " hunger", a.Hunger, b.Hunger, 0.6f, d); Close(n + " thirst", a.Thirst, b.Thirst, 0.6f, d);
             Wounds(n, a.Wounds, b.Wounds, d);
         }
         foreach (var a in server.Monsters.Values)

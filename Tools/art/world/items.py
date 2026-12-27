@@ -10,7 +10,7 @@ def item(name, ao=.12, lod=.4): return model("item_" + name, "item", lod=lod, ao
 def mid(m): lo, hi = m.box(); return m.move(-(lo + hi) / 2)
 def cord(on, c, n, turns=3, r=.0048, K_=10, **k): return wrap(on, c, n, r, turns, k.pop("reach", .2), K_, **k)
 def haft(y0, y1, r, bow=.012, skin=DRIFT, r1=None, n=4, sides=8): """A handle: slightly crooked, thicker at the foot."""; return log([(j(.004), y0, -bow * .3), (0, y0 * .4 + y1 * .6 if False else (y0 + y1) / 2, bow), (j(.003), y1, 0)], r * 1.08, r1 or r * .94, n, sides, skin, END, .07, .28)
-def grip(h, y, w, r=.0040, skin=ROPE): return wrap([h] if False else h, (0, y, .008), Y, r, w, .1, 9, skin=skin)
+def grip(h, y, w, r=.0040, skin=ROPE): return wrap(h, (0, y, .008), Y, r, w, .1, 9, skin=skin, loose=True)
 
 
 # ---------------------------------------------------------------- raw materials
@@ -51,7 +51,7 @@ def pipe_bit(): from rocks import pipe; return pipe([(-.075, .026, -.030), (.0, 
 
 @item("raw_meat")
 def _(): # a slab off the shoulder: rind of fat down one side, a round of bone
-    S = sculpt([-.10, -.05, -.085], [.10, .05, .085], .0045, (sdf.ell((.004, 0, 0), (.080, .026, .058)), 0), (sdf.ell((-.042, .003, .014), (.045, .029, .046)), .03), (sdf.ell((.045, -.002, -.016), (.040, .025, .038)), .03), (sdf.ell((.0, .034, .0), (.05, .010, .016)), .02, -1)); m = clay(S, 360, FLESH, 80, .85); c = m.V[m.F].mean(1); fat = c[:, 2] < -.034 + .012 * np.sin(c[:, 0] * 60); m.L[fat] = BONE; m.tint((1, .86, .66), BONE); b = lathe([(.0, .001), (.0075, .001), (.009, .006), (.0155, .006), (.0165, 0), (.0165, -.03)], 10, [FLESH, BONE, BONE, BONE, BONE], 50).move(-.045, .027, .014); return mid(join(m, b))
+    S = sculpt([-.10, -.05, -.085], [.10, .05, .085], .0045, (sdf.ell((.004, 0, 0), (.080, .026, .058)), 0), (sdf.ell((-.042, .003, .014), (.045, .029, .046)), .03), (sdf.ell((.045, -.002, -.016), (.040, .025, .038)), .03), (sdf.ell((.0, .034, .0), (.05, .010, .016)), .02, -1)); m = clay(S, 360, FLESH, 80, .85); c = m.V[m.F].mean(1); fat = c[:, 2] < -.034 + .012 * np.sin(c[:, 0] * 60); m.L[fat] = BONE; m.tint((1, .86, .66), BONE); b = lathe([(.0165, -.03), (.0165, 0), (.0155, .006), (.009, .006), (.0075, .001), (0, .001)], 10, [BONE, BONE, BONE, BONE, FLESH], 50).move(-.045, .027, .014); return mid(join(m, b))
 @item("bone")
 def _(): return mid(bone((-.115, 0, 0), (.115, .0, 0), .0165, 300, 1.75, .05))
 
@@ -162,7 +162,7 @@ def _(): return _harpoon(True)
 def _(): s = haft(-.085, .10, .0150, .004, BONE, n=1); P = lambda a: [np.array([np.sin(a) * r, y, np.cos(a) * r]) for r, y in ((.006, .060), (.042, .150), (.092, .140), (.104, .066))]; H = [tooth(P(a), .0165, sides=7, n=7, flat=.8) for a in np.arange(3) * 2.094 + .4]; r = rope([(.0, -.075, .0), (.012, -.115, .004), (.045, -.120, .015), (.052, -.085, .02), (.020, -.072, .012), (-.02, -.11, .0), (-.055, -.165, .010)], .0080, 12, 6); return join(s.tint((1, .95, .85)), H, wrap([s] + H, (0, .082, 0), Y, .0055, 5, .045, 11, tail=(1, 0, 0)), grip(s, .0, 8, .0042), r)
 def _fuse(p, L=.06): e = np.asarray(p, float); return [rope([e, e + [.004, L * .5, 0], e + [.018, L * .9, .004], e + [.036, L * 1.02, .006]], .0042, 5, 5), ball(.0052, 6, 4, BONE).dye("#FF8A3A").move(e + [.038, L * 1.03, .006])]
 @item("boom_coconut")
-def _(): m = nut((0, 0, 0), .070, "#5C3A22"); a = [_ring((0, -.012, 0), n, .0765, .064, .014, IRON) for n in (Y,)]; s = blot_skull(); return mid(join(m, wrap(m, (0, .0, 0), (1, .15, 0), .0052, 2, .2, 14), wrap(m, (0, .0, 0), (0, .15, 1), .0052, 2, .2, 14), wrap(m, (0, -.036, 0), Y, .0052, 3, .2, 14), ball(.017, 7, 4, ROPE, .8).move(0, .080, 0), _fuse((0, .085, 0)), s, [tooth([(np.sin(a) * .060, .038, np.cos(a) * .060), (np.sin(a) * .078, .050, np.cos(a) * .078), (np.sin(a) * .094, .066, np.cos(a) * .094)], .0095, sides=5, n=2, skin=GLASS) for a in (.8, 2.35, 3.9, 5.5)]))
+def _(): m = nut((0, 0, 0), .070, "#5C3A22"); a = [_ring((0, -.012, 0), n, .0765, .064, .014, IRON) for n in (Y,)]; s = blot_skull(); return mid(join(m, wrap(m, (0, .0, 0), (1, .15, 0), .0052, 2, .2, 14), wrap(m, (0, .0, 0), (0, .15, 1), .0052, 2, .2, 14), wrap(m, (0, -.036, 0), Y, .0052, 3, .2, 14, loose=True), ball(.017, 7, 4, ROPE, .8).move(0, .080, 0), _fuse((0, .085, 0)), s, [tooth([(np.sin(a) * .060, .038, np.cos(a) * .060), (np.sin(a) * .078, .050, np.cos(a) * .078), (np.sin(a) * .094, .066, np.cos(a) * .094)], .0095, sides=5, n=2, skin=GLASS) for a in (.8, 2.35, 3.9, 5.5)]))
 def blot_skull():
     """A skull daubed on in lime wash, so nobody opens it for the milk."""
     o = []; 
@@ -218,8 +218,11 @@ def _():
 
 @item("conch_shell")
 def _(): # held by the lip, spire to the mouth
-    n = seg(34, 14); t = np.linspace(0, 1, n + 1); a = t * 4.1 * 2 * np.pi; g = np.exp((t - 1) * 2.25); r = .048; c = np.stack([np.cos(a) * r * g * .72, .115 - .150 * g, np.sin(a) * r * g * .72], 1); w = 1 + .16 * np.maximum(0, np.cos(a * 4)) ** 4 * (t > .45); m = sweep(c, circle(r, seg(8, 6)), BONE, BONE, Y, np.stack([g * 1.04 * w, g * 1.18], 1), ends=(1, 0), crease=70); m.dye("#E3B58C"); m.tint(lambda V: (.80 + .20 * np.sin(V[:, 1] * 130) ** 2)[:, None] * np.ones(3))
-    e = np.array([np.cos(a[-1]), 0, np.sin(a[-1])]); q = np.linspace(-1, 1, seg(9, 5)); u = np.linspace(0, 1, 4); f = np.array([-np.sin(a[-1]), 0, np.cos(a[-1])]); G = np.stack([np.stack([e * (r * .72 + .030 + .050 * s * np.cos(p * 1.35)) + f * (.004 + .020 * np.sin(s * 2.0)) + Y * (-.040 + p * .082 * (1 - .12 * s)) for p in q]) for s in u]); lip = sheet(G, BONE, thick=.0055, crease=70).dye("#F09A8E"); k = [tooth([np.array([np.cos(b) * .055, .030 - i * .012, np.sin(b) * .055]), np.array([np.cos(b) * .072, .038 - i * .012, np.sin(b) * .072])], .0105, sides=5, n=1).dye("#E9C39C") for i, b in enumerate(a[-1] - np.arange(1, 6) * .78)]; tail = sweep(bez([(0, -.045, 0), (e * .010 + [0, -.090, 0]), (e * .022 + [0, -.128, 0])], 5), circle(.030, 8), BONE, BONE, X, [1.0, .72, .45, .28, .16], crease=70).dye("#E3B58C"); return mid(join(m, lip, k, tail, wrap(tail, (e * .012 + [0, -.092, 0]), Y, .0042, 4, .1, 9, tail=(1, 0, 0))))
+    n = seg(44, 18); t = np.linspace(0, 1, n + 1); a = t * 4.1 * 2 * np.pi; g = np.exp((t - 1) * 2.25); r = .048; c = np.stack([np.cos(a) * r * g * .72, .115 - .150 * g, np.sin(a) * r * g * .72], 1); w = 1 + .16 * np.maximum(0, np.cos(a * 4)) ** 4 * (t > .45); fl = smooth(.93, 1.0, t); K = np.stack([g * 1.04 * w * (1 + .62 * fl), g * 1.18 * (1 + .30 * fl)], 1)
+    m = sweep(c, circle(r, seg(10, 6)), BONE, BONE, Y, K, ends=(1, 0), crease=70).dye("#E3B58C"); m.tint(lambda V: (.80 + .20 * np.sin(V[:, 1] * 130) ** 2)[:, None] * np.ones(3)); q = t > .72; inn = sweep(c[q], circle(r, seg(10, 6)), BONE, BONE, Y, K[q] * np.interp(t[q], [.72, .97, 1], [.86, .93, 1.0])[:, None], ends=(1, 0), crease=70).dye("#F09A8E").flip() # the pink throat
+    k = []
+    for s in np.linspace(.70, .965, 6 if not far() else 3): j_ = int(s * n); e = np.array([np.cos(a[j_]), .62, np.sin(a[j_])]); p = c[j_] + e * r * g[j_] * .80; k.append(tooth([p, p + unit(e) * .017 * g[j_] + [0, .004, 0], p + unit(e) * .030 * g[j_] + [0, .010, 0]], .0125 * g[j_], sides=5, n=2).dye("#F0CFA8"))
+    e = np.array([np.cos(a[-1]), 0, np.sin(a[-1])]); tail = sweep(bez([(0, -.045, 0), (e * .010 + [0, -.090, 0]), (e * .022 + [0, -.128, 0])], 5), circle(.030, 8), BONE, BONE, X, [1.0, .72, .45, .28, .16], crease=70).dye("#E3B58C"); return mid(join(m, inn, k, tail, wrap(tail, (e * .012 + [0, -.092, 0]), Y, .0042, 4, .1, 9, tail=(1, 0, 0))))
 
 
 # ---------------------------------------------------------------- adrift

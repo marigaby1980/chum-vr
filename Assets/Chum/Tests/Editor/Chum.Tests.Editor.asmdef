@@ -1,0 +1,9 @@
+{
+    "name": "Chum.Tests.Editor",
+    "references": ["Chum.Core", "Chum.Net", "Chum.Presentation", "Chum.Rendering", "Chum.Audio", "Chum.Game", "Chum.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

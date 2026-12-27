@@ -31,7 +31,7 @@ namespace ShotDump
         {
             s.Build(StructureKind.Campfire, null, OnGround(-1.5f, -85.5f), 0.4f, true, 200);
             s.Build(StructureKind.StashChest, null, OnGround(-8.2f, -79.0f), 2.4f);
-            s.Build(StructureKind.Workbench, null, OnGround(6.8f, -80.2f), -2.3f);
+            s.Build(StructureKind.Workbench, null, OnGround(0.5f, -88.5f), 2.05f + MathF.PI);
         }
 
         static void SessionBoardAt(Stage s)
@@ -137,16 +137,16 @@ namespace ShotDump
             r.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
             var eye = L(-2.55f, 0.19f, -0.75f);
             MonsterState Fin(float x, float z, float hx, float hz, float speed, float bend, float deep, float scale) { var h = r.ToWorld(new Vector3(hx, 0, hz)) - r.Position; var m = s.Monster(MonsterKind.Ripjaw, L(x, -deep, z), Swim(h), scale, MonsterAction.Circle); m.TargetPlayer = 1; fins.Add(Approach(m, m.Position, h, speed, bend)); return m; }
-            Fin(-1.35f, 1.55f, -0.55f, -1, 3.2f, 0.5f, 0.17f, 1.2f); Fin(-2.3f, 4.0f, 0.5f, -0.9f, 3.4f, -0.6f, 0.15f, 1.3f); Fin(-0.4f, 6.6f, -1, -0.4f, 3.0f, 0.4f, 0.15f, 1.3f);
+            Fin(-1.50f, 1.25f, -0.6f, -1, 3.2f, 0.5f, 0.10f, 1.25f); Fin(-2.5f, 3.1f, 0.35f, -1, 3.4f, -0.6f, 0.12f, 1.3f); Fin(-0.3f, 4.8f, -0.8f, -0.8f, 3.0f, 0.4f, 0.12f, 1.35f);
             Sail(s, r, yaw, Vector3.Zero, 2.5f, t =>
             {
                 foreach (var f in fins) f(t);
                 var face = friend.Pose.Head - eye; me.Pose.Head = eye; me.Pose.HeadRot = Stage.LookRotation(face, Vector3.UnitY); me.Pose.Flags = PoseFlags.Swimming;
                 var f1 = Vector3.Normalize(new Vector3(face.X, 0, face.Z)); var side = Vector3.Cross(Vector3.UnitY, f1);
-                me.Pose.HandR = eye + f1 * 0.64f + side * 0.24f - Vector3.UnitY * 0.02f; me.Pose.HandRRot = Stage.Palm(f1 + Vector3.UnitY * 0.45f, side + Vector3.UnitY * 0.5f);
+                me.Pose.HandR = eye + (L(-1.93f, 0.17f, -0.60f) - eye); me.Pose.HandRRot = Stage.Palm(f1 + Vector3.UnitY * 0.45f, side + Vector3.UnitY * 0.5f);
                 me.Pose.HandL = eye + f1 * 0.38f - side * 0.44f - Vector3.UnitY * 0.16f; me.Pose.HandLRot = Stage.Palm(f1 + Vector3.UnitY * 0.2f, Vector3.UnitY);
             }, 0.17f);
-            s.Fx.Play(Chum.Presentation.FxBurst.SplashSmall, me.Pose.HandL + Vector3.UnitY * 0.04f, Vector3.UnitY, 0.35f); s.Run(0.10f);
+            s.Run(0.10f);
             s.Visor.Water(0.5f);
             s.Camera(eye, r.ToWorld(new Vector3(-1.05f, 0.40f, 0.42f)), 70);
         }
@@ -206,12 +206,12 @@ namespace ShotDump
         static void Crafting(Stage s)
         {
             s.World.Hour = s.Get("hour", 17.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; Camp(s); SessionBoardAt(s);
-            var bench = OnGround(6.8f, -80.2f); float yaw = s.Get("face", 2.05f); var f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw));
+            var bench = OnGround(0.5f, -88.5f); float yaw = s.Get("face", 2.05f); var f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw));
             var stand = bench - f * 1.55f; var me = Reader(s, OnGround(stand.X, stand.Z), yaw, out var at, out var facing); var inv = Backpack(); me.Pose.HeadRot = Stage.LookRotation(at - me.Pose.Head + Vector3.UnitY * 0.09f, Vector3.UnitY);
             var x = Vector3.Transform(Vector3.UnitX, facing); var y = Vector3.Transform(Vector3.UnitY, facing); var z = Vector3.Transform(Vector3.UnitZ, facing);
             me.Pose.HandR = at + x * 0.33f - y * 0.16f - z * 0.12f; me.Pose.HandRRot = Stage.Palm(z * 0.9f - x * 0.45f + y * 0.35f, y + x * 0.4f); me.Pose.TriggerR = 40; me.Pose.GripR = 200;
             var ledger = new Chum.Presentation.CraftLedger(); ledger.Refresh(s.World, inv, me.Pose.Head, f); inv.Queue.Add(new CraftJob { RecipeId = 14, Remaining = 2, Progress01 = 0.55f });
-            var pal = s.Ape(2, "Biscuit", Ginger, OnGround(9.5f, -83.2f), -0.7f); pal.HeldR = new ItemStack(ItemId.Harpoon); pal.Pose.HandR = pal.Pose.Head + new Vector3(0.22f, -0.10f, 0.25f); pal.Pose.HandRRot = Stage.Fist(false, new Vector3(0.1f, 1, 0.1f), new Vector3(-0.6f, 0, 0.7f));
+            var pal = s.Ape(2, "Biscuit", Ginger, OnGround(stand.X + f.X * 2.6f + f.Z * 2.05f, stand.Z + f.Z * 2.6f - f.X * 2.05f), yaw + 3.6f); pal.HeldR = new ItemStack(ItemId.Harpoon); pal.Pose.HandR = pal.Pose.Head + new Vector3(0.22f, -0.10f, 0.25f); pal.Pose.HandRRot = Stage.Fist(false, new Vector3(0.1f, 1, 0.1f), new Vector3(-0.6f, 0, 0.7f));
             s.Board(at, facing, 1, (p, list) => { var c = new Chum.Presentation.CraftBoard(ledger) { Category = RecipeCategory.Weapons, Selected = 16 }; c.Draw(p, list, new Chum.Presentation.UiInput { Time = 1 }, inv, me); }); Watch(s, me);
             s.Run(1); s.Camera(me.Pose.Head, at + Vector3.UnitY * 0.09f, 66);
         }
@@ -243,7 +243,7 @@ namespace ShotDump
         {
             s.World.Hour = s.Get("hour", 15.2f); s.World.WindSpeed = 4; s.World.WindHeading = 0.9f; s.World.Storm01 = 0.02f;
             float yaw = 0.2f; var r = Ship(s, new Vector3(60, 0, -380), yaw, false, 0.1f); r.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
-            var fish = s.Monster(MonsterKind.Ripjaw, r.ToWorld(new Vector3(2.72f, -0.10f, 1.75f)), r.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.10f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1.9f), 1.5f, MonsterAction.Carcass); fish.ButcherStage = 2; fish.Health01 = 0;
+            var fish = s.Monster(MonsterKind.Ripjaw, r.ToWorld(new Vector3(2.72f, -0.10f, 1.75f)), r.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.10f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1.9f), 1.5f, MonsterAction.Carcass); fish.ButcherStage = 1; fish.Health01 = 0;
             for (int i = 0; i < 4; i++) fish.Wounds.Add(new WoundMark { Position = new Vector3(0.12f, -0.10f + 0.04f * i, -0.35f - 0.38f * i), Radius = 0.22f, Bornf = (float)s.Now - 2 });
             var me = Aboard(s, r, 1, "Mango", Cocoa, new Vector3(1.55f, 0, -0.2f), 1.45f, 0.35f); s.Self = 1; me.HeldR = new ItemStack(ItemId.BoneKnife); me.Pose.Flags = 0;
             me.Pose.HandR = new Vector3(2.02f, 0.40f, -0.32f); me.Pose.HandRRot = Stage.Fist(false, new Vector3(0.35f, 0.85f, 0.35f), new Vector3(1, 0, 0.1f)); me.Pose.HandL = new Vector3(2.0f, 0.27f, 0.18f); me.Pose.HandLRot = Stage.Palm(new Vector3(1, 0.1f, 0.1f), new Vector3(0, 1, 0.2f));
@@ -257,7 +257,7 @@ namespace ShotDump
         static void GoreDeath(Stage s)
         {
             s.World.Hour = s.Get("hour", 14.5f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; s.World.Storm01 = 0.05f;
-            var eye = new Vector3(60, -1.15f, -380); var f = Vector3.Normalize(new Vector3(0.35f, 0, 1)); var side = new Vector3(f.Z, 0, -f.X); var centre = eye + f * 2.1f - Vector3.UnitY * 0.05f;
+            var eye = new Vector3(60, -2.75f, -380); var f = Vector3.Normalize(new Vector3(0.35f, 0, 1)); var side = new Vector3(f.Z, 0, -f.X); var centre = eye + f * 2.05f + Vector3.UnitY * 1.15f;
             var victim = new PlayerState { Id = 2, Name = "Biscuit", FurColor = Ginger, Hunt = HuntPhase.Swarm, Life = LifeState.Dying, LifeChangedAt = s.Now - 2.1, Health = 0, LostLimbs = LimbFlags.LegLeft | LimbFlags.ArmRight };
             victim.Pose.Head = centre + Vector3.UnitY * 0.25f; victim.Pose.HeadRot = Swim(-f + side * 0.5f + Vector3.UnitY * 0.3f); victim.Pose.HandL = centre - side * 0.5f + Vector3.UnitY * 0.45f; victim.Pose.HandR = centre + side * 0.4f; victim.Pose.HandLRot = victim.Pose.HandRRot = Swim(Vector3.UnitY + f * 0.2f); victim.Pose.Flags = PoseFlags.Swimming | PoseFlags.HeadUnderwater; s.World.Players[2] = victim;
             victim.Wounds.Add(new WoundMark { Position = new Vector3(0.05f, 0.22f, 0.10f), Radius = 0.10f, Bornf = (float)s.Now - 1.5f }); victim.Wounds.Add(new WoundMark { Position = new Vector3(-0.08f, 0.32f, 0.06f), Radius = 0.07f, Bornf = (float)s.Now - 0.8f });
@@ -267,16 +267,16 @@ namespace ShotDump
             Jaw(-0.75f, -0.42f, 0.35f, side * 0.9f - f * 0.35f + Vector3.UnitY * 0.45f, 1.1f, MonsterAction.Bite, 2.2f, -0.8f, -0.4f);
             Jaw(0.35f, 0.15f, 2.3f, -f - side * 0.15f - Vector3.UnitY * 0.05f, 1.2f, MonsterAction.Rush, 5, 0.4f, 0.1f);
             Jaw(-2.4f, 0.1f, 2.6f, side * 0.9f - f * 0.5f, 1.0f, MonsterAction.Circle, 3, 0.7f, 0.2f);
-            bool leg = false, arm = false, gone = false; float after = s.Get("after", 0.42f); victim.LostLimbs = LimbFlags.None;
+            bool leg = false, arm = false, gone = false; float after = s.Get("after", 0.34f); victim.LostLimbs = LimbFlags.None;
             s.Run(2.2f, t =>
             {
                 foreach (var r in runs) r(t); if ((int)((t + 5) * 60) % 11 == 0) s.Fx.Play(Chum.Presentation.FxBurst.Bubbles, centre + side * (0.4f * MathF.Sin(t * 9)), Vector3.UnitY, 1.4f);
-                if (!leg && t > -1.5f) { leg = true; s.Happens(EventType.PlayerBitten, 2, 1, (int)LimbFlags.LegLeft, 30, centre - Vector3.UnitY * 0.25f, -side + Vector3.UnitY * 0.2f, 11); victim.LostLimbs |= LimbFlags.LegLeft; }
-                if (!arm && t > -0.9f) { arm = true; s.Happens(EventType.PlayerBitten, 2, 1, (int)LimbFlags.ArmRight, 30, centre + side * 0.25f + Vector3.UnitY * 0.1f, side + Vector3.UnitY * 0.4f, 12); victim.LostLimbs |= LimbFlags.ArmRight; }
+                if (!leg && t > -0.95f) { leg = true; s.Happens(EventType.PlayerBitten, 2, 1, (int)LimbFlags.LegLeft, 30, centre - Vector3.UnitY * 0.25f, -side + Vector3.UnitY * 0.2f, 11); victim.LostLimbs |= LimbFlags.LegLeft; }
+                if (!arm && t > -0.62f) { arm = true; s.Happens(EventType.PlayerBitten, 2, 1, (int)LimbFlags.ArmRight, 30, centre + side * 0.25f + Vector3.UnitY * 0.1f, side + Vector3.UnitY * 0.4f, 12); victim.LostLimbs |= LimbFlags.ArmRight; }
                 if (!gone && t > -after) { gone = true; s.Happens(EventType.PlayerDied, 2, 1, (int)DeathCause.Ripjaws, 0, centre, Vector3.UnitY * 0.8f, (uint)s.Get("seed", 21)); victim.Life = LifeState.Dead; }
             });
             
-            s.Camera(eye, centre + Vector3.UnitY * 0.10f, 70);
+            s.Camera(eye, centre + Vector3.UnitY * 0.05f, 72);
         }
 
         /// <summary>Moves the clock to a flash of lightning that comes from about this direction.</summary>

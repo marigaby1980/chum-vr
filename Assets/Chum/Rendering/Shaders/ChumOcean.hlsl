@@ -159,7 +159,7 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     float3 R = reflect(I, N);
     R.y = abs(R.y) + sigma * 0.9 * saturate(1 - nv * 2);
     R = normalize(R);
-    half3 mirror = ChumHeaven(R, saturate(sigma * 9) * 4 + 0.5);
+    half3 mirror = ChumHeaven(R, saturate(sigma * 9) * 4 + 0.5) + ChumFlashGlow(R);
 
     // The sun's road: every ripple that happens to face half way.
     float3 H = normalize(L + V);

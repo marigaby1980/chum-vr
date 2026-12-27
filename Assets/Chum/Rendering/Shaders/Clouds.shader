@@ -36,7 +36,7 @@ Shader "Hidden/Chum/Clouds"
                 float2 q = p.xz + _ChumCloudDrift.xy;
                 half4 map = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 31.0, 0);
                 half patchy = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 9.7 + 0.4, 0).g;
-                float cover = saturate((map.r * 0.72 + patchy * 0.40 - 0.64 + _ChumCloudShape.x * 0.72) * 1.18 - 0.04);
+                float cover = saturate((map.r * 0.72 + patchy * 0.40 - 0.64 + _ChumCloudShape.x * 0.72) * 1.18 - 0.04 + _ChumCloudShape.z * 0.30);
                 // Flat feet, round heads; the towers only grow where there is a lot of cloud.
                 float tall = lerp(0.26, 1, saturate(cover * 1.25 - 0.15 + _ChumCloudShape.z * 0.5));
                 float shape = saturate(h * 9) * saturate((tall - h) / (tall * 0.62));

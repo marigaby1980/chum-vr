@@ -54,6 +54,15 @@ half3 ChumSkyColor(float3 d)
     return SAMPLE_TEXTURE2D_LOD(_ChumSkyTex, sampler_LinearClamp, uv * (float2(63, 47) / float2(64, 48)) + 0.5 / float2(64, 48), 0).rgb;
 }
 
+/// Lightning on the underside of the clouds: bright veins between dark billows, strongest round the strike.
+half3 ChumFlashGlow(float3 d)
+{
+    half close = pow(saturate(dot(d, _ChumFlash.xyz)), 7);
+    float2 q = d.xz / (max(d.y, 0) + 0.22);
+    half n = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.085 + _ChumFlash.xz, 0).r * 0.66 + SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.31, 0).g * 0.34;
+    return half3(0.60, 0.74, 1.15) * (_ChumFlash.w * (0.03 + 0.85 * close) * (0.16 + 1.25 * smoothstep(0.32, 0.74, n)));
+}
+
 /// Cloud layer: colour already multiplied by how much of it there is, and what still shines through. blur is a mip level.
 half4 ChumCloudLayer(float3 d, float blur)
 {

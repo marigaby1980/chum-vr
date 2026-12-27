@@ -29,6 +29,7 @@ namespace Chum.Game
         public int Raft;                // the raft it rides, 0 = none
         public bool Wet, HeadUnder, Desktop;
         public Vector3 AimFrom, AimAlong; public bool HasAim; // where the wearer looks when there is no real hand to point with
+        public bool MayClap = true;     // at a desk hands meet all the time without meaning to
         public Vector3 Forward => Vector3.Transform(Vector3.UnitZ, HeadRotation);
     }
 

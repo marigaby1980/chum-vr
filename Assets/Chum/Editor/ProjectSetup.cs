@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEditor.XR.OpenXR;
+using UnityEditor.XR.OpenXR.Features;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features;
+
+namespace Chum.Editor
+{
+    /// <summary>
+    /// Puts the whole project in order without a single click: headset support for PC and Quest, graphics, build settings, scene list. Runs
+    /// by itself when the project loads, before every build, and from the menu. Running it again changes nothing.
+    /// </summary>
+    public static class ProjectSetup
+    {
+        public const string Scene = "Assets/Scenes/Main.unity", Loader = "UnityEngine.XR.OpenXR.OpenXRLoader", Quest = "com.unity.openxr.feature.metaquest";
+        static readonly string[] questControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.metaquestplus", "com.unity.openxr.feature.input.metaquestpro" };
+        static readonly string[] pcControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.valveindex", "com.unity.openxr.feature.input.htcvive", "com.unity.openxr.feature.input.microsoftmotioncontroller", "com.unity.openxr.feature.input.hpreverb", "com.unity.openxr.feature.input.khrsimpleprofile" };
+
+        [InitializeOnLoadMethod]
+        static void OnLoad()
+        {
+            // The editor is still importing at this point; settings assets can only be made once it is done.
+            EditorApplication.delayCall += WhenReady;
+        }
+
+        static void WhenReady()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer) return;
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) { EditorApplication.delayCall += WhenReady; return; }
+            try { Apply(); } catch (Exception e) { Debug.LogException(e); }
+            var wrong = Problems(); if (wrong.Count > 0) Debug.LogWarning("CHUM is not completely set up yet. Choose Chum > Set up project to try again.\n- " + string.Join("\n- ", wrong));
+            // An untouched project opens on an empty scene; the game's own is more useful.
+            if (!Application.isBatchMode && EditorSceneManager.sceneCount == 1 && string.IsNullOrEmpty(EditorSceneManager.GetActiveScene().path) && !EditorSceneManager.GetActiveScene().isDirty) EditorSceneManager.OpenScene(Scene);
+        }
+
+        [MenuItem("Chum/Set up project")]
+        static void FromMenu()
+        {
+            Apply(); var wrong = Problems();
+            if (wrong.Count == 0) EditorUtility.DisplayDialog("CHUM", "Everything is in place. Open Assets/Scenes/Main and press Play, or build for Android to play on a Quest.", "Good");
+            else EditorUtility.DisplayDialog("CHUM", "Still missing:\n\n- " + string.Join("\n- ", wrong), "Close");
+        }
+
+        public static void Apply()
+        {
+            Player(); Pipeline(); Headsets(BuildTargetGroup.Standalone, pcControllers, false); Headsets(BuildTargetGroup.Android, questControllers, true); Shaders(); Scenes();
+            AssetDatabase.SaveAssets();
+        }
+
+        // ------------------------------------------------------------------ the steps
+
+        static void Player()
+        {
+            var android = NamedBuildTarget.Android; PlayerSettings.colorSpace = ColorSpace.Linear;
+            if (PlayerSettings.GetScriptingBackend(android) != ScriptingImplementation.IL2CPP) PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64; if ((int)PlayerSettings.Android.minSdkVersion < 29) PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)29;
+            PlayerSettings.Android.forceInternetPermission = true; PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity; PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft; PlayerSettings.runInBackground = true;
+            if (PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android)) PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android); if (apis.Length != 1 || apis[0] != GraphicsDeviceType.Vulkan) PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            if (string.IsNullOrEmpty(PlayerSettings.GetApplicationIdentifier(android)) || PlayerSettings.GetApplicationIdentifier(android).StartsWith("com.DefaultCompany")) PlayerSettings.SetApplicationIdentifier(android, "com.chum.survival");
+            EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+        }
+
+        // The graphics folder looks after its own assets; it is found by name so that either side can be worked on without the other.
+        static void Pipeline()
+        {
+            var set = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("Chum.Editor.Pipeline.PipelineSetup")).FirstOrDefault(t => t != null)?.GetMethod("EnsureAll", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            if (set == null) return;
+            try { set.Invoke(null, null); } catch (TargetInvocationException e) { throw new InvalidOperationException("The graphics set-up stopped: " + e.InnerException?.Message, e.InnerException); }
+        }
+
+        static XRGeneralSettingsPerBuildTarget Everything(bool create)
+        {
+            if (EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.settingsKey, out XRGeneralSettingsPerBuildTarget all) && all != null) return all;
+            string found = AssetDatabase.FindAssets("t:XRGeneralSettingsPerBuildTarget").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(); if (found != null) all = AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(found);
+            if (all == null) { if (!create) return null; if (!AssetDatabase.IsValidFolder("Assets/XR")) AssetDatabase.CreateFolder("Assets", "XR"); all = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>(); AssetDatabase.CreateAsset(all, "Assets/XR/XRGeneralSettingsPerBuildTarget.asset"); }
+            if (create) EditorBuildSettings.AddConfigObject(XRGeneralSettings.settingsKey, all, true);
+            return all;
+        }
+
+        static void Headsets(BuildTargetGroup group, string[] controllers, bool quest)
+        {
+            var all = Everything(true); if (!all.HasSettingsForBuildTarget(group)) all.CreateDefaultSettingsForBuildTarget(group); if (!all.HasManagerSettingsForBuildTarget(group)) all.CreateDefaultManagerSettingsForBuildTarget(group);
+            var general = all.SettingsForBuildTarget(group); var manager = all.ManagerSettingsForBuildTarget(group); if (!general.InitManagerOnStart) { general.InitManagerOnStart = true; EditorUtility.SetDirty(general); }
+            if (!HasLoader(manager) && !XRPackageMetadataStore.AssignLoader(manager, Loader, group))
+            {
+                // The same thing by hand, for editors that have not read the package's description yet.
+                if (!AssetDatabase.IsValidFolder("Assets/XR/Loaders")) { if (!AssetDatabase.IsValidFolder("Assets/XR")) AssetDatabase.CreateFolder("Assets", "XR"); AssetDatabase.CreateFolder("Assets/XR", "Loaders"); }
+                string path = "Assets/XR/Loaders/OpenXRLoader.asset"; var loader = AssetDatabase.LoadAssetAtPath<OpenXRLoader>(path); if (loader == null) { loader = ScriptableObject.CreateInstance<OpenXRLoader>(); AssetDatabase.CreateAsset(loader, path); }
+                manager.TryAddLoader(loader);
+            }
+            EditorUtility.SetDirty(manager); EditorUtility.SetDirty(all);
+
+            FeatureHelpers.RefreshFeatures(group); foreach (string id in quest ? controllers.Append(Quest) : controllers) { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, id); if (f == null || f.enabled) continue; f.enabled = true; EditorUtility.SetDirty(f); }
+            var open = OpenXRSettings.GetSettingsForBuildTargetGroup(group); if (open != null) { open.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced; if (quest) open.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None; EditorUtility.SetDirty(open); }
+            // Whatever else this version of the package wants and can put right by itself.
+            foreach (var rule in Issues(group)) if (rule.error && rule.fixIt != null && rule.fixItAutomatic) try { rule.fixIt(); } catch (Exception e) { Debug.LogWarning("Could not put this right: " + rule.message + " " + e.Message); }
+        }
+
+        static bool HasLoader(XRManagerSettings m) => m != null && m.activeLoaders.Any(l => l is OpenXRLoaderBase);
+        static List<OpenXRFeature.ValidationRule> Issues(BuildTargetGroup group) { var l = new List<OpenXRFeature.ValidationRule>(); OpenXRProjectValidation.GetCurrentValidationIssues(l, group); return l; }
+
+        // These two are found by name at run time, which a build cannot see.
+        static void Shaders()
+        {
+            var settings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset").FirstOrDefault(); if (settings == null) return;
+            var file = new SerializedObject(settings); var list = file.FindProperty("m_AlwaysIncludedShaders"); if (list == null) return;
+            foreach (string name in new[] { "Chum/Ui", "Chum/Ghost" })
+            {
+                var shader = Shader.Find(name); if (shader == null) continue; bool there = false; for (int i = 0; i < list.arraySize; i++) there |= list.GetArrayElementAtIndex(i).objectReferenceValue == shader;
+                if (!there) { list.InsertArrayElementAtIndex(list.arraySize); list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = shader; }
+            }
+            file.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void Scenes() { if (!SceneListed() && AssetDatabase.LoadAssetAtPath<SceneAsset>(Scene) != null) EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) }; }
+        static bool SceneListed() => EditorBuildSettings.scenes.Length > 0 && EditorBuildSettings.scenes[0].path == Scene && EditorBuildSettings.scenes[0].enabled;
+
+        // ------------------------------------------------------------------ the check
+
+        /// <summary>What still stands between this project and a working Quest build, in plain words. Empty when nothing does.</summary>
+        public static List<string> Problems()
+        {
+            var bad = new List<string>(); void Need(bool ok, string otherwise) { if (!ok) bad.Add(otherwise); }
+            Need(AssetDatabase.LoadAssetAtPath<SceneAsset>(Scene) != null, "The scene " + Scene + " is missing or could not be imported."); Need(SceneListed(), Scene + " is not the first scene in the build.");
+            Need(GraphicsSettings.defaultRenderPipeline != null, "No Universal Render Pipeline asset is assigned in Graphics settings. The graphics set-up (Chum.Editor.Pipeline.PipelineSetup) creates it.");
+            Need(PlayerSettings.colorSpace == ColorSpace.Linear, "The colour space is not Linear.");
+            Need(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "The scripting backend for Android is not IL2CPP."); Need(PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "The Android build is not ARM64 only.");
+            Need((int)PlayerSettings.Android.minSdkVersion >= 29, "The minimum Android version is below 10 (API level 29)."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");
+            Need(PlayerSettings.GetGraphicsAPIs(BuildTarget.Android).FirstOrDefault() == GraphicsDeviceType.Vulkan, "Vulkan is not the graphics interface for Android.");
+#if !ENABLE_INPUT_SYSTEM
+            bad.Add("The Input System is switched off: Player settings, Active Input Handling should say Input System Package.");
+#endif
+            foreach (var layer in new Dictionary<int, string> { { 6, "Locomotion" }, { 7, "Grabbable" }, { 8, "PlayerBody" }, { 9, "Creature" }, { 10, "Gore" }, { 11, "Board" }, { 12, "OwnHead" } }) Need(LayerMask.LayerToName(layer.Key) == layer.Value, "Layer " + layer.Key + " should be called " + layer.Value + ".");
+            foreach (string file in new[] { "Chum/Textures/Ui/ui_atlas", "Chum/Textures/Ui/ui_metrics" }) Need(Resources.Load(file) != null, "Assets/Chum/Resources/" + file + " is missing.");
+            foreach (string name in new[] { "Chum/Ui", "Chum/Ghost" }) Need(Shader.Find(name) != null, "The shader " + name + " is missing or does not compile.");
+            Headset(BuildTargetGroup.Android, "Android", bad); Headset(BuildTargetGroup.Standalone, "PC", bad);
+            var quest = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, Quest); Need(quest != null && quest.enabled, "The OpenXR feature 'Meta Quest Support' is not switched on for Android.");
+            Need(questControllers.Any(id => { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, id); return f != null && f.enabled; }), "No Quest controller profile is switched on for Android.");
+            foreach (var rule in Issues(BuildTargetGroup.Android)) if (rule.error) bad.Add("OpenXR says: " + rule.message);
+            return bad;
+        }
+
+        static void Headset(BuildTargetGroup group, string name, List<string> bad)
+        {
+            var all = Everything(false); var general = all != null && all.HasSettingsForBuildTarget(group) ? all.SettingsForBuildTarget(group) : null;
+            if (general == null || !HasLoader(general.AssignedSettings)) bad.Add("OpenXR is not the headset loader for " + name + "."); else if (!general.InitManagerOnStart) bad.Add("The headset is not started together with the game on " + name + ".");
+        }
+    }
+}

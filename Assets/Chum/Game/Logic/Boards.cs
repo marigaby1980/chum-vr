@@ -69,7 +69,7 @@ namespace Chum.Game
         public void Show(BoardId which, BodyPose body)
         {
             bool swap = PackOpen; var from = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; var b = this[which];
-            if (swap && b != from) { b.frame = from.frame; b.localPosition = from.localPosition; b.localRotation = from.localRotation; from.Open = false; }
+            if (swap && b != from) { b.frame = from.frame; b.localPosition = from.localPosition; b.localRotation = from.localRotation; b.Position = from.Position; b.Rotation = from.Rotation; from.Open = false; }
             else if (!swap) { Hang(b, body, 0.50f, -0.17f); play.Sound("unstash", body.Head, 0.7f); play.Buzz(2, 0.3f, 0.05f); }
             b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); foreach (var f in b.Fingers) f.Clear();
             ledgerAt = -10;
@@ -86,8 +86,8 @@ namespace Chum.Game
             if (OpenChest == container) { ClosePack(); return; }
             if (OpenChest != 0) CloseChest();
             OpenChest = container; if (!PackOpen) Show(BoardId.Pack, body);
-            var pack = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; var b = this[BoardId.Chest];
-            b.List.Begin(ChestBoard.Width, 0.254f); b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); Hang(b, body, 0.52f, 0.215f); b.frame = pack.frame;
+            var b = this[BoardId.Chest];
+            b.List.Begin(ChestBoard.Width, 0.254f); b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); Hang(b, body, 0.52f, 0.215f);
         }
 
         void CloseChest()
@@ -124,8 +124,9 @@ namespace Chum.Game
             {
                 var b = All[i]; if (!b.Open) continue;
                 if (!live) { b.Open = false; OpenChest = 0; continue; }
-                if (b.frame == WithPlayer) { b.Position = body.Head + b.localPosition; b.Rotation = b.localRotation; }
-                else if (b.frame != 0)
+                if (b.frame == 0) { b.Position = b.localPosition; b.Rotation = b.localRotation; }
+                else if (b.frame == WithPlayer) { b.Position = body.Head + b.localPosition; b.Rotation = b.localRotation; }
+                else
                 {
                     if (!play.World.Rafts.TryGetValue(b.frame, out var r)) { ClosePack(); return; }
                     b.Position = r.ToWorld(b.localPosition); b.Rotation = r.Rotation * b.localRotation;

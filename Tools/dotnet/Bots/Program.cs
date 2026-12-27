@@ -10,7 +10,7 @@ using Chum.Net;
 
 const string help = @"Eight clients over real UDP with loss, delay and jitter, playing at random; then: do they all hold the same world as the server?
 
-  dotnet run --project Tools/dotnet/Bots -c Release -- [--seconds 60] [--bots 8] [--loss 5] [--delay 40] [--jitter 40] [--server ChumServer.dll]
+  dotnet run --project Tools/dotnet/Bots -c Release -- [--seconds 60] [--bots 8] [--loss 5] [--delay 40] [--jitter 40] [--server ChumServer.dll] [--refusals]
 
 Loss in percent each way, delay and jitter in milliseconds each way. With --server they play against that program instead of a
 server in here; it is then told to stop, and the world it saved is what they are held against (live animals are not saved).";
@@ -63,6 +63,7 @@ Console.WriteLine($"{count} bots, {took:0} s, {Number("loss", 5)} % loss, {Numbe
 Console.WriteLine($"per player: {(line.Down - down) / took / count / 1024:0.0} kB/s down in {(line.DownPackets - packets) / took / count:0} datagrams/s, {(line.Up - up) / took / count / 1024:0.0} kB/s up (two of them talk all the time)");
 if (ticks.Count > 0) lock (gate) Console.WriteLine($"tick: {ticks.Mean:0.00} ms mean, {ticks.At(.99):0.00} ms 99 %, {ticks.Max:0.0} ms worst of {1000 / Tuning.ServerTickRate}; {garbage.Mean / 1024:0.0} kB garbage each. Client frame: {frames.Mean:0.00} ms mean, {frames.At(.99):0.00} ms 99 %");
 Console.WriteLine($"{bots.Sum(b => b.Sent)} commands, {bots.Sum(b => b.Refused)} refused; {bots.Sum(b => b.Deaths)} deaths, {bots.Sum(b => b.Events)} events, {bots.Sum(b => b.VoiceHeard)} voice frames heard");
+if (args.Contains("--refusals")) Console.WriteLine("refused: " + string.Join(", ", bots.SelectMany(b => b.Refusals).GroupBy(x => x.Key).OrderByDescending(g => g.Sum(x => x.Value)).Take(24).Select(g => g.Key + " " + g.Sum(x => x.Value))));
 
 foreach (var b in bots) b.Still = true;
 Run(outside == null ? 1 : 3); int same = 0; var left = bots.ToList(); var report = new List<string>(); double since = watch.Elapsed.TotalSeconds;
@@ -86,7 +87,8 @@ else
     Process.Start("kill", $"-TERM {program.Id}").WaitForExit(); Run(1.5); if (!program.WaitForExit(9000)) { troubles.Add("The server did not stop."); program.Kill(); } else if (program.ExitCode != 0) troubles.Add($"The server ended with code {program.ExitCode}.");
     using (var f = File.OpenRead(save)) { var w = ServerWorld.Load(f, new WorldConfig { AllowDebug = true }); saved = w.State; bags = bots.ToDictionary(b => "Bot" + bots.IndexOf(b), b => w.InventoryOf(w.AddPlayer("Bot" + bots.IndexOf(b), 0))); }
     Console.WriteLine($"saved world: {new FileInfo(save).Length / 1024} kB, {saved.Rafts.Count} rafts, {saved.Items.Count} items, {saved.Structures.Count} structures"); saved.Players.Clear(); saved.Monsters.Clear();
-    foreach (var b in bots) { b.Session.World.Players.Clear(); b.Session.World.Monsters.Clear(); var d = SameWorld.Differences(saved, b.Session.World, 0, 1.5f); d.AddRange(SameWorld.Differences(bags["Bot" + bots.IndexOf(b)], b.Session.Inventory)); if (d.Count == 0) same++; else report.Add($"Bot{bots.IndexOf(b)}: {d.Count} differences: " + string.Join("; ", d.Take(6))); }
+    foreach (var b in bots) { b.Session.World.Players.Clear(); b.Session.World.Monsters.Clear(); foreach (var x in saved.Rafts.Values) if (b.Session.World.Rafts.TryGetValue(x.Id, out var y)) y.Version = x.Version;    // counts changes since the start, so a loaded world begins again
+        var d = SameWorld.Differences(saved, b.Session.World, 0, 1.5f); d.AddRange(SameWorld.Differences(bags["Bot" + bots.IndexOf(b)], b.Session.Inventory)); if (d.Count == 0) same++; else report.Add($"Bot{bots.IndexOf(b)}: {d.Count} differences: " + string.Join("; ", d.Take(6))); }
     File.Delete(save); File.Delete(save + ".old");
 }
 List<string> Compare(WorldState state, Bot b, Truth past) { var d = SameWorld.Differences(state, b.Session.World, b.Session.LocalPlayerId, .75f, past, b.Session.RenderTime); d.AddRange(SameWorld.Differences(server.World.InventoryOf(b.Session.LocalPlayerId), b.Session.Inventory)); return d; }

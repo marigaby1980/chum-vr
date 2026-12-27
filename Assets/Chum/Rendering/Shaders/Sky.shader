@@ -57,6 +57,29 @@ Shader "Chum/Sky"
                 return sum;
             }
 
+            /// The strike itself: one jagged path from the cloud to the sea, with three arms that leave it on the way.
+            half Strike(float3 d)
+            {
+                float2 b = normalize(_ChumFlash.xz + 1e-4);
+                float ahead = dot(d.xz, b);
+                if (ahead < 0.25) return 0;
+                float x = dot(d.xz, float2(b.y, -b.x)) / ahead, y = d.y / ahead, seed = frac(dot(_ChumFlash.xz, float2(37.7, 91.3)));
+                half light = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    float top = k == 0 ? 0.75 : 0.62 - 0.13 * k, foot = k == 0 ? -0.02 : top - 0.13 - 0.03 * k;
+                    if (y > top || y < foot) continue;
+                    float t = top - y, turn = k == 0 ? 0 : (k == 2 ? -0.75 : 0.6) * t;
+                    float path = (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 0.55 + seed, seed * 5), 0).r - 0.5) * 0.42
+                        + (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 2.9 + seed, seed * 3 + k * 0.21), 0).g - 0.5) * 0.09
+                        + (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 9.0, seed + k * 0.37), 0).a - 0.5) * 0.022 + turn;
+                    float off = abs(x - path);
+                    half thin = k == 0 ? 1 : saturate(1 - t / (top - foot));
+                    light += (smoothstep(0.0050, 0.0008, off / (0.35 + 0.65 * thin)) * 9 + 0.10 * exp(-off * 42)) * (k == 0 ? 1 : 0.6 * thin);
+                }
+                return light;
+            }
+
             half4 SkyFrag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -110,7 +133,7 @@ Shader "Chum/Sky"
                     half4 cloud = ChumCloudLayer(d, 0);
                     half silver = exp(-ang * 5) * saturate(cloud.a * (1 - cloud.a) * 4);
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
-                    c += half3(0.75, 0.85, 1.2) * _ChumFlash.w * (0.10 + 0.9 * pow(saturate(dot(d, _ChumFlash.xyz)), 10)) * (1.2 - cloud.a);
+                    if (_ChumFlash.w > 0.01) c += ChumFlashGlow(d) + half3(0.80, 0.86, 1.2) * (_ChumFlash.w * Strike(d));
                     // The same haze as everything else, seen all the way out.
                     half3 through, air;
                     ChumMedium(_WorldSpaceCameraPos + d * 14000, 0, through, air);

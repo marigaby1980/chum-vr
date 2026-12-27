@@ -27,10 +27,10 @@ namespace Chum.Game
         /// <summary>Where the crosshair rests on a board, for drawing a finger there.</summary>
         public bool OnBoard { get; private set; }
 
-        Keys was; Act act; float actFor; readonly float[] grip = new float[2], reachOut = new float[2], hang = new float[2]; readonly float[] pressed = { -10, -10 };
+        Keys was; Act act; float actFor; readonly float[] grip = new float[2], reachOut = new float[2], hang = new float[2]; readonly float[] pressed = { -10, -10 }, wish = { -1, -1 };
         readonly bool[] poke = new bool[2]; readonly float[] reachTo = new float[2]; float thought; bool grounded;
 
-        public void Forget() { act = Act.None; grip[0] = grip[1] = 0; hang[0] = hang[1] = 0; was = default; }
+        public void Forget() { act = Act.None; grip[0] = grip[1] = 0; hang[0] = hang[1] = 0; wish[0] = wish[1] = -1; was = default; }
 
         public void Look(in Keys k)
         {
@@ -73,14 +73,16 @@ namespace Chum.Game
             var on = boards.Under(body.Head, along, 1.9f * (live ? 1 : 2), out var spot); OnBoard = on != null;
             // Looking for something to take costs a dozen queries, so not every frame.
             if (live && on == null && play.Time - thought > 0.05f) { thought = play.Time; for (int i = 0; i < 2; i++) reachTo[i] = play.Inv.Hands[i].IsEmpty && !hands[i].Fixed ? Search(i, body, play) : reachTo[i] > 0 && hands[i].Fixed ? reachTo[i] : 0; }
-            actFor += dt;
+            actFor += dt; body.MayClap = act == Act.Clap;
 
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1 : 1; ref var input = ref body.Input[i]; input = default; input.Tracked = true; bool click = i == 0 ? k.ClickRight : k.ClickLeft, had = i == 0 ? was.ClickRight : was.ClickLeft, trigger = i == 0 ? k.TriggerLeft : k.TriggerRight;
                 bool full = live && (!play.Inv.Hands[i].IsEmpty || hands[i].Fixed); var held = live ? play.Inv.Hands[i] : default; var def = ItemTable.Get(held.Id);
                 // Click to take, click again to let go. A click that took nothing opens the hand again by itself.
-                if (click && !had) { pressed[i] = play.Time; poke[i] = on != null && !(full && SlotUnder(on, spot)); if (!poke[i] || (on != null && SlotUnder(on, spot))) grip[i] = full ? 0 : 1; }
+                if (click && !had) { pressed[i] = play.Time; poke[i] = on != null && !(full && SlotUnder(on, spot)); if (!poke[i] || (on != null && SlotUnder(on, spot))) wish[i] = full ? 0 : 1; }
+                // The hand gets there before it closes or opens.
+                if (wish[i] >= 0 && play.Time - pressed[i] > 0.06f) { grip[i] = wish[i]; wish[i] = -1; }
                 if (grip[i] > 0 && !full && play.Time - pressed[i] > 0.3f) grip[i] = 0; else if (full && play.Time - pressed[i] > 0.3f) grip[i] = 1;
                 input.Grip = grip[i]; input.Trigger = trigger ? 1 : 0; input.Primary = i == 1 && k.Turn && held.Id == ItemId.BuildersHammer || i == 0 && k.Turn && held.Id == ItemId.BuildersHammer;
 

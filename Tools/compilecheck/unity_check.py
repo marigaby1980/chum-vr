@@ -258,6 +258,8 @@ def compile_asm(a, active, dlls, cfg, outdir):
         pre = [dlls[n][0] for n in j.get("precompiledReferences") or [] if n in dlls]
     else: pre = [p for p, k in dlls.values() if k == "auto"]
     refs = engine_refs(cfg, a.editor_only, j.get("noEngineReferences", False)) + [str(r) for r in refdlls] + pre
+    # Unity hands this assembly only to code generators; elsewhere its namespace hides the class CompilationPipeline
+    if not a.name.endswith("CodeGen"): refs = [r for r in refs if not r.endswith("Unity.CompilationPipeline.Common.dll")]
     h = hashlib.sha256()
     h.update(cfg.encode()); h.update(" ".join(sorted(a.defines)).encode())
     for s in a.src:

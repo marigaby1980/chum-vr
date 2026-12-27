@@ -76,7 +76,7 @@ def _():
             if d < sp * 2.75: c.append((d, x, z))
     lean = lambda x, y, z: (x * (1 - .032 * y) + .05 * y + .12 * np.sin(y * .35), z * (1 - .032 * y) - .035 * y)
     for i, (d, x, z) in enumerate(sorted(c)):
-        h = max(.9, 14.0 * np.exp(-(d / 2.15) ** 1.35) * rnd(.80, 1.12) + (.8 if d < 2.6 else 0)) if d > .1 else 14.0; n = max(1, int(h / 3.6)); ys = np.linspace(-1.6, h, n + 1); P = np.array([[lean(x, y, z)[0], y, lean(x, y, z)[1]] for y in ys]); a0 = j(.12); an = a0 + np.arange(6) * np.pi / 3 + State.rng.uniform(-.07, .07, 6); rad = R * State.rng.uniform(.96, 1.06, 6); sec = np.stack([np.cos(an) * rad, np.sin(an) * rad], 1); m = sweep(P, sec, ROCK, ROCK, X, 1 - .030 * np.maximum(ys, 0), 0, 0 if far() else .07, (0, 1), 28); t = m.V[:, 1] > h - .2; m.V[t, 1] += (m.V[t, 0] - P[-1, 0]) * j(.45) + (m.V[t, 2] - P[-1, 2]) * j(.45); m.tint(rnd(.72, 1.0)); o.append(m)
+        h = max(.9, 14.0 * np.exp(-(d / 2.15) ** 1.35) * rnd(.80, 1.12) + (.8 if d < 2.6 else 0)) if d > .1 else 14.0; n = max(1, int(h / 3.6)); ys = np.linspace(-2.4, h, n + 1); P = np.array([[lean(x, y, z)[0], y, lean(x, y, z)[1]] for y in ys]); a0 = j(.12); an = a0 + np.arange(6) * np.pi / 3 + State.rng.uniform(-.07, .07, 6); rad = R * State.rng.uniform(.96, 1.06, 6); sec = np.stack([np.cos(an) * rad, np.sin(an) * rad], 1); m = sweep(P, sec, ROCK, ROCK, X, 1 - .030 * np.maximum(ys, 0), 0, 0 if far() else .07, (0, 1), 28); t = m.V[:, 1] > h - .2; m.V[t, 1] += (m.V[t, 0] - P[-1, 0]) * j(.45) + (m.V[t, 2] - P[-1, 2]) * j(.45); m.tint(rnd(.72, 1.0)); o.append(m)
         if not far() and i % 3 == 1: k = rnd(.4, .8); y = h * k; p = lean(x, y, z); o.append(stone((.34, .16, .30), 26).rot(j(20), rnd(0, 360), j(20)).move(p[0] + np.sign(x) * R * .6, y, p[1] + np.sign(z) * R * .6))
     for i in range(seg(9)): a = i * 2.4; s = rnd(.45, .8); o.append(stone((s * 1.2, s * .8, s), 44).rot(j(20), rnd(0, 360), j(20)).move(np.sin(a) * 3.9, .05, np.cos(a) * 3.9))
     m = join(o).dye("#54545A"); m = weather(mossy(m, .93, .12, 1.0), .66, .25, .03); m.tint(lambda V: (1 - .40 * smooth(1.6, .5, V[:, 1]))[:, None] * np.ones(3)); return {"": m, "col": [hull(p.V, 20) for p in o[:len(c)]]}
@@ -94,7 +94,7 @@ def _():
 
 
 def cog(r, t, n=10, skin=IRON): a = np.arange(n * 4) * 2 * np.pi / (n * 4); q = np.where(np.isin(np.arange(n * 4) % 4, (0, 1)), r, r * .80); return slab(np.stack([np.cos(a) * q, np.sin(a) * q], 1), t, t * .15, skin)
-def pipe(P, r, skin=RUST): return join([sweep(P, circle(r, seg(9, 5)), skin, skin, ends=(0, 0)), sweep(np.asarray(P)[::-1], circle(r * .84, seg(9, 5)), skin, skin, ends=(0, 0)).tint(.45), *[_ring(P[i], np.subtract(P[i], P[k]), r * 1.42, r * .84, r * .4, skin) for i, k in ((0, 1), (-1, -2))]])
+def pipe(P, r, skin=RUST): return join([sweep(P, circle(r, seg(9, 5)), skin, skin, ends=(0, 0)), sweep(P, circle(r * .84, seg(9, 5)), skin, skin, ends=(0, 0)).tint(.4).flip(), *[_ring(P[i], np.subtract(P[i], P[k]), r * 1.42, r * .84, r * .4, skin) for i, k in ((0, 1), (-1, -2))]])
 def _ring(p, d, R, r, t, skin=IRON): return lathe([(r, -t / 2), (R * .96, -t / 2), (R, -t / 3), (R, t / 3), (R * .96, t / 2), (r, t / 2), (r, -t / 2)], 12, skin, 40).stand(p, d)
 
 

@@ -118,7 +118,7 @@ def _():
     o.append(ball(.33, 10, 6, ROCK, 1.35).tint(.12).move(0, .16, -.06)) # soot behind the gaps
     o.append(slab([(-.26, 0), (.26, 0), (.30, .22), (-.30, .22)], .10, .02, ROCK).rot(-90).tint(.55).move(0, .07, .42))
     for k in range(9 if not far() else 4): o.append(stone((.045, .035, .04), 16).dye("#1B1A1E" if k % 2 else "#E0622A").move(j(.15), .13 + rnd(0, .05), .28 + j(.06)))
-    ch = lathe([(.150, .60), (.128, .72), (.118, .98), (.128, 1.0), (.112, 1.005), (.105, .90)], 10, RUST, 40).rot(0, 0, 3).move(.02, 0, -.08); o += [ch, wrap(None, (0, .80, -.08), Y, .012, 2, 9, 12, also=[(np.cos(a) * .124 - .02, .8, np.sin(a) * .124 - .08) for a in np.arange(10) * .628])]
+    ch = lathe([(.150, .60), (.128, .72), (.118, .98), (.128, 1.0), (.112, 1.005), (.105, .90), (.10, .66), (0, .64)], 10, RUST, 40).tint(lambda V: np.where(np.hypot(V[:, 0], V[:, 2]) < .110, .28, 1)[:, None] * np.ones(3)).rot(0, 0, 3).move(.02, 0, -.08); o += [ch, wrap(None, (0, .80, -.08), Y, .012, 2, 9, 12, also=[(np.cos(a) * .124 - .02, .8, np.sin(a) * .124 - .08) for a in np.arange(10) * .628])]
     o += [rivet((np.sin(a) * .128, .665, np.cos(a) * .128 - .08), (np.sin(a), .1, np.cos(a)), .012, IRON) for a in np.arange(8) * np.pi / 4] if not far() else []
     # bellows: two boards and a pleated hide between
     pr = np.array([(np.cos(a) * (.10 if np.cos(a) > 0 else .17), np.sin(a) * .115) for a in np.arange(10) * np.pi / 5]); fold = [join([sweep([(0, 0, 0), (0, .11, 0)], shrink(pr, .015), HIDE, HIDE, Z, 1, crease=60)] + [sweep([(0, .018 + k * .036, 0), (0, .034 + k * .036, 0)], shrink(pr, -.012), HIDE, HIDE, Z, 1, 0, .006, crease=60) for k in range(3)])]
@@ -280,7 +280,7 @@ def _():
     G = drape(G, fx, slack=1.03, steps=140); G = G[::2, ::2] if far() else G; c = sheet(G, CLOTH, leaf=True); e = np.concatenate([G[0], G[1:, -1], G[-1, -2::-1], G[-2:0:-1, 0]]); c.W[:] = .10; o.append(c); o.append(rope(np.concatenate([e, e[:1]]), .009, len(e), 4, True))
     o += [wrap([p], t - [0, .0, 0], Y, .0085, 3, .1, 8, tail=(t[0], 0, t[2]), also=[t * [.93, 1, .93]]) for p, t in zip(P, T)]; m = G[len(G) // 2, len(G) // 2]
     o.append(lathe([(.060, m[1] + .03), (.068, m[1] - .015), (.045, m[1] - .05), (.0, m[1] - .052)][::-1], 9, HUSK, 60)); o.append(rope([(0, m[1] - .04, 0), (0, m[1] - .14, 0)], .012, 1, 5))
-    bk = lathe([(.17, .02), (.20, .10), (.215, .29), (.20, .29), (.185, .22), (0, .22)], 12, [PLANK, PLANK, PLANK, PLANK, GLASS], 40); bk.tint((.45, 1, 1), GLASS); o += [bk, wrap([bk], (0, .08, 0), Y, .009, 2, 1, 14), wrap([bk], (0, .23, 0), Y, .009, 2, 1, 14)]
+    bk = lathe([(0, .02), (.17, .02), (.20, .10), (.215, .29), (.20, .29), (.185, .22), (0, .22)], 12, [PLANK, PLANK, PLANK, PLANK, PLANK, GLASS], 40); bk.tint((.45, 1, 1), GLASS); o += [bk, wrap([bk], (0, .08, 0), Y, .009, 2, 1, 14), wrap([bk], (0, .23, 0), Y, .009, 2, 1, 14)]
     return {"": join(o), "col": [hull(p.V, 16) for p in P] + [crate((-.2, 0, -.2), (.2, .29, .2)), hull(G.reshape(-1, 3), 30)]}
 
 
