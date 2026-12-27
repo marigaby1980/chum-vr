@@ -172,6 +172,7 @@ class Renderer:
         self.global_cache = {}
         self._mark("load", t0)
 
+        self.baked = ""
         for b in j.get("bakes", []):
             self._bake(b)
         self._mark("bakes", t0)
@@ -470,11 +471,12 @@ class Renderer:
         p = next(x for x in sh.passes if x.name == b["pass"])
         w, h = b["size"]
         prog = self.dev.program(self.lib, sh, p, self.tier, b.get("keywords", []))
-        hsh = hashlib.sha256(json.dumps([b, self.lib.folder_digest(sh), p.source]).encode())
+        hsh = hashlib.sha256(json.dumps([b, self.lib.folder_digest(sh), p.source, getattr(self, "baked", "")]).encode())
         G = {**self.G, **b.get("values", {})}
         for name, block in prog.blocks.items():
             # Only what the shader declares and the scene sets matters; the camera does not.
             hsh.update(block.pack(lambda n: None if n.startswith(("unity_Matrix", "_WorldSpaceCameraPos", "_Time", "glstate", "_Screen", "_ProjectionParams", "_ZBuffer")) else G.get(n)))
+        self.baked = hsh.hexdigest()             # a later bake may read this one
         f = cc.CACHE / "bakes" / f"{hsh.hexdigest()[:24]}.npy"
         f.parent.mkdir(parents=True, exist_ok=True)
         if f.exists():

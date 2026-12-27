@@ -13,9 +13,9 @@ namespace Chum.Game
     {
         sealed class Cell { public CellKind Kind; public bool Damaged; public GameObject Go; }
         sealed class RaftView { public GameObject Go; public MovingSurface Surface; public readonly Dictionary<CellCoord, Cell> Cells = new Dictionary<CellCoord, Cell>(); public int Seen; public bool Stale = true; public int Version = -1; public float Checked; }
-        sealed class Built { public StructureKind Kind; public int Raft = -1; public GameObject Go, Fire; public AudioSource Crackle; public Transform Sail, Rudder, Yaw, Pitch, Lid; public Vector3 SailScale = Vector3.one; public int Seen; }
+        sealed class Built { public StructureKind Kind; public int Raft = -1; public GameObject Go, Fire; public int Lit = -1; public AudioSource Crackle; public Transform Sail, Rudder, Yaw, Pitch, Lid; public Vector3 SailScale = Vector3.one; public int Seen; }
         sealed class Loose { public string Model; public GameObject Go; public int Seen; }
-        sealed class Carry { public ItemId Id; public GameObject Go, Flame; }
+        sealed class Carry { public ItemId Id; public GameObject Go, Flame; public float Size = 1; }
         sealed class Ape { public CreatureView View; public IApeAnimator Animator; public readonly Carry Left = new Carry(), Right = new Carry(), Back = new Carry(), Trunk = new Carry(); public Board Tag; public BoardSurface TagFace; public int Seen; }
         sealed class Beast { public CreatureView View; public IMonsterAnimator Animator; public int Seen; }
         sealed class Line { public RopeView View; public int Seen; }
@@ -98,7 +98,7 @@ namespace Chum.Game
                 var s = kv.Value; if (!built.TryGetValue(s.Id, out var v)) built[s.Id] = v = new Built();
                 if (v.Go == null || v.Kind != s.Kind)
                 {
-                    if (v.Go != null) Object.Destroy(v.Go); v.Kind = s.Kind; v.Raft = -1; string model = StructureTable.Get(s.Kind).Model; v.Go = Look.Spawn(model, root); v.Fire = null;
+                    if (v.Go != null) Object.Destroy(v.Go); v.Kind = s.Kind; v.Raft = -1; string model = StructureTable.Get(s.Kind).Model; v.Go = Look.Spawn(model, root); v.Fire = null; v.Lit = -1;
                     v.Sail = Look.Find(v.Go.transform, "sail"); v.Rudder = Look.Find(v.Go.transform, "rudder"); v.Yaw = Look.Find(v.Go.transform, "yaw"); v.Pitch = Look.Find(v.Go.transform, "pitch"); v.Lid = Look.Find(v.Go.transform, "lid"); if (v.Sail != null) v.SailScale = v.Sail.localScale;
                     Solid(v.Go, model, s.Kind);
                 }
@@ -110,8 +110,10 @@ namespace Chum.Game
                 if (v.Rudder != null && r != null) v.Rudder.localRotation = Quaternion.AngleAxis(-35 * r.Rudder, Vector3.up);
                 if (v.Yaw != null) v.Yaw.localRotation = Quaternion.AngleAxis(s.ValueA * Mathf.Rad2Deg, Vector3.up); if (v.Pitch != null) v.Pitch.localRotation = Quaternion.AngleAxis(-s.ValueB * Mathf.Rad2Deg, Vector3.right);
                 if (v.Lid != null) v.Lid.localRotation = Quaternion.Slerp(v.Lid.localRotation, Quaternion.AngleAxis(boards.OpenChest != 0 && boards.OpenChest == s.ContainerId ? -75 : 0, Vector3.right), 0.2f);
-                bool burns = s.Active && (s.Kind == StructureKind.Campfire || s.Kind == StructureKind.Forge || s.Kind == StructureKind.LanternPost || s.Kind == StructureKind.Idol);
-                if (burns && v.Fire == null) { Lever.Of(s.Kind, out var at); v.Fire = fx.Attach(FxKind.FireFlame, v.Go.transform, s.Kind == StructureKind.Idol ? new Vector3(0, 1.6f, 0) : at.At.ToUnity(), s.Kind == StructureKind.LanternPost ? 0.25f : s.Kind == StructureKind.Idol ? 4 : 1); v.Crackle = SoundBank.Loop("fire_loop", v.Fire.transform, 0.7f, 14); }
+                // A lantern post has a gland in it, not a fire.
+                if (s.Kind == StructureKind.LanternPost && v.Lit != (s.Active ? 1 : 0)) { v.Lit = s.Active ? 1 : 0; ChumMaterials.Wake(v.Go, v.Lit); }
+                bool burns = s.Active && (s.Kind == StructureKind.Campfire || s.Kind == StructureKind.Forge || s.Kind == StructureKind.Idol);
+                if (burns && v.Fire == null) { Lever.Of(s.Kind, out var at); v.Fire = fx.Attach(FxKind.FireFlame, v.Go.transform, s.Kind == StructureKind.Idol ? new Vector3(0, 1.6f, 0) : at.At.ToUnity(), s.Kind == StructureKind.Idol ? 4 : 1); v.Crackle = SoundBank.Loop("fire_loop", v.Fire.transform, 0.7f, 14); }
                 else if (!burns && v.Fire != null) { Object.Destroy(v.Fire); v.Fire = null; }
             }
             gone.Clear(); foreach (var kv in built) if (kv.Value.Seen != frame) gone.Add(kv.Key);
@@ -137,7 +139,7 @@ namespace Chum.Game
             {
                 var i = kv.Value; string model = ModelOf(i); if (string.IsNullOrEmpty(model)) continue; var at = w.WorldPosition(i); bool near = System.Numerics.Vector3.DistanceSquared(at, eye) < 80 * 80 && !play.Carried.TakenItems.Contains(i.Id);
                 if (!loose.TryGetValue(i.Id, out var v)) { if (!near) continue; loose[i.Id] = v = new Loose(); Landed(i); }
-                v.Seen = frame; if (v.Go == null || v.Model != model) { if (v.Go != null) Object.Destroy(v.Go); v.Model = model; v.Go = Look.Spawn(model, root); }
+                v.Seen = frame; if (v.Go == null || v.Model != model) { if (v.Go != null) Object.Destroy(v.Go); v.Model = model; v.Go = Look.Spawn(model, root); if (i.ContainerId == 0) Glow(v.Go, i.Stack.Id); }
                 if (v.Go.activeSelf != near) v.Go.SetActive(near); if (!near) continue;
                 v.Go.transform.SetPositionAndRotation(at.ToUnity(), w.WorldRotation(i).ToUnity());
                 // What a hand would take swells a little and breathes.
@@ -149,7 +151,7 @@ namespace Chum.Game
             for (int h = 0; h < 2; h++)
             {
                 var g = hands[h]; if (g.ThrownAt <= threw[h]) continue; threw[h] = g.ThrownAt; var c = play.Me != null && apes.TryGetValue(play.Me.Id, out var me) ? h == 0 ? me.Left : me.Right : null; if (c?.Go == null) continue;
-                c.Go.transform.SetParent(root, true); flying.Add(new Flying { Go = c.Go, Id = c.Id, Speed = g.Motion.Throw(out _).ToUnity(), Until = play.Time + 0.35f }); c.Go = null; c.Id = ItemId.None;
+                c.Go.transform.SetParent(root, true); c.Go.transform.localScale = Vector3.one; flying.Add(new Flying { Go = c.Go, Id = c.Id, Speed = g.Motion.Throw(out _).ToUnity(), Until = play.Time + 0.35f }); c.Go = null; c.Id = ItemId.None;
             }
             for (int i = flying.Count - 1; i >= 0; i--) { var f = flying[i]; if (play.Time > f.Until || f.Go == null) { if (f.Go != null) Object.Destroy(f.Go); flying.RemoveAt(i); continue; } f.Speed += Physics.gravity * dt; f.Go.transform.position += f.Speed * dt; }
         }
@@ -180,20 +182,23 @@ namespace Chum.Game
                 if (!there) { Hold(v.Left, ItemId.None, default, default, false, false); Hold(v.Right, ItemId.None, default, default, false, false); if (v.TagFace != null) { v.Tag.Open = false; v.TagFace.Show(); } continue; }
                 if (me) { Copy(p, mine); if (own) mine.Pose = pose; mine.HeldL = play.Inv.Hands[0]; mine.HeldR = play.Inv.Hands[1]; p = mine; }
                 v.Animator.Update(p, w, now, dt, own); v.View.SetApe(p.FurColor, p.LostLimbs, own); v.View.Apply(v.Animator, p.Wounds, now);
-                InHand(v.Left, p.HeldL, true, p); InHand(v.Right, p.HeldR, false, p);
+                InHand(v.Left, p.HeldL, true, p, own && boards.PackOpen); InHand(v.Right, p.HeldR, false, p, own && boards.PackOpen);
                 Wear(v.Back, p.WornBack, v.View, "chest", new Vector3(0, 0.02f, -0.12f), own); Wear(v.Trunk, p.WornBody, v.View, "chest", Vector3.zero, own);
                 if (me) continue;
                 v.Tag ??= new Board(BoardId.TagRight); float far = System.Numerics.Vector3.Distance(p.Pose.Head, body.Head); bool readable = far < 14 && p.Life == LifeState.Alive;
                 boards.Label(v.Tag, p.Pose.Head + new System.Numerics.Vector3(0, 0.24f, 0), readable ? p.Loudness > 0.08f ? "»" : "" : null, p.Name, UiTheme.Lighter(p.FurColor, 0.45f), body); if (v.TagFace == null) v.TagFace = BoardSurface.Create(root, v.Tag, ui, paper); v.TagFace.Show();
             }
             left.Clear(); foreach (var kv in apes) if (kv.Value.Seen != frame) left.Add(kv.Key); foreach (byte id in left) { Drop(apes[id]); apes.Remove(id); }
-            // Your own holsters hang where your hands find them.
+            // Your own holsters hang where your hands find them. While a board shows what is in them, nothing hangs in front of it.
             for (int i = 0; i < belt.Length; i++)
             {
                 var s = play.Alive ? play.Inv.Belt[i] : default; var zone = BodyZones.OfBelt(i); var turn = body.HeadRotation; var at = s.IsEmpty ? default : BodyZones.Centre(zone, body.Head, turn);
-                Hold(belt[i], s.Id, at.ToUnity(), BodyZones.Facing(turn).ToUnity() * Quaternion.Euler(zone == BodyZone.Sling ? 0 : 165, 0, zone == BodyZone.Chest ? 60 : zone == BodyZone.Sling ? 25 : 0), !s.IsEmpty, false);
+                Hold(belt[i], s.Id, at.ToUnity(), BodyZones.Facing(turn).ToUnity() * Quaternion.Euler(zone == BodyZone.Sling ? 0 : 165, 0, zone == BodyZone.Chest ? 60 : zone == BodyZone.Sling ? 25 : 0), !s.IsEmpty && !boards.PackOpen, false);
             }
         }
+
+        /// <summary>What your own hand holds, as it is drawn. Null for an empty hand.</summary>
+        public Transform Holding(int hand) { if (play.Me == null || !apes.TryGetValue(play.Me.Id, out var me)) return null; var c = hand == 0 ? me.Left : me.Right; return c.Go != null ? c.Go.transform : null; }
 
         static void Copy(PlayerState from, PlayerState to)
         {
@@ -201,17 +206,24 @@ namespace Chum.Game
             to.WornBack = from.WornBack; to.WornBody = from.WornBody; to.Loudness = from.Loudness; to.GrabbedBy = from.GrabbedBy; to.Wounds.Clear(); to.Wounds.AddRange(from.Wounds);
         }
 
-        void InHand(Carry c, in ItemStack s, bool isLeft, PlayerState p)
+        void InHand(Carry c, in ItemStack s, bool isLeft, PlayerState p, bool small)
         {
-            bool arm = (p.LostLimbs & (isLeft ? LimbFlags.ArmLeft : LimbFlags.ArmRight)) == 0; ApeHands.ItemPose(isLeft, isLeft ? p.Pose.HandL : p.Pose.HandR, isLeft ? p.Pose.HandLRot : p.Pose.HandRRot, out var at, out var turn);
-            Hold(c, arm ? s.Id : ItemId.None, at.ToUnity(), turn.ToUnity(), arm && !s.IsEmpty, HeldLight.IsLit(s) && s.Id == ItemId.Torch || Fuse.IsLit(s));
+            bool arm = (p.LostLimbs & (isLeft ? LimbFlags.ArmLeft : LimbFlags.ArmRight)) == 0; ApeHands.ItemPose(isLeft, isLeft ? p.Pose.HandL : p.Pose.HandR, isLeft ? p.Pose.HandLRot : p.Pose.HandRRot, s.Id, out var at, out var turn);
+            Hold(c, arm ? s.Id : ItemId.None, at.ToUnity(), turn.ToUnity(), arm && !s.IsEmpty, HeldLight.IsLit(s) && s.Id == ItemId.Torch || Fuse.IsLit(s), small);
         }
 
-        void Hold(Carry c, ItemId id, Vector3 at, Quaternion turn, bool on, bool burning)
+        // What the hands hold shrinks to the size of a pocket while a board is open: a spear across the pockets hides them, but you want to see what you carry.
+        const float InPocket = 0.055f;
+
+        static void Glow(GameObject g, ItemId id) { if (id == ItemId.Lantern || id == ItemId.GlowGland) ChumMaterials.Wake(g, id == ItemId.Lantern ? 1 : 0.4f); }
+
+        void Hold(Carry c, ItemId id, Vector3 at, Quaternion turn, bool on, bool burning, bool small = false)
         {
             if (!on) id = ItemId.None;
-            if (c.Id != id) { if (c.Go != null) Object.Destroy(c.Go); c.Go = c.Flame = null; c.Id = id; if (id != ItemId.None) c.Go = Look.Spawn(ItemTable.Get(id)?.Model, root); }
+            if (c.Id != id) { if (c.Go != null) Object.Destroy(c.Go); c.Go = c.Flame = null; c.Id = id; if (id != ItemId.None) { c.Go = Look.Spawn(ItemTable.Get(id)?.Model, root); Glow(c.Go, id); c.Size = 0; } }
             if (c.Go == null) return; c.Go.transform.SetPositionAndRotation(at, turn);
+            float full = 1; if (small) { var b = Look.Size(ItemTable.Get(id).Model, c.Go).size; full = Mathf.Min(1, InPocket / Mathf.Max(0.01f, Mathf.Max(b.x, Mathf.Max(b.y, b.z)))); }
+            c.Size = c.Size == 0 ? full : Mathf.Lerp(c.Size, full, 1 - Mathf.Exp(-14 * play.Dt)); c.Go.transform.localScale = Vector3.one * c.Size;
             if (burning && c.Flame == null) c.Flame = fx.Attach(c.Id == ItemId.Torch ? FxKind.FireFlame : FxKind.Sparks, c.Go.transform, new Vector3(0, ItemTable.Get(c.Id).Reach, 0), 0.35f); else if (!burning && c.Flame != null) { Object.Destroy(c.Flame); c.Flame = null; }
         }
 

@@ -7,6 +7,8 @@ Reads  Resources/Chum/Fonts/{Title,Bold,Body}.ttf and Resources/Chum/Textures/Ic
 Writes Resources/Chum/Textures/Ui/ui_atlas.png   (8-bit grey, 0.5 = edge, brighter = inside)
        Resources/Chum/Textures/Ui/ui_metrics.bytes (layout below, read by Presentation/Ui/UiFontAtlas.cs)
 
+The ape on the pack board's body map is drawn here too (ape()), at twice the size of an icon.
+
 Run it again after changing a font or an icon. Needs pillow, numpy, scipy.
 """
 import argparse, struct, sys
@@ -87,6 +89,26 @@ def icon(path):
     return field(canvas)
 
 
+def ape():
+    """The player seen from behind: low head, huge shoulders, arms to below the knees. Half of it, mirrored; x 0..1, y -1..1."""
+    n = 2 * ICON; pad = 2 * SPREAD; c = (np.arange(n + 2 * pad) + 0.5 - pad) / n * 2 - 1; x, y = np.meshgrid(np.abs(c), -c)
+    def limb(ax, ay, ra, bx, by, rb):
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 + 1e-9), 0, 1)
+        return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) - (ra + (rb - ra) * t)
+    def melt(k, *d):
+        a = d[0]
+        for b in d[1:]: h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1); a = b + (a - b) * h - k * h * (1 - h)
+        return a
+    head = np.minimum(melt(0.05, limb(0, .67, .190, 0, .77, .130), limb(0, .60, .17, 0, .55, .17)), limb(.205, .68, .055, .212, .69, .052))
+    trunk = melt(0.09, limb(0, .55, .15, .25, .40, .14), limb(.07, .25, .27, .03, -.16, .245), limb(.10, -.28, .17, .13, -.32, .16))
+    arm = melt(0.05, limb(.345, .36, .155, .475, -.06, .100), limb(.475, -.06, .108, .455, -.58, .074), limb(.455, -.66, .088, .455, -.73, .078))
+    for fx, tip in ((.392, -.845), (.436, -.875), (.480, -.87), (.520, -.835)): arm = np.minimum(arm, limb(fx * .6 + .455 * .4, -.73, .030, fx, tip, .025))
+    leg = melt(0.05, limb(.16, -.40, .140, .235, -.62, .105), limb(.235, -.73, .088, .33, -.80, .058))
+    d = melt(0.05, trunk, head, leg); d = np.minimum(d, arm); d = np.minimum(d, melt(0.05, trunk, limb(.345, .36, .155, .37, .28, .145)))
+    for a in ((0, .40, .012, 0, -.16, .007), (.075, .30, .008, .20, .12, .013), (.12, -.43, .010, .03, -.39, .006)): d = np.maximum(d, -limb(*a))      # spine, shoulder blades, seat
+    return np.clip(0.5 - d * n / 2 / (2 * pad), 0, 1).astype(np.float32)
+
+
 class Shelves:
     def __init__(s): s.img = np.zeros((SIZE, SIZE), np.float32); s.x = s.y = GAP; s.h = 0
     def add(s, f):
@@ -106,7 +128,7 @@ def main():
         p = fonts / f"{name}.ttf"
         if not p.exists(): raise SystemExit(f"missing font {p}")
         faces.append(glyphs(p, em)); print(f"{name}: {len(faces[-1]['glyphs'])} glyphs, cap height {faces[-1]['cap']:.3f} em, {len(faces[-1]['kern'])} kerning pairs")
-    ics = [(p.stem, icon(p)) for p in sorted(icons.glob("icon_*.png"))]
+    ics = [(p.stem, icon(p)) for p in sorted(icons.glob("icon_*.png"))] + [("icon_ape", ape())]
     print(f"{len(ics)} icons")
 
     todo = [("g", f, i, g[3]) for f, face in enumerate(faces) for i, g in enumerate(face["glyphs"]) if g[3] is not None] + [("i", 0, i, f) for i, (_, f) in enumerate(ics)]

@@ -1,4 +1,5 @@
-// Falling rain, wrapped round the eye like the motes. The number of drops drawn follows the storm.
+// Falling rain in three depths, wrapped round the eye like the motes: single drops close by, and further out cards that carry
+// several thinner streaks each, all leaning with one wind. One quad in ten is spray that the wind tears off breaking crests.
 Shader "Chum/Rain"
 {
     SubShader
@@ -22,25 +23,67 @@ Shader "Chum/Rain"
             {
                 QuadOut o = (QuadOut)0;
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                const float3 box = float3(16, 11, 16);
-                float3 seed = i.positionOS.xyz, fall = float3(_ChumWind.x * _ChumWind.z * 0.55, -10.5 - 2 * seed.x, _ChumWind.y * _ChumWind.z * 0.55);
-                float3 P = (frac(seed + (fall * CHUM_TIME - _WorldSpaceCameraPos) / box) - 0.5) * box + _WorldSpaceCameraPos;
-                float far = distance(P, _WorldSpaceCameraPos);
-                half amount = saturate(_ChumTime.z * 2 - 0.8), show = step(i.color.a, amount) * saturate((7.8 - far) * 0.8) * saturate(far - 0.35) * step(_ChumEye.x, P.y);
-                float3 up = normalize(-fall), side = normalize(cross(up, _WorldSpaceCameraPos - P));
-                P += (side * i.a.x * (0.0016 + 0.0005 * far) + up * i.a.y * 0.24) * step(0.001, show);
-                o.positionCS = TransformWorldToHClip(P); o.positionWS = float4(P, 0); o.uv = float4(i.a.xy, 0, 0);
-                half3 light = ChumAmbient(half3(0, 1, 0)) * 1.3 + _ChumFlash.w * half3(0.42, 0.50, 0.66);
-                for (int k = 0; k < (int)_ChumLightCount.x; k++) { float3 q = _ChumLightPos[k].xyz - P; float d2 = dot(q, q); light += _ChumLightColor[k].rgb * saturate(1 - d2 * _ChumLightPos[k].w) / (d2 + 0.4) * 1.6; }
-                o.color = half4(light, 0.24 * show);
+                float3 seed = i.positionOS.xyz, eye = _WorldSpaceCameraPos; float draw = frac(seed.x * 57.31 + seed.z * 13.77);
+                int kind = draw < 0.38 ? 0 : draw < 0.68 ? 1 : draw < 0.90 ? 2 : 3;
+                float2 wind = _ChumWind.xy * _ChumWind.z;
+                half amount = saturate(_ChumTime.z * 2 - 0.8), show, alpha;
+                float3 P, up, side; float2 size; float count;
+                if (kind < 3)
+                {
+                    float3 box = kind == 0 ? float3(7, 6, 7) : kind == 1 ? float3(16, 11, 16) : float3(34, 20, 34);
+                    float3 fall = float3(wind.x * 0.40, -10.5, wind.y * 0.40);
+                    P = (frac(seed + (fall * CHUM_TIME - eye) / box) - 0.5) * box + eye;
+                    float far = distance(P, eye);
+                    up = normalize(-fall); side = normalize(cross(up, eye - P));
+                    size = kind == 0 ? float2(0.006, 0.085 + 0.05 * seed.y) : kind == 1 ? float2(0.10, 0.20) : float2(0.42, 0.42);
+                    count = kind == 0 ? 1 : kind == 1 ? 3 : 7;
+                    show = step(i.color.a, amount) * saturate((box.x * 0.5 - far) * 0.6) * saturate(far * 1.4 - 0.5) * step(_ChumEye.x - 0.3, P.y);
+                    alpha = kind == 0 ? 0.30 : kind == 1 ? 0.21 : 0.14;
+                }
+                else
+                {
+                    // Spray: only where a crest is breaking right now.
+                    const float box = 44;
+                    float2 at = (frac(seed.xz + (wind * 0.45 * CHUM_TIME - eye.xz) / box) - 0.5) * box + eye.xz;
+                    float pinch, lost; ChumWaveNormal(at, 1, 0, pinch, lost);
+                    half torn = smoothstep(0.20, 0.46, pinch);
+                    P = float3(at.x, ChumWaterHeight(at) + 0.05 + (0.15 + 0.5 * seed.y) * torn, at.y);
+                    up = normalize(float3(_ChumWind.x, 0.22, _ChumWind.y)); side = normalize(cross(up, eye - P));
+                    size = float2(0.10 + 0.12 * seed.y, 0.55 + 0.75 * i.color.a) * (0.5 + 0.5 * torn);
+                    count = 0; show = torn * amount * saturate(distance(at, eye.xz) * 0.5 - 0.9) * saturate((box * 0.5 - distance(at, eye.xz)) * 0.3); alpha = 0.50;
+                }
+                float3 at3 = P;
+                P += (side * (i.a.x * size.x) + up * (i.a.y * size.y)) * step(0.001, show);
+                o.positionCS = TransformWorldToHClip(P); o.positionWS = float4(P, 0); o.uv = float4(i.a.xy, count, frac(seed.y * 91.7)); o.axis = half4(0.0013 * count / (2 * size.x), 0, 0, 0);
+                half3 light = ChumAmbient(half3(0, 1, 0)) * 1.25 + _ChumFlash.w * half3(0.36, 0.45, 0.66);
+                for (int k = 0; k < (int)_ChumLightCount.x; k++) { float3 q = _ChumLightPos[k].xyz - at3; float d2 = dot(q, q); light += _ChumLightColor[k].rgb * saturate(1 - d2 * _ChumLightPos[k].w) / (d2 + 0.6) * 0.9; }
+                o.color = half4(light, alpha * show);
                 return o;
             }
 
             half4 Frag(QuadOut i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                half a = (1 - i.uv.x * i.uv.x) * (1 - i.uv.y * i.uv.y) * i.color.a;
-                return half4(ChumFinish(i.color.rgb) * a, a * 0.55);
+                float n = max(i.uv.z, 1), c = (i.uv.x * 0.5 + 0.5) * n, px = max(fwidth(c), 1e-4);
+                half puff = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, i.uv.xy * float2(0.16, 0.07) + i.uv.w * 7).r;
+                half a;
+                if (i.uv.z > 0.5)
+                {
+                    float id = floor(c), at = 0.25 + 0.5 * ChumHash(float2(id, i.uv.w * 91)), lift = (ChumHash(float2(id + 7, i.uv.w * 37)) - 0.5) * (n > 1.5 ? 0.9 : 0);
+                    // Never thinner than a pixel: further out a streak gets fainter instead of breaking into dots.
+                    float wide = max(i.axis.x, px * 0.75);
+                    a = saturate(1 - abs(c - id - at) / wide) * max(saturate(i.axis.x / wide), 0.45);
+                    float t = abs(i.uv.y - lift) / (n > 1.5 ? 0.5 : 1);
+                    a *= saturate(1 - t * t);
+                }
+                else
+                {
+                    // Torn water, not balls of mist: flecks that thin out towards the ends.
+                    half fleck = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, i.uv.xy * float2(0.30, 0.55) + i.uv.w * 13).g;
+                    a = saturate(1 - dot(i.uv.xy, i.uv.xy)); a *= a * saturate(puff * 2.2 - 0.65) * saturate(fleck * 3.4 - 1.35);
+                }
+                a *= i.color.a;
+                return half4(ChumFinish(i.color.rgb) * a, a * 0.6);
             }
             ENDHLSL
         }

@@ -15,10 +15,12 @@ def grip(h, y, w, r=.0040, skin=ROPE): return wrap(h, (0, y, .008), Y, r, w, .1,
 
 # ---------------------------------------------------------------- raw materials
 
+def _wood(L=.15, r=.068): # a quarter split off a log: bark behind, pale split faces in front
+    sec = np.concatenate([[(np.cos(t) * r, np.sin(t) * r) for t in np.linspace(-.35, 2.4, 6)], [(-.030, .020), (-.012, -.022), (.030, -.020)]]); m = sweep([(-L, 0, 0), (-L / 3, .004, .003), (L * .4, .002, -.002), (L, 0, .002)], sec, DRIFT, END, Y, [1, .98, 1.02, .97], 0, .006, crease=44); f = m.F; c = m.V[f].mean(1); inner = (np.hypot(c[:, 1], c[:, 2]) < r * .90) & (m.L == DRIFT); m.L[inner] = PLANK; m = barked(m, "#7E6147")
+    k = [barked(lathe([(.021, -.009), (.013, .003), (.0085, .005)], 7, DRIFT, 75, ends=(0, 1)), "#6A5039").tint(.45, END).stand((L * x, np.sin(a) * r * .97, -np.cos(a) * r * .97 * z), (0, np.sin(a), -np.cos(a) * z)) for x, a, z in ((-.35, 1.15, -1), (.45, 1.9, -1))] if not far() else []
+    return join(m, k, splinter(plank((-L * .66, -.028, -.026), (L * .33, -.026, -.030), .022, .008), X, .03))
 @item("wood")
-def _():
-    a = np.array([-.62, -.2, .25, .7, 1.15, 1.6, 2.1, 2.6, 3.05, 3.5]) # a quarter split off a log: bark behind, pale split faces in front
-    r = .068; sec = np.concatenate([[(np.cos(t) * r, np.sin(t) * r) for t in np.linspace(-.35, 2.4, 6)], [(-.030, .020), (-.012, -.022), (.030, -.020)]]); m = sweep([(-.15, 0, 0), (-.05, .004, .003), (.06, .002, -.002), (.15, 0, .002)], sec, BARK, END, Y, [1, .98, 1.02, .97], 0, .006, crease=44); f = m.F.reshape(-1, 3); nrm = np.cross(m.V[f[:, 1]] - m.V[f[:, 0]], m.V[f[:, 2]] - m.V[f[:, 0]]); c = m.V[f].mean(1); inner = (np.hypot(c[:, 1], c[:, 2]) < r * .90) & (m.L == BARK); m.L[inner] = PLANK; return mid(join(m, splinter(plank((-.10, -.028, -.026), (.05, -.026, -.030), .022, .008), X, .03)))
+def _(): return mid(_wood())
 
 
 @item("palm_fiber")
@@ -49,9 +51,19 @@ def _():
 def pipe_bit(): from rocks import pipe; return pipe([(-.075, .026, -.030), (.0, .030, -.022), (.060, .026, -.046)], .0155, RUST)
 
 
+def along(V, F, k=.5):
+    """Straight-on uvs with the grain along X, k times as dense; faces across the grain show next to none of it."""
+    a = np.abs(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])).argmax(1); P = V[F]; U = np.empty((len(F), 3, 2))
+    for i, (u, v, q) in enumerate(((2, 1, k * .4), (2, 0, k), (1, 0, k))): h = a == i; U[h] = np.stack([P[h][..., u], -P[h][..., v]], -1) * q + [.31 * i + .06, .17 * i]
+    return U
 @item("raw_meat")
-def _(): # a slab off the shoulder: rind of fat down one side, a round of bone
-    S = sculpt([-.10, -.05, -.085], [.10, .05, .085], .0045, (sdf.ell((.004, 0, 0), (.080, .026, .058)), 0), (sdf.ell((-.042, .003, .014), (.045, .029, .046)), .03), (sdf.ell((.045, -.002, -.016), (.040, .025, .038)), .03), (sdf.ell((.0, .034, .0), (.05, .010, .016)), .02, -1)); m = clay(S, 360, FLESH, 80, .85); c = m.V[m.F].mean(1); fat = c[:, 2] < -.034 + .012 * np.sin(c[:, 0] * 60); m.L[fat] = BONE; m.tint((1, .86, .66), BONE); b = lathe([(.0165, -.03), (.0165, 0), (.0155, .006), (.009, .006), (.0075, .001), (0, .001)], 10, [BONE, BONE, BONE, BONE, FLESH], 50).move(-.045, .027, .014); return mid(join(m, b))
+def _(): # hacked off the carcass: dark muscle torn at one end, a thick rind of fat down the back, the bone cut through
+    rind = bez([(-.076, -.004, .004), (-.066, .0, -.036), (-.008, .003, -.054), (.046, -.001, -.044), (.074, -.006, -.014)], 14); rr = np.interp(np.linspace(0, 1, 14), [0, .25, .6, 1], [.010, .018, .018, .008])
+    S = sculpt([-.115, -.055, -.088], [.125, .06, .085], .0046, (sdf.box((.0, -.001, .0), (.066, .024, .044), sdf.rot(4, 9, -3), .012), 0), (sdf.ell((-.034, .008, .014), (.046, .034, .042)), .015), (sdf.ell((.046, -.006, .004), (.036, .026, .038)), .015), *[(sdf.tube(bez(p, 5), np.linspace(a, .0065, 5)), .010) for p, a in (([(.066, .000, .012), (.084, -.004, .016), (.090, -.013, .018)], .015), ([(.066, -.010, -.010), (.080, -.017, -.012), (.084, -.024, -.010)], .013), ([(.058, .010, -.004), (.074, .011, .000), (.085, .006, .002)], .012), ([(.046, -.008, .030), (.058, -.016, .038), (.062, -.024, .040)], .012))], (sdf.tube(rind, rr), .005),
+        (sdf.box((0, .081, 0), (.2, .05, .2), sdf.rot(7, 0, -7), .002), .003, -1), (sdf.box((.02, 0, .101), (.2, .2, .05), sdf.rot(-14, -13, 0), .002), .003, -1), (sdf.box((-.122, .06, .02), (.05, .2, .2), sdf.rot(0, 12, 14), .002), .003, -1), (sdf.ell((.034, .012, .050), (.005, .05, .015)), .003, -1), (sdf.ell((-.020, .030, .010), (.030, .010, .004), sdf.rot(0, 24, 0)), .003, -1), (sdf.ell((.030, .028, -.012), (.034, .009, .004), sdf.rot(0, 12, 0)), .003, -1))
+    V, F = S.mesh(); V = V + unit(V) * (fbm(V * 40 + 3, 1, 3) * .0042)[:, None]; m = settle(V, F, 600, FLESH, 44, .45, uv=along); c = m.V[m.F].mean(1); fat = (np.linalg.norm(c[:, None] - rind[None], axis=2) - rr[None]).min(1) < .0030; m.L[fat] = BONE; m = unweld(m)
+    m.tint(lambda V: np.array([.74, .36, .36]) * (1 - .50 * smooth(-.02, .40, fbm(V * 24 + 7, 1, 3)))[:, None] * (1 - .35 * smooth(.07, .11, V[:, 0]))[:, None], FLESH); m.tint(lambda V: dye(BONE, "#F0D2A6") * (1 - smooth(.0, .5, fbm(V * 30, 1, 2)))[:, None] + dye(BONE, "#D98C78") * smooth(.0, .5, fbm(V * 30, 1, 2))[:, None], BONE)
+    b = unweld(lathe([(.0150, -.075), (.0185, .012), (.0168, .018), (.0105, .018), (.0085, .009), (0, .009)], 10, [BONE, BONE, BONE, FLESH, FLESH], 50, ends=(1, 0), cap=BONE)).tint((.55, .25, .25), FLESH).stand((-.082, .004, .008), (-1, .16, .10)); return mid(join(m, b))
 @item("bone")
 def _(): return mid(bone((-.115, 0, 0), (.115, .0, 0), .0165, 300, 1.75, .05))
 
@@ -65,8 +77,16 @@ def _(): # a rolled skin, tied, its raw edge showing
 @item("ripjaw_tooth")
 def _(): m = tooth([(0, -.052, -.008), (0, -.020, .006), (0, .020, .006), (0, .068, -.016)], .021, sides=9, n=8, flat=.62); r = stone((.021, .017, .026), 60, soft=.7).tint((.80, .62, .50)).move(0, -.052, -.008); m.tint(lambda V: np.stack([1 + 0 * V[:, 1], .82 + .18 * smooth(-.05, .02, V[:, 1]), .66 + .34 * smooth(-.05, .03, V[:, 1])], 1)); return mid(join(m, r))
 @item("blubber")
-def _(): # a wobbling block, dark skin on one side
-    S = sculpt([-.10, -.06, -.08], [.10, .07, .08], .0048, (sdf.box((0, 0, 0), (.072, .038, .052), sdf.rot(3, 6, -4), .022), 0), (sdf.ell((.03, .034, .01), (.036, .014, .030)), .02)); m = clay(S, 340, BONE, 80, .85); m.tint((1, .82, .70)); c = m.V[m.F].mean(1); d = c[:, 1] < -.014 + .005 * np.sin(c[:, 0] * 70); m.L[d] = HIDE; v = np.unique(m.F[d]); m.C[v] = lin("#4A3B45") / .16 * .9; m.C = np.clip(m.C, 0, 1); return mid(join(m, [leaf(np.array([(x, .012, z), (x * 1.01, -.004, z * 1.06)]), [.010, .004], 0, unit(np.array([x, 0, z])), FLESH, mid=False) for x, z in ((.074, .02), (-.03, .054), (.02, .055))]))
+def _(): # a slab cut out of the flank: tough dark hide on top, a hand of pale fat, pink going red where it sat on the meat; the near side is sliced slantwise and shows it all
+    c = np.array([(-.082, -.026), (-.034, -.052), (.040, -.056), (.078, -.016), (.052, .040), (-.012, .054), (-.070, .036)]); q = 1 if far() else 3; p = np.concatenate([a + (b - a) * np.arange(q)[:, None] / q for a, b in zip(c, np.roll(c, -1, 0))]); n = len(p); i = np.arange(n); l = (i + 1) % n; cut = np.array([.6, -.8])
+    def ring(k, y, slant=0.0): w = p * (k + .07 * fbm(np.stack([p[:, 0] * 22, p[:, 1] * 22, np.full(n, y * 60)], 1), 1, 2))[:, None] + smooth(-.01, .05, p @ cut)[:, None] * slant * cut; return np.stack([w[:, 0], y + .008 * np.sin(w[:, 0] * 30 + .6) + .005 * np.sin(w[:, 1] * 48), w[:, 1]], 1)
+    def stack(rings, layer, colours, k):
+        m = len(rings); V = np.concatenate(rings + [rings[0].mean(0)[None], rings[-1].mean(0)[None]]); F = np.concatenate([grid(n, m)[:, ::-1], np.stack([np.full(n, m * n), i, l], 1), np.stack([np.full(n, m * n + 1), l + (m - 1) * n, i + (m - 1) * n], 1)])
+        U = np.stack([np.concatenate([np.tile(np.abs(2 * i / n - 1) * .23, m), [0, 0]]), V[:, 1]], 1)[F]; lying = np.abs(unit(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]))[:, 1]) > .55; U[lying] = V[F[lying]][..., [0, 2]]
+        o = M(V, F, U * k, layer, 60); o.C = np.concatenate([np.repeat([dye(layer, h) for h in colours], n, 0), dye(layer, colours[0])[None], dye(layer, colours[-1])[None]]) * (.88 + .12 * smooth(-.3, .3, fbm(V * 55, 1, 2)))[:, None]; return o
+    fat = stack([ring(.80, -.025, .034), ring(.97, -.022, .034), ring(1.03, -.011, .027), ring(1.02, .001, .016), ring(.98, .011, .006), ring(.93, .015)], BONE, ("#8E2F2E", "#C25A56", "#E48C86", "#F0B0A4", "#F3CFBD", "#F4DFCB"), .4)
+    skin = stack([ring(.90, .0125), ring(1.0, .0140), ring(1.01, .0205), ring(.95, .0250), ring(.55, .0265)], HIDE, ("#1D3032", "#223A3B", "#2C4849", "#33524F", "#2B4647"), 2.2)
+    return mid(join(fat, skin))
 @item("glow_gland")
 def _():
     S = sculpt([-.07, -.09, -.07], [.07, .10, .07], .0046, (sdf.ell((0, -.008, 0), (.046, .054, .044)), 0), (sdf.ell((.026, .022, .012), (.026, .030, .026)), .015), (sdf.ell((-.024, -.028, .016), (.026, .026, .024)), .015), (sdf.tube([(0, .04, 0), (.004, .066, .002), (.016, .086, .004)], [.018, .011, .009]), .015)); m = clay(S, 420, BONE, 80, .9).dye("#8DF7E0"); m.tint(lambda V: np.stack([1 - .45 * smooth(.038, .062, V[:, 1]), 1 - .70 * smooth(.038, .062, V[:, 1]), 1 - .60 * smooth(.038, .062, V[:, 1])], 1)); v = [rope(p, .0030, 7, 4).dye("#7E2F3E") if False else sweep(bez(p, 7), circle(.0032, 4), FLESH, FLESH, Y, np.linspace(1.2, .5, 7)) for p in ([(.006, .058, .010), (-.030, .020, .036), (-.042, -.020, .022), (-.030, -.052, .010)], [(.010, .056, -.008), (.044, .010, -.020), (.034, -.030, -.026), (.010, -.058, -.012)], [(.010, .058, .010), (.040, .030, .034), (.020, -.020, .042), (.0, -.050, .030)])]; return mid(join(m, v))
@@ -119,7 +139,7 @@ def _(): h = haft(-.13, .40, .0170, .012); s = sweep(bez([(0, .325, -.125), (0, 
 def _():
     h = haft(-.14, .42, .0170, .016, PLANK).tint(.82); n = seg(8, 4) + 1; t = np.linspace(0, 1, n); s = sweep(bez([(0, .318, -.170), (0, .368, -.07), (0, .368, .07), (0, .306, .190)], n), oblong(1, 1, .22), IRON, IRON, X, np.stack([np.interp(t, [0, .12, .5, 1], [.052, .044, .036, .004]), np.interp(t, [0, .12, .5, 1], [.006, .018, .036, .004])], 1), crease=40); c = lathe([(.026, -.030), (.028, -.024), (.028, .024), (.026, .030)], 8, IRON, 40, ends=(1, 1), cap=IRON).move(0, .366, 0); return join(h, s, c, grip(h, -.03, 9, .0036, HIDE), plank((0, .388, 0), (0, .412, 0), .018, .008, up=X).tint(.6))
 @item("builders_hammer")
-def _(): h = haft(-.12, .30, .0165, .010); b = log([(0, .268, -.078), (0, .270, .0), (0, .268, .082)], .040, .043, 2, 10, BARK, END, .05, .16); f = stone((.036, .037, .022), 70, 11, soft=.4).tint((.86, .88, .94)).move(0, .268, .088); return join(h, b, f, cross([h, b], (0, .268, 0), (0, 1, .8), (0, 1, -.8), .0050, 2, .085, 11), [wrap(b, (0, .268, z), Z, .0052, 2, .1, 11) for z in (-.056, .058)], grip(h, -.02, 6))
+def _(): h = haft(-.12, .30, .0165, .010); b = barked(log([(0, .268, -.078), (0, .270, .0), (0, .268, .082)], .040, .043, 2, 10, DRIFT, END, .05, .16), "#7A5E44"); f = stone((.036, .037, .022), 70, 11, soft=.4).tint((.86, .88, .94)).move(0, .268, .088); return join(h, b, f, cross([h, b], (0, .268, 0), (0, 1, .8), (0, 1, -.8), .0050, 2, .085, 11), [wrap(b, (0, .268, z), Z, .0052, 2, .1, 11) for z in (-.056, .058)], grip(h, -.02, 6))
 def blade(y0, y1, w, t, curve=0.0, skin=IRON, belly=.45, n=7, spine=.35, tip=.02):
     """A single-edged blade along +Y, edge to +Z."""
     n = seg(n, 3) + 1; s = np.linspace(0, 1, n); P = np.stack([0 * s, y0 + (y1 - y0) * s, curve * np.sin(s * np.pi / 2) ** 2], 1); wd = w * np.interp(s, [0, belly, .82, 1], [.80, 1, .72, tip]); th = t * np.interp(s, [0, .8, 1], [1, .8, .25]); sec = np.array([(0, .62), (-.5, .05), (-.5, -spine), (0, -.40), (.5, -spine), (.5, .05)]) * [1, 1]; return sweep(P, sec, skin, skin, Z, np.stack([th, wd], 1), crease=30)
@@ -142,18 +162,31 @@ def _(): l = lantern(1.0); return join(l.move(0, -.028, 0), sweep(bez([(-.030, -
 # ---------------------------------------------------------------- things to throw
 
 def shaft(y0, y1, r=.0150, skin=DRIFT): return log([(j(.004), y0, 0), (.005, y0 * .6 + y1 * .4, .005), (-.003, y0 * .2 + y1 * .8, -.003), (0, y1, 0)], r, r * .92, 6, 8, skin, END, .06, .3)
-def leafpoint(y, L, w, t, skin, barbs=0):
-    """A broad spear point: diamond section, shoulders, optional barbs."""
-    n = seg(5, 3) + 1; s = np.linspace(0, 1, n); m = sweep(np.stack([0 * s, y + L * s, 0 * s], 1), np.array([(.5, 0), (0, .5), (-.5, 0), (0, -.5)]), skin, skin, Z, np.stack([w * np.interp(s, [0, .18, .5, 1], [.55, 1, .72, .03]), t * np.interp(s, [0, .3, 1], [1, 1, .15])], 1), crease=20); return m
+def point(half, y, t, bevel, skin, glint=None, edge=None):
+    """A flat point, alike on both sides. half: its right half (x, height) from the tip down to the neck. glint colours the ground rim, in another texture if edge names one."""
+    p = np.asarray(half, float); L = p[:, 1].max(); m = slab(np.concatenate([p[::-1], (p * [-1, 1])[p[:, 0] > 1e-6]]), t, bevel, skin, edge=lambda a, b: np.interp(b / L, [0, .5, 1], [1, .9, .4]), crease=22).move(0, y, 0)
+    if glint: n = np.cross(m.V[m.F[:, 1]] - m.V[m.F[:, 0]], m.V[m.F[:, 2]] - m.V[m.F[:, 0]]); z = np.abs(n[:, 2]) / np.linalg.norm(n, axis=1); b = (z > .12) & (z < .97); m.L[b] = skin if edge is None else edge; m = unweld(m, b); m.C[np.unique(m.F[b])] = dye(skin if edge is None else edge, glint)
+    return m
+def wide(p, f): return [(x * f, y) for x, y in p]
+# Four spears that must never be mistaken for each other, in the hand or on a card. y0: where the shaft starts, r: how thick it is, f: how much broader the head and its bindings are.
+def _wooden(y0=-.62, r=.0158, f=1.0): # a branch, whittled to a stake and hardened in the fire
+    h = barked(shaft(y0, .76, r), "#7C5E40"); p = sweep([(0, .725, 0), (0, .770, 0), (0, .835, 0), (0, .872, 0), (0, .932, 0)], circle(1, 6), PLANK, PLANK, X, np.array([1.04, 1.62, 1.34, 1.02, .08]) * r, crease=12).tint(lambda V: (1 - .94 * smooth(.838, .872, V[:, 1]))[:, None] * np.array([1, .96, .86])); o = [h, p, wrap(h, (0, .690, 0), Y, .0046 * f, 4, .1, 9, tail=(1, 0, 0))]
+    o += [leaf(np.array([(0, .672, .002), (s * .034 * f, .640, .010 * f), (s * .050 * f, .575 + j(.012), .014 * f)]), [.014 * f, .030 * f, .004], .2, Z, LEAF, (1, .9, .55), (1, .9, .45), mid=False) for s in (-1, 1)]; return join(o, [grip(h, .02, 7), grip(h, -.56, 3)] if y0 < 0 else None)
+def _bony(y0=-.62, r=.0150, f=1.0): # a broad blade of bone between two Ripjaw teeth
+    h = shaft(y0, .72, r); b = point(wide([(0, .285), (.013, .238), (.029, .165), (.038, .098), (.031, .042), (.016, .012), (.016, 0)], f), .690, .028, .012 * f, BONE, "#FBF3E0").tint(lambda V: 1 - (1 - np.array([.92, .76, .55])) * smooth(.80, .69, V[:, 1])[:, None]); t = [tooth([(s * .010 * f, .690, 0), (s * .050 * f, .728, 0), (s * .066 * f, .790, 0), (s * .054 * f, .862, 0)], .0135 * f ** .7, sides=5, n=5).tint((1, .93, .80)) for s in (-1, 1)]
+    return join(h, b, t, wrap([h, b] + t, (0, .702, 0), Y, .0068 * f ** .6, 3, .10, 10, skin=HIDE), wrap(h, (0, .660, 0), Y, .0050 * f, 2, .1, 9, tail=(1, 0, 0)), [grip(h, .02, 5, .0056, HIDE), grip(h, -.56, 2, .0050)] if y0 < 0 else None)
+def _line(h, y, r, f): """The harpoon's line: made fast under the head, a bight of it hanging free."""; return [wrap(h, (0, y - .004, 0), Y, .0076 * f, 4, .1, 9), rope([(r, y - .020, .006), (.050 * f, y - .055, .012), (.056 * f, y - .125, .012), (r * .9, y - .150, .010)], .0056 * f, 6, 5), wrap(h, (0, y - .150, 0), Y, .0056 * f, 2, .1, 9)]
+def _harpoon(iron, y0=-.66, f=1.0, r=None):
+    r = r or (.0165 if iron else .0155); h = barked(shaft(y0, .70, r), "#5E4632") if iron else shaft(y0, .70, r)
+    if iron: o = [point(wide([(0, .262), (.022, .196), (.048, .118), (.080, .020), (.058, .030), (.031, .082), (.016, .070), (.016, 0)], f), .680, .024, .0085 * f, IRON, "#C9D2D4", BONE), lathe([(r * 1.25, .600), (r * 1.45, .606), (r * 1.38, .676), (r * .85, .740), (r * .5, .790)], 8, IRON, 40), lathe([(r * 1.5, .600), (r * 1.7, .605), (r * 1.7, .620), (r * 1.5, .625)], 8, IRON, 40), rivet((0, .650, r * 1.40), Z, .0065 * f, IRON), rivet((0, .650, -r * 1.40), -Z, .0065 * f, IRON)]
+    else: o = [point(wide([(0, .270), (.016, .212), (.054, .146), (.021, .160), (.023, .118), (.062, .044), (.025, .062), (.018, .036), (.016, 0)], f), .680, .024, .0045 * f, BONE, "#FBF3E0").tint(lambda V: 1 - (1 - np.array([.86, .68, .48])) * smooth(.80, .69, V[:, 1])[:, None])]
+    o += [h] + _line(h, .585 if iron else .665, r, f)
+    if y0 < 0: o += [grip(h, .02, 5, .0062, HIDE if iron else ROPE), rope([(0, .43, .020), (.004, .27, .024), (.0, .10, .022)], .0056, 4, 5), wrap(h, (0, .105, 0), Y, .0060, 2, .1, 9, tail=(0, 0, 1))] + ([lathe([(.0175, -.012), (.0190, -.008), (.0190, .008), (.0175, .012)], 8, IRON, 40).move(0, -.60, 0)] if iron else [])
+    return join(o)
 @item("wooden_spear")
-def _(): h = shaft(-.62, .84); p = sweep([(0, .83, 0), (0, .85, 0), (0, .895, 0), (0, .93, 0)], circle(.0142, 8), PLANK, PLANK, X, [1, .98, .55, .05], crease=60); p.tint(lambda V: (1 - .72 * smooth(.875, .93, V[:, 1]))[:, None] * np.ones(3)); return join(h, p, grip(h, .02, 7), wrap(h, (0, .79, 0), Y, .0044, 4, .1, 9, tail=(1, 0, 0)), grip(h, -.56, 3), [leaf(np.array([(0, .765, 0), (s * .022, .72, .006), (s * .030, .665 + j(.02), .010)]), [.012, .020, .004], .2, Z, LEAF, (1, .8, .5), (1, .8, .4), mid=False) for s in (-1, 1)])
+def _(): return _wooden()
 @item("bone_spear")
-def _(): h = shaft(-.62, .76); b = tooth([(0, .70, 0), (0, .80, .006), (0, .90, .004), (0, .975, 0)], .021, sides=8, n=6, flat=.7); t = [tooth([(s * .010, .80 + k * .05, 0), (s * .030, .79 + k * .05, 0), (s * .043, .765 + k * .05, 0)], .0085, sides=5, n=3) for s in (-1, 1) for k in (0, 1)]; return join(h, b, t, wrap([h, b], (0, .745, 0), Y, .0046, 7, .1, 10, tail=(1, 0, 0)), grip(h, .02, 7, .0040, HIDE), grip(h, -.56, 3))
-def _harpoon(iron):
-    h = shaft(-.66, .70, .0160 if iron else .0155, PLANK if iron else DRIFT); s = IRON if iron else BONE; o = [h, sweep([(0, .66, 0), (0, .80, 0), (0, .86, 0)], circle(.0115, 7), s, s, X, [1.35, 1, .9], crease=50), leafpoint(.845, .125 if iron else .105, .056 if iron else .046, .021, GLASS if iron else BONE)]
-    o += [tooth([(k * .006, .875, 0), (k * .026, .845, 0), (k * .046, .795, 0)], .0100, sides=5, n=3, skin=s) for k in (-1, 1)]; o += [wrap(o[:2], (0, .690, 0), Y, .0046, 6, .1, 10), grip(h, .02, 9, .0040, HIDE if iron else ROPE)]; o += [lathe([(.0170, -.012), (.0185, -.008), (.0185, .008), (.0170, .012)], 8, IRON, 40).move(0, y, 0) for y in (.64, -.60)] if iron else []
-    # the line: tied off below the head, laid along the shaft, a few turns at the hand
-    o += [rope([(0, .665, .020), (.006, .45, .024), (-.004, .22, .023), (.0, .09, .022)], .0056, 6, 5), wrap(h, (0, .125, 0), Y, .0056, 6, .1, 9), rope([(0, .10, .022), (.02, .05, .045), (.03, -.05, .055), (.012, -.13, .045), (0, -.17, .022)], .0056, 6, 5), wrap(h, (0, -.18, 0), Y, .0056, 3, .1, 9, tail=(0, 0, 1)), wrap(h, (0, .655, 0), Y, .0054, 2, .1, 9)]; return join(o)
+def _(): return _bony()
 @item("harpoon")
 def _(): return _harpoon(False)
 @item("iron_harpoon")
@@ -177,8 +210,11 @@ def blot_skull():
 @item("chum_bucket", ao=.14)
 def _():
     b = lathe([(.074, -.085), (.080, -.078), (.094, .060), (.095, .070), (.086, .070), (.080, .030)], 11, PLANK, 32, ends=(1, 0), cap=PLANK); n = seg(11, 6); b.C[:] *= np.tile(State.rng.uniform(.70, 1, n), 6)[:, None]; h = [wrap(b, (0, y, 0), Y, .0052, 3, .2, 14) for y in (-.050, .036)]; m = ball(.082, 10, 5, FLESH, .42).lump(.012, 18).move(0, .044, 0); c = [stone((.024, .017, .020), 34, skin=FLESH, soft=.7).rot(j(60), rnd(0, 360), j(60)).move(np.sin(a) * r, .072 + .012 * (r < .03), np.cos(a) * r).tint(rnd(.6, 1)) for a, r in ((.3, .045), (1.7, .040), (2.9, .048), (4.1, .042), (5.3, .046), (0, .0))]; e = bone((-.030, .072, -.02), (.052, .128, .010), .0075, 60); g = sweep(bez([(-.02, .085, .03), (.02, .10, .062), (.055, .078, .082), (.070, .010, .098), (.055, -.030, .097)], seg(9, 4) + 1), circle(.0085, 6, .1), FLESH, FLESH, Y, 1).tint((1, .75, .72)); r = rope([(-.092, .058, 0), (-.090, .125, 0), (0, .175, 0), (.090, .125, 0), (.092, .058, 0)], .0068, 9, 5); d = [sweep([(np.sin(a) * .094, .066, np.cos(a) * .094), (np.sin(a) * .097, .02, np.cos(a) * .097), (np.sin(a) * .090, -.04 + j(.02), np.cos(a) * .090)], oblong(.014, .006, .002), FLESH, FLESH, unit(np.array([np.sin(a), 0, np.cos(a)])), [1, .9, .4]).tint(.55) for a in (.9, 3.6, 4.6)]; return mid(join(b, h, m, c, e, g, r, d))
+def _bolt(y0=-.42, r=.0185, f=1.0): # as thick as a wrist: four iron wings in front, three painted vanes behind
+    h = barked(shaft(y0, .36, r), "#8E6C48"); hd = [point(wide([(0, .185), (.016, .130), (.046, .034), (.022, .050), (.017, 0)], f), .330, .013 * f, .004 * f, IRON, "#C9D2D4", BONE).rot(0, a) for a in (0, 90)]; s = lathe([(r * 1.15, .262), (r * 1.35, .268), (r * 1.30, .345), (r * .7, .400)], 8, IRON, 40)
+    v = [slab([(0, 0), (.044 * f, -.022), (.046 * f, -.112), (0, -.090)], .0052 * f, .001, BONE).dye("#D2492F" if a else "#F0DFC0").move(r * .72, y0 + .125, 0).rot(0, a) for a in (0, 120, 240)]; return join(h, hd, s, v, wrap(h, (0, y0 + .133, 0), Y, .0044 * f, 3, .1, 9), wrap(h, (0, y0 + .022, 0), Y, .0044 * f, 2, .1, 9), wrap(h, (0, .236, 0), Y, .0048 * f, 4, .1, 9))
 @item("ballista_bolt")
-def _(): h = shaft(-.42, .34, .0175, PLANK).tint(.9); p = leafpoint(.355, .135, .062, .030, IRON); s = lathe([(.0205, .29), (.022, .296), (.021, .37), (.014, .385)], 8, IRON, 40); f = [slab([(0, 0), (.046, -.018), (.046, -.105), (0, -.085)], .0045, .001, HIDE).move(.012, -.300, 0).rot(0, a) for a in (30, 150, 270)]; return join(h, p, s, f, wrap(h, (0, -.292, 0), Y, .0042, 4, .1, 9), wrap(h, (0, -.395, 0), Y, .0042, 3, .1, 9), [tooth([(0, .372, k * .010), (0, .350, k * .030), (0, .300, k * .050)], .0100, sides=5, n=3, skin=IRON) for k in (-1, 1)], wrap(h, (0, .262, 0), Y, .0046, 4, .1, 9))
+def _(): return _bolt()
 
 
 # ---------------------------------------------------------------- food and care
@@ -250,3 +286,17 @@ def barrel(r=.24, h=.70, n=14):
     return [m, base] + [hoop(q * h) for q in (-.40, -.17, .17, .40)] + ([rivet((0, q * h, b(q * h) + .006), Z, .009, IRON) for q in (-.40, -.17, .17, .40)] if not far() else [])
 @model("flotsam_barrel", "adrift", lod=.4, ao=.25, ground=None)
 def _(): return {"": join(barrel(), rope([(-.24, .06, .02), (-.20, .0, .19), (0, -.03, .262), (.20, .01, .18), (.245, .08, 0)], .012, 8, 5), lathe([(.020, 0), (.018, .016), (.012, .020)], 7, DRIFT, 40, ends=(0, 1)).move(.08, .318, .05)), "col": hull(join(barrel()).V, 40)}
+
+
+# ---------------------------------------------------------------- the same things on a card
+
+def chunky(name, ys, yd, fat, face=90):
+    """For boards only: the plain stretch of a handle taken out and the rest made thicker, so that what tells one tool from another fills the picture. face turns the broad side to the reader."""
+    def fn():
+        m = MODELS["item_" + name]["fn"](); y = m.V[:, 1]; k = np.interp(y, ys, fat); m.V = np.stack([m.V[:, 0] * k, np.interp(y, ys, yd), m.V[:, 2] * k], 1); return m.rot(0, face)
+    return fn
+def upright(): m = MODELS["item_plank"]["fn"](); m.V = m.V * [.72, 1.5, 1.25]; return m.rot(0, 0, 90).rot(0, 90)
+for _n, _f in dict(wooden_spear=lambda: _wooden(.440, .0235, 1.25), bone_spear=lambda: _bony(.505, .023, 1.35), harpoon=lambda: _harpoon(False, .470, 1.4, .023), iron_harpoon=lambda: _harpoon(True, .400, 1.3, .024), ballista_bolt=lambda: _bolt(-.03, .029, 1.5), wood=lambda: _wood(.085), plank=upright,
+        stone_axe=chunky("stone_axe", [-.2, .02, .24, .5], [-.2, .02, .08, .34], [1.55, 1.55, 1.3, 1.2]), iron_axe=chunky("iron_axe", [-.2, .02, .27, .5], [-.2, .02, .08, .31], [1.6, 1.6, 1.35, 1.15]), stone_pick=chunky("stone_pick", [-.2, .02, .25, .5], [-.2, .02, .09, .34], [1.55, 1.55, 1.25, 1.1]), iron_pick=chunky("iron_pick", [-.2, .02, .29, .5], [-.2, .02, .13, .34], [1.6, 1.6, 1.2, 1.1]),
+        builders_hammer=chunky("builders_hammer", [-.2, .03, .20, .5], [-.2, .03, .08, .38], [1.5, 1.5, 1.2, 1.1]), bone_knife=chunky("bone_knife", [-.2, .3], [-.2, .3], [1.75, 1.75]), fang_blade=chunky("fang_blade", [-.2, .10, .85], [-.2, .10, .60], [1.55, 1.35, 1.35]), paddle=chunky("paddle", [-.4, -.24, .25, .35, .53, 1.0], [-.4, -.24, -.18, -.10, -.06, .36], [1.7, 1.7, 1.7, 1.7, 1.25, 1.1], 0), torch=chunky("torch", [-.2, .02, .20, .4], [-.2, .02, .07, .27], [1.4, 1.4, 1.25, 1.15])).items():
+    model(f"item_{_n}_icon", "icon", ao=.12, ground=None, k=1.3)(lambda f=_f: mid(f()))

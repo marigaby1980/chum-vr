@@ -25,7 +25,8 @@ namespace Chum.Presentation
         }
 
         public void Blood(float amount) => Add(amount, true);
-        public void Water(float amount) { Add(amount, false); if (amount > 0.6f) for (int i = 0; i < count; i++) if (drops[i].Blood) drops[i].Age += 1.5f; }
+        /// <summary>Rinses blood off. It leaves no drops of its own: there is no lens in front of an eye for them to sit on.</summary>
+        public void Water(float amount) { if (amount > 0.6f) for (int i = 0; i < count; i++) if (drops[i].Blood) drops[i].Age += 1.5f; }
         public void Danger(float level, float heartbeat) { danger = level; beat = heartbeat; }
         public void Tunnel(float level) => tunnel = level;
         public void Fade(float level, Vector3 linearColor) { fade = level; fadeColor = linearColor; }

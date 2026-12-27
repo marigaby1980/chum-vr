@@ -20,7 +20,7 @@ namespace Chum.Rendering
         void Awake()
         {
             Current = this; Sim = new FxSim(ChumGraphics.Desktop);
-            quads = new Quads(ChumGraphics.Desktop ? 2400 : 900); feed = new MeshFeed("Fx");
+            quads = new Quads(ChumGraphics.Desktop ? 3200 : 1100); feed = new MeshFeed("Fx");
         }
 
         void OnDestroy() { feed?.Destroy(); if (Current == this) Current = null; }
@@ -34,7 +34,16 @@ namespace Chum.Rendering
             g.AddComponent<FxAnchor>().Begin(Sim, (FxBurst)(int)kind, size); return g;
         }
 
-        internal void Step(WorldState w, double now, float dt) => Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed);
+        internal void Step(WorldState w, double now, float dt) { Sim.Shed(w, now, dt, place ??= OnBody); Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed); }
+
+        System.Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> place;
+
+        /// <summary>A point of a monster's bind pose where the body drawn for it has it now.</summary>
+        static System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind)
+        {
+            foreach (var v in CreatureView.All) if (v.Animator is IMonsterAnimator a && (a.RootPosition - m.Position).LengthSquared() < 0.01f) return Skinning.Carry(a, bind);
+            return m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
+        }
 
         internal void Draw(WorldState w, WorldLook look, Vector3 eye)
         {

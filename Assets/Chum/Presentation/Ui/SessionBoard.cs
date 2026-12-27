@@ -56,7 +56,7 @@ namespace Chum.Presentation
 
         public void Draw(UiPainter p, UiDrawList list, in UiInput input, SessionView v)
         {
-            p.Begin(list, Width, Height, input);
+            clock = input.Time; p.Begin(list, Width, Height, input);
             p.Panel(0, 0, Width, Height, UiTheme.SlateTop, 0.012f, 0, 0, UiTheme.Slate);
             switch (Current)
             {
@@ -72,55 +72,58 @@ namespace Chum.Presentation
             }
         }
 
+        // Read from two metres away by somebody who wants to know two things: what do I tell my friends, and who is here.
         void Home(UiPainter p, SessionView v)
         {
-            p.Text("CHUM", L + 0.004f, T - 0.030f, 0.044f, UiTheme.Coral, UiFont.Title, UiAlign.Left, 0, 0.001f, 0.5f, UiTheme.CoralDark);
-            p.Text("Friends. Meat. Same word.", L + 0.006f, T - 0.074f, UiTheme.Strong, UiTheme.Muted, UiFont.Bold);
-            const float w = 0.262f, h = 0.068f; float x = L + w / 2, y = T - 0.133f;
+            const float tabH = 0.0560f, gap = 0.0095f, lw = 0.352f, head = T - 0.0210f, top = T - 0.0540f, bottom = B + tabH * 2 + gap * 2 + 0.004f, mid = (top + bottom) / 2, h = top - bottom, lx = L + lw / 2, cl = L + lw + 0.012f, cw = R - cl; bool sure = Sure;
+            p.Text("CHUM", L + 0.004f, head, 0.0330f, UiTheme.Coral, UiFont.Title, UiAlign.Left, 0, 0.001f, 0.5f, UiTheme.CoralDark);
+            float from = L + 0.020f + p.Width("CHUM", 0.0330f, UiFont.Title), to = R - (v.Solo ? 0.110f : 0.276f) - 0.014f;
+            string say = sure ? (v.IsHost ? "Everybody else drops out. Sure?" : "Back to your own island. Sure?") : v.Notice.Length > 0 ? v.Notice : "Friends. Meat. Same word.";
+            p.FitText(say, from, head, 0.0145f, sure || (v.Notice.Length > 0 && !v.Busy) ? UiTheme.Gold : UiTheme.Muted, to - from, UiFont.Bold, UiAlign.Left, 0, 0.0100f);
+            if (!v.Solo) p.Quiet(Leave, R - 0.0790f, head, 0.158f, 0.0400f, sure ? "Poke again" : v.IsHost ? "Stop hosting" : "Leave crew", UiTheme.Coral, 0.0135f);
+            p.Quiet(Ashore, v.Solo ? R - 0.0540f : R - 0.2210f, head, 0.108f, 0.0400f, "Stuck?", UiTheme.Edge, 0.0135f);
+
             if (v.Solo)
             {
-                p.Key(Host, x, y, w, h, v.Busy ? "Hold on..." : "HOST", UiTheme.Gold, "icon_host", !v.Busy, false, 0.021f, UiFont.Title, 0.011f);
-                p.Key(Join, x, y - 0.079f, w, h, "JOIN", UiTheme.Teal, "icon_join", !v.Busy, false, 0.021f, UiFont.Title, 0.011f);
-                p.Key(Lan, x, y - 0.158f, w, h, "LAN GAMES", UiTheme.TealDark, "icon_lan", !v.Busy, false, 0.019f, UiFont.Title, 0.011f);
+                float kh = (h - gap * 2) / 3;
+                p.Key(Host, lx, top - kh / 2, lw, kh, v.Busy ? "Hold on..." : "HOST", UiTheme.Gold, "icon_host", !v.Busy, false, 0.0270f, UiFont.Title, 0.011f);
+                p.Key(Join, lx, mid, lw, kh, "JOIN", UiTheme.Teal, "icon_join", !v.Busy, false, 0.0270f, UiFont.Title, 0.011f);
+                p.Key(Lan, lx, bottom + kh / 2, lw, kh, "LAN GAMES", UiTheme.TealDark, "icon_lan", !v.Busy, false, 0.0240f, UiFont.Title, 0.011f);
+                p.Panel(cl + cw / 2, mid, cw, h, UiTheme.SlateDeep, 0.011f);
+                p.FitText("Nobody here but you", cl + 0.020f, top - 0.0320f, 0.0240f, UiTheme.Bone, cw - 0.040f, UiFont.Title);
+                p.Paragraph(v.OnlineReady ? "Poke HOST and a room code appears on this board. Read it out to your friends: they poke JOIN on theirs and type it in." : "HOST opens your island to everybody on your own network. Room codes for the rest of the world need the game to be linked to Unity Cloud.", cl + 0.020f, top - 0.0680f, cw - 0.040f, 0.0170f, UiTheme.Muted, 6);
             }
             else
             {
-                p.Panel(x, y - 0.0395f, w, h + 0.079f, UiTheme.SlateDeep, 0.011f, 0.0016f, UiTheme.Gold, 0, 0.25f);
-                p.Text(v.IsHost ? "Read this out to your friends" : "You are a guest here", x, y + 0.018f, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Centre);
+                p.Panel(lx, mid, lw, h, UiTheme.SlateDeep, 0.011f, 0.0020f, UiTheme.Gold, 0, 0.25f);
                 // A headset that is put down falls asleep after a while, and the world it hosts with it.
-                bool sleepy = v.IsHost && v.Headset; string code = v.IsHost ? (string.IsNullOrEmpty(v.Code) ? "..." : v.Code) : v.PingMs + " ms away";
-                p.FitText(code, x, y - 0.036f, code.Length <= 7 ? 0.036f : 0.024f, UiTheme.Gold, w - 0.024f, UiFont.Bold, UiAlign.Centre, 0, 0.010f);
-                p.Text(v.IsHost ? (v.OnlineReady ? "They poke JOIN and type it" : "Same network only") : "The host keeps the world", x, y - (sleepy ? 0.078f : 0.090f), UiTheme.Body, UiTheme.Faint, UiFont.Bold, UiAlign.Centre);
-                if (sleepy) p.FitText("Headset off? They drop out", x, y - 0.0975f, UiTheme.Body, UiTheme.Gold, w - 0.020f, UiFont.Bold, UiAlign.Centre, 0, 0.0085f);
-                p.Key(Leave, x, y - 0.158f, w, h, v.IsHost ? "CLOSE GAME" : "LEAVE", UiTheme.Coral, "icon_close", true, false, 0.0185f, UiFont.Title, 0.011f);
+                bool sleepy = v.IsHost && v.Headset; string code = v.IsHost ? (string.IsNullOrEmpty(v.Code) ? "..." : v.Code) : v.PingMs + " ms";
+                p.FitText(v.IsHost ? "Room code" : "You are a guest", lx, top - 0.0340f, 0.0230f, UiTheme.Bone, lw - 0.030f, UiFont.Bold, UiAlign.Centre);
+                p.FitText(code, lx, mid + 0.0180f, 0.0600f, UiTheme.Gold, lw - 0.034f, UiFont.Bold, UiAlign.Centre, 0, 0.0140f);
+                p.Paragraph(v.IsHost ? (v.OnlineReady ? "Friends poke JOIN and type it in." : "For friends on your own network.") : "The host keeps the world.", lx - lw / 2 + 0.040f, mid - 0.0310f, lw - 0.080f, 0.0185f, UiTheme.Bone, 2, UiFont.Body, UiAlign.Centre);
+                if (sleepy) p.FitText("Headset off? They drop out.", lx, bottom + 0.0210f, 0.0150f, UiTheme.Gold, lw - 0.030f, UiFont.Body, UiAlign.Centre, 0, 0.0120f);
+
+                p.Panel(cl + cw / 2, mid, cw, h, UiTheme.SlateDeep, 0.011f);
+                p.Text("Crew", cl + 0.020f, top - 0.0290f, 0.0230f, UiTheme.Bone, UiFont.Title); p.Text(v.Crew.Count + " of " + Tuning.MaxPlayers, cl + cw - 0.020f, top - 0.0290f, 0.0180f, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
+                // Up to four names in letters for the far side of the camp; a full crew shares the room in two columns.
+                bool few = v.Crew.Count <= 4; float inner = cw - 0.040f, half = few ? inner : (inner - 0.012f) / 2, dot = few ? 0.0300f : 0.0240f; const float pitch = 0.0490f;
+                for (int i = 0; i < v.Crew.Count && i < Tuning.MaxPlayers; i++)
+                {
+                    var c = v.Crew[i]; float x = cl + 0.020f + (few ? 0 : i % 2 * (half + 0.012f)), y = top - 0.0760f - (few ? i : i / 2) * pitch, text = x + dot + 0.013f;
+                    p.Panel(x + dot / 2, y, dot, dot, c.Fur, dot / 2, 0.0022f, c.Loudness > 0.05f ? UiTheme.Teal : UiTheme.SlotRim, 0, c.Loudness > 0.05f ? Math.Min(1, 0.3f + c.Loudness) : 0);
+                    p.FitText(c.Name, text, y, few ? 0.0320f : 0.0205f, UiTheme.Bone, x + half - text - (c.Muted ? 0.036f : 0), UiFont.Bold, UiAlign.Left, 0, 0.0130f);
+                    if (c.Muted) p.Icon("icon_mic_muted", x + half - 0.014f, y, 0.0270f, UiTheme.Coral);
+                }
             }
 
-            float cl = L + w + 0.016f, cw = R - cl, top = T - 0.004f, ch = 0.327f, cx = cl + cw / 2;
-            p.Panel(cx, top - ch / 2, cw, ch, UiTheme.SlateDeep, 0.011f);
-            p.Text("Crew", cl + 0.018f, top - 0.026f, 0.018f, UiTheme.Bone, UiFont.Title);
-            p.Text(v.Crew.Count + " of " + Tuning.MaxPlayers, cl + cw - 0.018f, top - 0.026f, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
-            float half = (cw - 0.036f - 0.010f) / 2;
-            for (int i = 0; i < Tuning.MaxPlayers; i++)
-            {
-                float rx = cl + 0.018f + half / 2 + i % 2 * (half + 0.010f), ry = top - 0.071f - i / 2 * 0.0475f;
-                bool here = i < v.Crew.Count;
-                p.Panel(rx, ry, half, 0.040f, here ? UiTheme.Slot : UiTheme.Alpha(UiTheme.Slot, 0.35f), 0.008f);
-                if (!here) { p.Text("empty hammock", rx, ry, UiTheme.Small, UiTheme.Faint, UiFont.Body, UiAlign.Centre); continue; }
-                var c = v.Crew[i];
-                p.Panel(rx - half / 2 + 0.021f, ry, 0.024f, 0.024f, c.Fur, 0.012f, 0.0018f, UiTheme.Teal, 0, c.Loudness > 0.05f ? Math.Min(1, 0.3f + c.Loudness) : 0);
-                p.FitText(c.Name, rx - half / 2 + 0.040f, ry, 0.0135f, UiTheme.Bone, half - 0.050f - (c.Muted ? 0.022f : 0), UiFont.Bold);
-                if (c.Muted) p.Icon("icon_mic_muted", rx + half / 2 - 0.018f, ry, 0.017f, UiTheme.Coral);
-            }
-            if (v.Notice.Length > 0) p.Paragraph(v.Notice, cl + 0.018f, top - 0.262f, cw - 0.036f - 0.115f, UiTheme.Body, v.Busy ? UiTheme.Teal : UiTheme.Gold, 3, UiFont.Bold);
-            else p.Paragraph(v.Solo ? (v.OnlineReady ? "Nobody can get in until you poke HOST." : "Room codes need Unity Cloud. HOST works on your own network.") : "Your friends wash ashore on this beach.", cl + 0.018f, top - 0.262f, cw - 0.036f - 0.115f, UiTheme.Body, UiTheme.Faint, 3);
-            p.Key(Ashore, cl + cw - 0.018f - 0.052f, top - 0.291f, 0.104f, 0.046f, "Stuck?", UiTheme.CoralDark, "icon_skull", true, false, 0.0115f);
-
-            const int n = 6; const float gap = 0.0085f; float kw = (R - L - gap * (n - 1)) / n, ky = B + 0.043f;
-            Small(p, GoName, 0, kw, ky, "Name", "icon_hand"); Small(p, GoFur, 1, kw, ky, "Fur", "icon_gear"); Small(p, GoComfort, 2, kw, ky, "Comfort", "icon_settings");
-            Small(p, GoGore, 3, kw, ky, "Gore", "icon_health"); Small(p, GoMic, 4, kw, ky, "Mic", s.Mic == MicMode.Off ? "icon_mic_muted" : "icon_mic"); Small(p, GoHow, 5, kw, ky, "How to", "icon_conch");
+            float kw = (R - L - gap * 2) / 3;
+            void Tab(int action, int i, string label, string icon) => p.Key(action, L + kw / 2 + i % 3 * (kw + gap), B + tabH / 2 + (1 - i / 3) * (tabH + gap), kw, tabH, label, UiTheme.Slot, icon, true, false, 0.0280f, UiFont.Bold, 0.010f);
+            Tab(GoName, 0, "Name", "icon_hand"); Tab(GoFur, 1, "Fur", "icon_gear"); Tab(GoComfort, 2, "Comfort", "icon_settings"); Tab(GoGore, 3, "Gore", "icon_health"); Tab(GoMic, 4, "Mic", s.Mic == MicMode.Off ? "icon_mic_muted" : "icon_mic"); Tab(GoHow, 5, "How to", "icon_conch");
         }
 
-        static void Small(UiPainter p, int action, int i, float w, float y, string label, string icon) => p.Key(action, L + w / 2 + i * (w + 0.0085f), y, w, 0.074f, label, UiTheme.Slot, icon, true, false, 0.0130f, UiFont.Bold, 0.010f);
+        // Leaving throws other people out, or you off their raft, so the key wants to be poked twice.
+        float clock, asked = -10;
+        bool Sure => clock - asked < 4;
 
         void Title(UiPainter p, string text)
         {
@@ -280,7 +283,7 @@ namespace Chum.Presentation
                 case HostHere: Go(Page.Home); return new SessionRequest { Ask = SessionAsk.HostLan };
                 case Join: Go(Page.Join); return default;
                 case Lan: Go(Page.Lan); return default;
-                case Leave: return new SessionRequest { Ask = SessionAsk.Leave };
+                case Leave: if (!Sure) { asked = clock; return default; } asked = -10; return new SessionRequest { Ask = SessionAsk.Leave };
                 case Ashore: return new SessionRequest { Ask = SessionAsk.WashAshore };
                 case GoName: Go(Page.Name); return default;
                 case GoFur: Go(Page.Fur); return default;

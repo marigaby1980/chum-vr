@@ -11,7 +11,7 @@ SHEETS = {
     "raft_and_structures": (lambda: of("raft", "struct") + [see("raft_log_float", 35, -28), see("st_ballista", 215, 24), see("st_idol", 200, 14)], dict(cols=6, cell=320)),
     "palms_and_plants": (lambda: [n for n in of("palm", "bush", "green")] + [see(n, lod=1) for n in ("palm_a", "broadleaf_a")], dict(cols=6, cell=320)),
     "rocks_and_coral": (lambda: of("rock", "bigrock", "pile", "reef"), dict(cols=6, cell=320)),
-    "items": (lambda: of("item", "adrift"), dict(cols=9, cell=220, pack=True)),
+    "items": (lambda: of("item", "icon", "adrift"), dict(cols=9, cell=220, pack=True)),
     "camp_and_landmarks": (lambda: [see("camp_mast", 12, 8), see("camp_mast", 200, 10), see("camp_shelter", 28, 12), see("camp_crate"), see("camp_barrel"), see("camp_torch"), see("board_pack", 14, 6), see("wrist_watch", 35, 24), see("wrist_watch", 160, 20), see("build_wheel", 22, 12),
         see("wreck_bow", 58, 13), see("wreck_bow", 205, 18), see("wreck_stern", 48, 15), see("wreck_stern", 215, 16), see("leviathan_skeleton", 40, 13), see("leviathan_skeleton", 200, 16)], dict(cols=4, cell=440)),
 }

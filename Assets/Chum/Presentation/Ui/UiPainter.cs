@@ -12,6 +12,7 @@ namespace Chum.Presentation
         public int Press;           // action being pushed in
         public SlotRef HoverSlot;   // slot a hand is over
         public ItemStack Carrying;  // what that hand holds
+        public bool Desktop;        // keyboard and mouse: hints speak of clicks instead of grips
         public float Time;          // seconds, for slow movement such as a turning model
     }
 
@@ -36,8 +37,8 @@ namespace Chum.Presentation
 
         // ---------------------------------------------------------------- primitives
 
-        public void Panel(float x, float y, float w, float h, uint color, float radius = 0.006f, float border = 0, uint rim = 0, uint bottom = 0, float glow = 0, float depth = 0, UiState state = 0)
-            => List.Add(new UiElement { Kind = UiKind.Panel, X = x, Y = y, W = w, H = h, Color = color, ColorBottom = bottom, Radius = radius, Border = border, BorderColor = rim, Glow = glow, Depth = depth, State = state });
+        public void Panel(float x, float y, float w, float h, uint color, float radius = 0.006f, float border = 0, uint rim = 0, uint bottom = 0, float glow = 0, float depth = 0, UiState state = 0, float spin = 0)
+            => List.Add(new UiElement { Kind = UiKind.Panel, Spin = spin, X = x, Y = y, W = w, H = h, Color = color, ColorBottom = bottom, Radius = radius, Border = border, BorderColor = rim, Glow = glow, Depth = depth, State = state });
 
         /// <summary>One line. x is the edge or the middle that align refers to, y the middle of the capitals. maxWidth cuts with an ellipsis.</summary>
         public void Text(string text, float x, float y, float cap, uint color, UiFont font = UiFont.Body, UiAlign align = UiAlign.Left, float maxWidth = 0, float depth = 0, float halo = 0, uint haloColor = 0, UiState state = 0)
@@ -78,12 +79,18 @@ namespace Chum.Presentation
         public void Ring(float x, float y, float radius, float thickness, float value, uint color, uint rest, float depth = 0, UiState state = 0)
             => List.Add(new UiElement { Kind = UiKind.Ring, X = x, Y = y, W = radius * 2, H = radius * 2, Border = thickness, Value = value, Color = color, BorderColor = rest, Depth = depth, State = state });
 
-        /// <summary>A 3D item resting half inside the board. Dark ones are drawn as a silhouette (UiState.Disabled).</summary>
-        public void Model(ItemId item, float x, float y, float size, float depth = 0.012f, float spin = 0, UiState state = 0)
+        /// <summary>A 3D item, pressed almost flat onto the board so that no turn of the head moves it off its place (ItemFit).</summary>
+        public void Model(ItemId item, float x, float y, float size, float depth = 0.001f, float spin = 0, UiState state = 0)
             => List.Add(new UiElement { Kind = UiKind.Model, Item = item, X = x, Y = y, W = size, H = size, Depth = depth, Spin = spin, State = state });
 
-        public void Model(string model, float x, float y, float size, float depth = 0.012f, float spin = 0, UiState state = 0)
+        public void Model(string model, float x, float y, float size, float depth = 0.001f, float spin = 0, UiState state = 0)
             => List.Add(new UiElement { Kind = UiKind.Model, ModelName = model, X = x, Y = y, W = size, H = size, Depth = depth, Spin = spin, State = state });
+
+        public void Line(float x0, float y0, float x1, float y1, float thickness, uint color, float depth = 0)
+        {
+            float dx = x1 - x0, dy = y1 - y0, length = MathF.Sqrt(dx * dx + dy * dy);
+            Panel((x0 + x1) / 2, (y0 + y1) / 2, length + thickness, thickness, color, thickness / 2, 0, 0, 0, 0, depth, 0, MathF.Atan2(dy, dx));
+        }
 
         /// <summary>An invisible target, for things that are drawn in several pieces.</summary>
         public void Target(int action, float x, float y, float w, float h, bool enabled = true)
@@ -133,38 +140,54 @@ namespace Chum.Presentation
             return w;
         }
 
-        /// <summary>A pocket: recessed, with whatever is in it, its count and its wear.</summary>
-        public void Slot(in SlotRef slot, in ItemStack stack, float x, float y, float size, string emptyLabel = null, string emptyIcon = null, bool open = true)
+        /// <summary>A bar in a framed well, so that what is missing shows as clearly as what is left.</summary>
+        public void Gauge(float x, float y, float w, float h, float value, uint color, UiState state = 0)
         {
-            bool hover = open && Hovering(slot), wanted = hover && !Input.Carrying.IsEmpty;
+            const float rim = 0.0011f;
+            Panel(x, y, w, h, UiTheme.SlotRim, h / 2); Bar(x, y, w - rim * 2, h - rim * 2, value, color, UiTheme.SlotTop, 0, state);
+        }
+
+        /// <summary>Yes or no, the same two signs everywhere.</summary>
+        public void Mark(bool yes, float x, float y, float size) => Icon(yes ? "icon_check" : "icon_close", x, y, size, yes ? UiTheme.Teal : UiTheme.Coral);
+
+        /// <summary>A key that does not ask to be poked: an outline and a few words, for what you rarely want.</summary>
+        public void Quiet(int action, float x, float y, float w, float h, string label, uint color, float cap)
+        {
+            bool hover = Hovering(action), press = Pressing(action);
+            Panel(x, y, w, h, hover ? UiTheme.Mix(UiTheme.SlateDeep, color, press ? 0.45f : 0.25f) : UiTheme.SlateDeep, h * 0.3f, 0.0014f, color);
+            FitText(label, x, y, cap, UiTheme.Bone, w - 0.012f, UiFont.Bold, UiAlign.Centre);
+            Target(action, x, y, w, h);
+        }
+
+        /// <summary>Nothing in a pocket stands further out of the board than Print, where counts and wear are printed, just in front of the thing.</summary>
+        public const float Print = 0.0088f, Fill = 0.80f;
+
+        /// <summary>A pocket: recessed, with whatever is in it, its count and its wear.</summary>
+        public void Slot(in SlotRef slot, in ItemStack stack, float x, float y, float size, string emptyIcon = null)
+        {
+            bool hover = Hovering(slot), wanted = hover && !Input.Carrying.IsEmpty;
             uint rim = wanted ? UiTheme.Gold : hover ? UiTheme.Teal : UiTheme.SlotRim;
-            Panel(x, y, size, size, hover ? UiTheme.Slot : UiTheme.SlotTop, 0.0075f, hover ? 0.0018f : 0.0009f, rim, hover ? UiTheme.SlotLit : UiTheme.Slot, hover ? 0.5f : 0);
-            if (stack.IsEmpty)
-            {
-                if (emptyIcon != null) Icon(emptyIcon, x, y + (emptyLabel == null ? 0 : size * 0.12f), size * 0.36f, UiTheme.Alpha(UiTheme.Faint, 0.75f));
-                if (emptyLabel != null) FitText(emptyLabel, x, emptyIcon == null ? y : y - size * 0.27f, UiTheme.Small, UiTheme.Faint, size - 0.006f, UiFont.Bold, UiAlign.Centre, 0, 0.0075f);
-            }
-            else StackIn(stack, x, y, size, hover);
-            if (open) List.Add(new UiElement { Kind = UiKind.Panel, X = x, Y = y, W = size + 0.006f, H = size + 0.006f, Slot = slot });
+            Panel(x, y, size, size, hover ? UiTheme.SlotLit : UiTheme.SlotTop, 0.0075f, hover ? 0.0020f : 0.0010f, rim, hover ? UiTheme.SlotLit : UiTheme.Slot, hover ? 0.5f : 0);
+            if (!stack.IsEmpty) StackIn(stack, x, y, size, hover); else if (emptyIcon != null) Icon(emptyIcon, x, y, size * 0.40f, UiTheme.Alpha(UiTheme.SlotRim, 0.6f));
+            List.Add(new UiElement { Kind = UiKind.Panel, X = x, Y = y, W = size + 0.006f, H = size + 0.006f, Slot = slot });
         }
 
         public void StackIn(in ItemStack stack, float x, float y, float size, bool lifted = false)
         {
-            Model(stack.Id, x, y + size * 0.03f, size * (lifted ? 0.84f : 0.76f), lifted ? 0.022f : 0.012f, 0);
+            Model(stack.Id, x, y, size * (lifted ? 0.86f : Fill), lifted ? 0.003f : 0.001f);
+            // Count and wear share the lower right corner, with the same gap to the right and below.
+            const float gap = 0.0034f; float right = x + size / 2 - gap, low = y - size / 2 + gap, left = stack.Durability / 1000f;
             var def = ItemTable.Get(stack.Id);
-            const float front = 0.027f; // in front of the model, or the model would cover it
-            if (def != null && def.MaxDurability > 0)
+            if (def != null && def.MaxDurability > 0 && left < 0.995f)
             {
-                float left = stack.Durability / 1000f;
-                if (left < 0.995f) Bar(x, y - size / 2 + 0.0065f, size * 0.72f, 0.0042f, left, UiTheme.Wear(left), UiTheme.Alpha(UiTheme.SlateDeep, 0.9f), front);
+                const float h = 0.0062f, rim = 0.0011f; float w = size * 0.62f;
+                Panel(right - w / 2, low + h / 2, w, h, UiTheme.SlateDeep, h / 2, 0, 0, 0, 0, Print); Bar(right - w / 2, low + h / 2, w - rim * 2, h - rim * 2, left, UiTheme.Wear(left), UiTheme.Alpha(UiTheme.SlotRim, 0.35f), Print);
             }
             if (stack.Count > 1)
             {
-                string n = Number(stack.Count);
-                float cap = UiTheme.Small, w = Math.Max(0.017f, Width(n, cap, UiFont.Bold) + 0.0085f);
-                float bx = x + size / 2 - w / 2 - 0.0012f, by = y - size / 2 + 0.0098f;
-                Panel(bx, by, w, 0.0168f, UiTheme.Alpha(UiTheme.SlateDeep, 0.92f), 0.0055f, 0, 0, 0, 0, front);
-                Text(n, bx, by, cap, UiTheme.Bone, UiFont.Bold, UiAlign.Centre, 0, front);
+                const float h = 0.0152f; string n = Number(stack.Count); float w = Math.Max(h, Width(n, UiTheme.Small, UiFont.Bold) + 0.0070f);
+                Panel(right - w / 2, low + h / 2, w, h, UiTheme.Alpha(UiTheme.SlateDeep, 0.94f), 0.0050f, 0, 0, 0, 0, Print);
+                Text(n, right - w / 2, low + h / 2, UiTheme.Small, UiTheme.Bone, UiFont.Bold, UiAlign.Centre, 0, Print);
             }
         }
 

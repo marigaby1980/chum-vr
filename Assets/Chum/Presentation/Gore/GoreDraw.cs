@@ -1,9 +1,10 @@
 using System;
 using System.Numerics;
+using Chum.Core;
 
 namespace Chum.Presentation
 {
-    /// <summary>Turns what GoreSim keeps into meshes for Chum/Blood, Chum/Splat, Chum/Guts and instances of the gib models.</summary>
+    /// <summary>Turns what GoreSim keeps into meshes for Chum/Blood, Chum/Splat, Chum/Guts, Chum/Fx and instances of the gib models.</summary>
     public static class GoreDraw
     {
         public static void Droplets(Droplet[] d, int count, Quads into)
@@ -12,20 +13,105 @@ namespace Chum.Presentation
             for (int i = 0; i < count; i++) into.Add(d[i].Position, new Vector4(1, 1, 1, d[i].Darkness), d[i].Size, 0, d[i].Velocity, d[i].Age01);
         }
 
-        public static void Splats(Splat[] s, int count, IGoreWorld world, Quads into)
+        // ------------------------------------------------------------------ blood on wood
+
+        public static MeshData NewSplats(int max) => new MeshData(max * 24, max * 66, false, true, 2);
+
+        /// <summary>Lays every splat on what it fell on: round each log, flat on each plank, and nothing over the gaps between them.</summary>
+        public static void Splats(Splat[] s, int count, GoreWorld world, MeshData into)
         {
-            into.Clear(); int raft = 0; var m = Matrix4x4.Identity;
+            into.Clear(); const float cell = Tuning.CellSize; var rafts = world.State?.Rafts;
             for (int i = 0; i < count; i++)
             {
-                if (s[i].RaftId != raft) { raft = s[i].RaftId; m = raft == 0 ? Matrix4x4.Identity : world.RaftToWorld(raft); }
-                into.Add(Vector3.Transform(s[i].Position, m), new Vector4(s[i].Wetness, 0, 0, 1), s[i].Size, s[i].Spin, Vector3.TransformNormal(s[i].Normal, m), s[i].Shape);
+                ref var p = ref s[i];
+                if (p.RaftId == 0) { Lie(into, p, world); continue; }
+                if (rafts == null || !rafts.TryGetValue(p.RaftId, out var r)) continue;
+                int x0 = (int)MathF.Round((p.Position.X - p.Size) / cell), x1 = (int)MathF.Round((p.Position.X + p.Size) / cell), z0 = (int)MathF.Round((p.Position.Z - p.Size) / cell), z1 = (int)MathF.Round((p.Position.Z + p.Size) / cell);
+                for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) if (r.Cells.TryGetValue(new CellCoord(x, z), out var c)) Cell(into, p, r, c.Kind, x * cell, z * cell);
             }
         }
 
-        public static void Guts(Vector3[] points, GutRope[] ropes, int count, MeshData into)
+        // The boards of raft_plank_deck, measured on the model: where one ends and the next begins, from the middle of the cell.
+        static readonly float[] seams = { -0.75f, -0.478f, -0.236f, 0.066f, 0.287f, 0.549f, 0.75f };
+        const float LogStep = 0.3f, LogRadius = 0.15f, LogSide = 0.125f, Seam = 0.011f, HalfCell = Tuning.CellSize / 2;
+
+        static void Cell(MeshData into, in Splat p, RaftState r, CellKind kind, float mx, float mz)
+        {
+            float x0 = MathF.Max(mx - HalfCell, p.Position.X - p.Size), x1 = MathF.Min(mx + HalfCell, p.Position.X + p.Size), z0 = MathF.Max(mz - HalfCell, p.Position.Z - p.Size), z1 = MathF.Min(mz + HalfCell, p.Position.Z + p.Size); if (x1 <= x0 || z1 <= z0) return;
+            if (kind == CellKind.LogFloat)
+            {
+                for (int k = -2; k <= 2; k++)
+                {
+                    float mid = mx + k * LogStep, a = MathF.Max(mid - LogSide, x0), b = MathF.Min(mid + LogSide, x1); if (b - a < 0.004f) continue;
+                    int n = 1 + (int)((b - a) / 0.055f); if (into.VertexCount + 2 * n + 2 > into.Positions.Length || into.IndexCount + 6 * n > into.Indices.Length) return;
+                    for (int i = 0; i <= n; i++)
+                    {
+                        float x = a + (b - a) * i / n, d = x - mid, up = MathF.Sqrt(LogRadius * LogRadius - d * d), y = up - LogRadius - 0.004f; var normal = new Vector3(d, up, 0) / LogRadius;
+                        int v = Vertex(into, p, r, new Vector3(x, y, z0), normal); Vertex(into, p, r, new Vector3(x, y, z1), normal); if (i > 0) into.Quad(v - 2, v - 1, v + 1, v);
+                    }
+                }
+                return;
+            }
+            bool planks = kind == CellKind.PlankDeck;
+            for (int k = 0; k < (planks ? seams.Length - 1 : 1); k++)
+            {
+                float a = planks ? MathF.Max(z0, mz + seams[k] + Seam) : z0, b = planks ? MathF.Min(z1, mz + seams[k + 1] - Seam) : z1; if (b - a < 0.004f) continue;
+                if (into.VertexCount + 4 > into.Positions.Length || into.IndexCount + 6 > into.Indices.Length) return;
+                int v = Vertex(into, p, r, new Vector3(x0, 0.003f, a), Vector3.UnitY); Vertex(into, p, r, new Vector3(x0, 0.003f, b), Vector3.UnitY); Vertex(into, p, r, new Vector3(x1, 0.003f, b), Vector3.UnitY); Vertex(into, p, r, new Vector3(x1, 0.003f, a), Vector3.UnitY); into.Quad(v, v + 1, v + 2, v + 3);
+            }
+        }
+
+        static int Vertex(MeshData into, in Splat p, RaftState r, Vector3 local, Vector3 normal) => Vertex(into, p, r.ToWorld(local), Vector3.Transform(normal, r.Rotation), local.X - p.Position.X, local.Z - p.Position.Z, r.Rotation);
+
+        static int Vertex(MeshData into, in Splat p, Vector3 at, Vector3 normal, float dx, float dz, Quaternion turn)
+        {
+            float s = MathF.Sin(p.Spin), c = MathF.Cos(p.Spin); int v = into.VertexCount++; var side = Vector3.Transform(new Vector3(c, 0, -s), turn);
+            into.Positions[v] = at; into.Colors[v] = new Vector4(p.Wetness, side.X, side.Z, 1); into.Uv1[v] = new Vector4(normal, 0);
+            into.Uv0[v] = new Vector4(Math.Clamp((dx * c - dz * s) / p.Size, -1, 1), Math.Clamp((dx * s + dz * c) / p.Size, -1, 1), p.Size, p.Shape); return v;
+        }
+
+        /// <summary>On the ground: a small carpet that follows its rise and fall.</summary>
+        static void Lie(MeshData into, in Splat p, GoreWorld world)
+        {
+            const int n = 2; if (into.VertexCount + (n + 1) * (n + 1) > into.Positions.Length || into.IndexCount + 6 * n * n > into.Indices.Length) return;
+            int first = into.VertexCount;
+            for (int i = 0; i <= n; i++)
+                for (int k = 0; k <= n; k++)
+                {
+                    float dx = (i * 2f / n - 1) * p.Size, dz = (k * 2f / n - 1) * p.Size; var at = new Vector3(p.Position.X + dx, 0, p.Position.Z + dz); at.Y = world.Ground(at.X, at.Z) + 0.008f;
+                    Vertex(into, p, at, p.Normal, dx, dz, Quaternion.Identity); if (i > 0 && k > 0) { int v = first + i * (n + 1) + k; into.Quad(v - n - 2, v - n - 1, v, v - 1); }
+                }
+        }
+
+        // ------------------------------------------------------------------ guts
+
+        const int SinewPoints = 7, SinewSides = 5;
+        public static MeshData NewGuts(GoreSim sim) { int g = sim.GutPoints.Length, k = sim.Sinews.Length * 2 * SinewPoints; return new MeshData(g * (Tubes.GutSides + 1) + k * (SinewSides + 1), g * Tubes.GutSides * 6 + k * SinewSides * 6, true, false, 1); }
+
+        public static void Guts(GoreSim sim, MeshData into)
         {
             into.Clear();
-            for (int i = 0; i < count; i++) if (ropes[i].Count > 1) Tubes.Along(into, new ReadOnlySpan<Vector3>(points, ropes[i].First, ropes[i].Count), ropes[i].Radius, Tubes.GutSides, 0.28f, 0, 1);
+            for (int i = 0; i < sim.GutCount; i++) { ref var g = ref sim.Guts[i]; if (g.Count > 1) Tubes.Along(into, new ReadOnlySpan<Vector3>(sim.GutPoints, g.First, g.Count), g.Radius, Tubes.GutSides, 0.28f, 0, 1); }
+            for (int i = 0; i < sim.SinewCount; i++) { Strand(into, sim.Sinews[i], 0); Strand(into, sim.Sinews[i], 1); }
+        }
+
+        /// <summary>Flesh under strain: thick where it is still attached, thin in the middle, slack when nothing pulls.</summary>
+        static void Strand(MeshData into, in GoreSim.Sinew s, int which)
+        {
+            int first = into.VertexCount; if (first + SinewPoints * (SinewSides + 1) > into.Positions.Length || into.IndexCount + (SinewPoints - 1) * SinewSides * 6 > into.Indices.Length) return;
+            var d = s.B - s.A; float l = d.Length(); if (l < 1e-3f) return; var t = d / l; var side = Vector3.Normalize(Vector3.Cross(t, MathF.Abs(t.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX)); var up = Vector3.Cross(t, side);
+            float turn = s.Seed * 1.7f + which * 2.4f, slack = (1 - s.Stretch) * 0.10f + 0.02f, thick = s.Radius * (which == 0 ? 1 : 0.45f);
+            for (int i = 0; i < SinewPoints; i++)
+            {
+                float u = i / (SinewPoints - 1f), belly = 4 * u * (1 - u), a = turn + u * 2.2f; var p = s.A + d * u + (side * MathF.Cos(a) + up * MathF.Sin(a)) * (belly * slack * (which == 0 ? 0.6f : 1.4f));
+                float r = thick * (1.25f - belly * (0.45f + 0.45f * s.Stretch));
+                for (int k = 0; k <= SinewSides; k++)
+                {
+                    float b = k * 2 * MathF.PI / SinewSides; var o = side * MathF.Cos(b) + up * MathF.Sin(b); int v = into.VertexCount++;
+                    into.Positions[v] = p + o * r; into.Normals[v] = o; into.Uv0[v] = new Vector4(k / (float)SinewSides, u * l, 1, 1); // w: raw flesh instead of gut
+                }
+                if (i > 0) for (int k = 0; k < SinewSides; k++) { int v = first + (i - 1) * (SinewSides + 1) + k; into.Quad(v, v + 1, v + SinewSides + 2, v + SinewSides + 1); }
+            }
         }
 
         /// <summary>_Chunk in Chum/Gore: fur colour and how bloody.</summary>

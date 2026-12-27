@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Chum.Presentation;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 
 namespace Chum.Rendering
 {
@@ -48,6 +49,7 @@ namespace Chum.Rendering
             var files = new Texture2D[spec.Files.Length]; Texture2D first = null;
             for (int i = 0; i < files.Length; i++) { files[i] = Load(spec.Files[i]); if (first == null) first = files[i]; }
             if (first == null) return null;
+            if (!SystemInfo.IsFormatSupported(first.graphicsFormat, GraphicsFormatUsage.Sample)) return Unpacked(spec, files, first);
             var all = new Texture2DArray(first.width, first.height, files.Length, first.graphicsFormat, TextureCreationFlags.MipChain, first.mipmapCount)
             { name = spec.Property, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = Desktop ? 8 : 4 };
             all.Apply(false, true);                      // before the copies: afterwards it would upload empty memory over them
@@ -59,6 +61,20 @@ namespace Chum.Rendering
             }
             foreach (var f in files) if (f != null) Resources.UnloadAsset(f);
             return all;
+        }
+
+        /// <summary>
+        /// The headset's packing (ASTC) means nothing to the graphics card of a PC. Unity's editor unpacks such pictures one by one, but has no
+        /// stack of them, so with Quest chosen as the target they are drawn into one.
+        /// </summary>
+        static Texture Unpacked(TextureSpec spec, Texture2D[] files, Texture2D first)
+        {
+            var format = GraphicsFormatUtility.IsSRGBFormat(first.graphicsFormat) ? GraphicsFormat.R8G8B8A8_SRGB : GraphicsFormat.R8G8B8A8_UNorm;
+            var all = new RenderTexture(new RenderTextureDescriptor(first.width, first.height, format, 0) { dimension = TextureDimension.Tex2DArray, volumeDepth = files.Length, useMipMap = true, autoGenerateMips = false })
+            { name = spec.Property, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            all.Create();
+            for (int i = 0; i < files.Length; i++) if (files[i] != null) Graphics.Blit(files[i], all, 0, i);
+            all.GenerateMips(); return all;
         }
     }
 

@@ -79,9 +79,12 @@ Shader "Chum/Ui"
                 }
                 if (((uint)(i.atlas.w + 0.5) & 16u) != 0) c.rgb *= 0.85 + 0.15 * sin(_Time.y * 4);
                 clip(c.a - 0.002);
-                // Boards are lit from within: they must read the same at noon and in a storm. On desktop the film curve comes later, so undo it here.
+                // Boards are lit from within: they must read the same at noon and in a storm. On desktop the film curve comes
+                // later and would crush the slate to black, so hand it whatever comes out as the colour that was meant: the inverse of the fit in
+                // URP's AcesTonemap, with white eased down to just under where bloom begins.
                 #if defined(CHUM_DESKTOP)
-                c.rgb = c.rgb * (0.55 + 1.05 * c.rgb) * 1.32;
+                float3 want = c.rgb * (1 - 0.22 * c.rgb), qa = 278.5085 - 293.6045 * want, qb = 10.7772 - 88.7122 * want;
+                c.rgb = (half3)((sqrt(qb * qb + 322.7556 * qa * want) - qb) / (2 * qa));
                 #endif
                 return c;
             }

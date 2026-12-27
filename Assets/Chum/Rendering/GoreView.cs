@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Chum.Rendering
 {
-    /// <summary>Draws a GoreSim: droplets, chunks, splats, guts.</summary>
+    /// <summary>Draws a GoreSim: droplets, chunks, splats, guts, and blood in the water.</summary>
     public sealed class GoreView : MonoBehaviour
     {
         const int ChunksPerMesh = 128;
@@ -11,18 +11,18 @@ namespace Chum.Rendering
 
         sealed class Kind { public Stamp Stamp; public int Count; public readonly Matrix4x4[] At = new Matrix4x4[ChunksPerMesh]; public readonly Vector4[] Look = new Vector4[ChunksPerMesh]; public readonly MaterialPropertyBlock Block = new MaterialPropertyBlock(); }
 
-        Kind[] kinds; Quads quads; MeshData guts; MeshFeed blood, splats, ropes; GoreWorld ground;
+        Kind[] kinds; Quads quads; MeshData guts, stains; MeshFeed blood, splats, ropes, ink; GoreWorld ground;
 
         public static GoreView Create(Transform parent) { var g = new GameObject("Gore"); g.transform.SetParent(parent, false); return g.AddComponent<GoreView>(); }
 
         void Awake()
         {
-            quads = new Quads(ChumGraphics.Desktop ? 4000 : 1200); blood = new MeshFeed("Blood"); splats = new MeshFeed("Splats"); ropes = new MeshFeed("Guts");
+            quads = new Quads(ChumGraphics.Desktop ? 4000 : 1200); blood = new MeshFeed("Blood"); splats = new MeshFeed("Splats"); ropes = new MeshFeed("Guts"); ink = new MeshFeed("Blood in the water");
             kinds = new Kind[GoreMeshes.Names.Length];
             for (int i = 0; i < kinds.Length; i++) { var lods = Stamp.Of(GoreMeshes.Names[i]); kinds[i] = new Kind { Stamp = lods.Length > 0 ? lods[0] : null }; }
         }
 
-        void OnDestroy() { blood?.Destroy(); splats?.Destroy(); ropes?.Destroy(); }
+        void OnDestroy() { blood?.Destroy(); splats?.Destroy(); ropes?.Destroy(); ink?.Destroy(); }
 
         /// <summary>Call every frame after sim.Update.</summary>
         public void Draw(GoreSim sim)
@@ -33,14 +33,11 @@ namespace Chum.Rendering
             if (WorldView.Latest != null)
             {
                 ground ??= new GoreWorld(WorldView.Latest); ground.State = WorldView.Latest; ground.Time = WorldView.Now;
-                GoreDraw.Splats(sim.Splats, sim.SplatCount, ground, quads); splats.Upload(quads.Mesh, everywhere); splats.Draw("Splat");
+                stains ??= GoreDraw.NewSplats(sim.Splats.Length); GoreDraw.Splats(sim.Splats, sim.SplatCount, ground, stains); splats.Upload(stains, everywhere); splats.Draw("Splat");
             }
 
-            if (sim.GutCount > 0)
-            {
-                if (guts == null || guts.Positions.Length < sim.GutPoints.Length * (Tubes.GutSides + 1)) guts = Tubes.NewGuts(sim.GutPoints.Length);
-                GoreDraw.Guts(sim.GutPoints, sim.Guts, sim.GutCount, guts); ropes.Upload(guts, everywhere); ropes.Draw("Guts", ChumGraphics.Desktop);
-            }
+            if (sim.GutCount + sim.SinewCount > 0) { guts ??= GoreDraw.NewGuts(sim); GoreDraw.Guts(sim, guts); ropes.Upload(guts, everywhere); ropes.Draw("Guts", ChumGraphics.Desktop); }
+            if (sim.Ink.StrandCount > 0) { quads.Clear(); sim.Ink.Build(quads); ink.Upload(quads.Mesh, everywhere); ink.Draw("Fx"); }
 
             foreach (var k in kinds) k.Count = 0;
             for (int i = 0; i < sim.ChunkCount; i++)

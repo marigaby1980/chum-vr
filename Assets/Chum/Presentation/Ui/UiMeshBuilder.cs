@@ -13,7 +13,7 @@ namespace Chum.Presentation
     ///            texture is below 0.5: Shape.z * smoothstep(0.05, 0.45, tex).
     ///   3 ring   d = abs(length(p) - (h.x - Shape.y / 2)) - Shape.y / 2. Fill clockwise from 12 o'clock up to Atlas.z, Edge for the rest.
     ///   4 bar    d as for a panel. Fill where p.x is left of the Atlas.z share of the width, Edge for the rest.
-    /// Everything is anti-aliased with saturate(0.5 - d / px). Atlas.w holds UiState bits; only Pulse needs the shader (it breathes).
+    /// A panel may be turned: Spin, radians, anticlockwise. Everything is anti-aliased with saturate(0.5 - d / px). Atlas.w holds UiState bits; only Pulse needs the shader (it breathes).
     /// </summary>
     public sealed class UiMeshBuilder
     {
@@ -64,7 +64,7 @@ namespace Chum.Presentation
             // The gradient belongs to the panel, so work out what it would be at the corners of the padded quad.
             float stretch = pad / e.H; var above = top + (top - bottom) * stretch; var below = bottom + (bottom - top) * stretch;
             above = Vector4.Clamp(above, Vector4.Zero, Vector4.One); below = Vector4.Clamp(below, Vector4.Zero, Vector4.One);
-            Quad(m, e.X, e.Y, -e.Depth, hw + pad, hh + pad, new Vector2(hw, hh), new Vector4(e.Radius, border, e.Glow, shape), new Vector4(0, 0, 0, 0), value, (float)e.State, below, above, edge);
+            Quad(m, e.X, e.Y, -e.Depth, hw + pad, hh + pad, new Vector2(hw, hh), new Vector4(e.Radius, border, e.Glow, shape), new Vector4(0, 0, 0, 0), value, (float)e.State, below, above, edge, e.Spin);
         }
 
         void Icon(UiMeshData m, in UiElement e)
@@ -105,17 +105,18 @@ namespace Chum.Presentation
             }
         }
 
-        static void Quad(UiMeshData m, float x, float y, float z, float hw, float hh, Vector2 half, Vector4 shape, Vector4 uv, float value, float state, Vector4 below, Vector4 above, Vector4 edge)
+        static void Quad(UiMeshData m, float x, float y, float z, float hw, float hh, Vector2 half, Vector4 shape, Vector4 uv, float value, float state, Vector4 below, Vector4 above, Vector4 edge, float spin = 0)
         {
             int v = m.VertexCount, n = m.IndexCount;
             if (v + 4 > m.Vertices.Length) Array.Resize(ref m.Vertices, Math.Max(256, m.Vertices.Length * 2));
             if (n + 6 > m.Indices.Length) Array.Resize(ref m.Indices, Math.Max(384, m.Indices.Length * 2));
+            float cos = spin == 0 ? 1 : MathF.Cos(spin), sin = spin == 0 ? 0 : MathF.Sin(spin);
             bool textured = shape.W == 1 || shape.W == 2;
             for (int i = 0; i < 4; i++)
             {
                 float sx = i == 1 || i == 2 ? 1 : -1, sy = i >= 2 ? 1 : -1; // bottom left, bottom right, top right, top left
                 ref var o = ref m.Vertices[v + i];
-                o.Position = new Vector3(x + sx * hw, y + sy * hh, z);
+                o.Position = new Vector3(x + sx * hw * cos - sy * hh * sin, y + sx * hw * sin + sy * hh * cos, z);
                 o.Local = new Vector4(sx * hw, sy * hh, half.X, half.Y);
                 o.Shape = shape;
                 o.Atlas = textured ? new Vector4(sx < 0 ? uv.X : uv.Z, sy < 0 ? uv.Y : uv.W, 0, state) : new Vector4(0, 0, value, state);

@@ -57,25 +57,31 @@ Shader "Chum/Sky"
                 return sum;
             }
 
-            /// The strike itself: one jagged path from the cloud to the sea, with three arms that leave it on the way.
-            half Strike(float3 d)
+            /// Straight pieces between random points, which is what lightning is made of. Returns place and slope.
+            float2 Zig(float y, float f, float seed) { float u = y * f, c = floor(u), a = ChumHash(float2(c, seed)), b = ChumHash(float2(c + 1, seed)); return float2(lerp(a, b, u - c) - 0.5, (b - a) * f); }
+
+            /// The strike itself: one solid jagged path out of the glowing cloud down to the sea, with arms that leave it. x core, y glow.
+            half2 Strike(float3 d)
             {
                 float2 b = normalize(_ChumFlash.xz + 1e-4);
                 float ahead = dot(d.xz, b);
                 if (ahead < 0.25) return 0;
-                float x = dot(d.xz, float2(b.y, -b.x)) / ahead, y = d.y / ahead, seed = frac(dot(_ChumFlash.xz, float2(37.7, 91.3)));
-                half light = 0;
-                for (int k = 0; k < 4; k++)
+                float x = dot(d.xz, float2(b.y, -b.x)) / ahead, y = d.y / ahead, seed = floor(frac(dot(_ChumFlash.xz, float2(37.7, 91.3))) * 89);
+                if (y > 0.80 || abs(x) > 0.9) return 0;
+                float2 way = Zig(y, 4.3, seed) * 0.26 + Zig(y, 13, seed + 3) * 0.075;
+                half2 light = 0;
+                for (int k = 0; k < 5; k++)
                 {
-                    float top = k == 0 ? 0.75 : 0.62 - 0.13 * k, foot = k == 0 ? -0.02 : top - 0.13 - 0.03 * k;
-                    if (y > top || y < foot) continue;
-                    float t = top - y, turn = k == 0 ? 0 : (k == 2 ? -0.75 : 0.6) * t;
-                    float path = (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 0.55 + seed, seed * 5), 0).r - 0.5) * 0.42
-                        + (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 2.9 + seed, seed * 3 + k * 0.21), 0).g - 0.5) * 0.09
-                        + (SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(y * 9.0, seed + k * 0.37), 0).a - 0.5) * 0.022 + turn;
-                    float off = abs(x - path);
-                    half thin = k == 0 ? 1 : saturate(1 - t / (top - foot));
-                    light += (smoothstep(0.0050, 0.0008, off / (0.35 + 0.65 * thin)) * 9 + 0.10 * exp(-off * 42)) * (k == 0 ? 1 : 0.6 * thin);
+                    float top = k == 0 ? 0.80 : 0.50 - 0.095 * k, foot = k == 0 ? -0.05 : top - 0.10 - 0.05 * ChumHash(float2(seed, k)), t = top - y;
+                    if (t < 0 || y < foot) continue;
+                    float lean = k == 0 ? 0 : (k & 1) ? 0.95 : -0.80;
+                    float2 path = way + Zig(y, 47, seed + 7 + k) * 0.018 + float2(lean * t, -lean);
+                    // Measured across the path, not along the horizon: the line keeps its width where it runs level.
+                    float off = abs(x - path.x) / sqrt(1 + path.y * path.y);
+                    half thin = k == 0 ? 1 : 0.62 * saturate(1.25 - t / (top - foot)), born = k == 0 ? smoothstep(0.62, 0.44, y) : 1;
+                    float wide = 0.0034 * thin + 0.0004;
+                    light.x += smoothstep(wide * 1.5, wide * 0.75, off) * thin * born;
+                    light.y += (0.42 * exp(-off * 60) + 0.13 * exp(-off * 13)) * thin * (0.35 + 0.65 * born) * saturate(t * 6);
                 }
                 return light;
             }
@@ -96,7 +102,8 @@ Shader "Chum/Sky"
                     else
                     {
                         float3 at = _WorldSpaceCameraPos + d * s;
-                        ChumMedium(at - float3(0, 40, 0) + float3(d.x, 0, d.z) * 30, 0, through, add);
+                        float3 deep = _WorldSpaceCameraPos + d * (s * (height + 40) / height);
+                        ChumMedium(float3(deep.x, min(deep.y, _ChumEye.x - 40), deep.z), _ChumEye.x, through, add);
                         // Past the last ring of the sea mesh there is no surface left to add its mirror, so add it here.
                         half far = saturate((s - 2150) / 200);
                         half3 seen, air;
@@ -130,15 +137,14 @@ Shader "Chum/Sky"
                         c = lerp(c, c + face * 1.55, disc * show);
                         c += half3(0.42, 0.55, 0.78) * (show * (0.10 * exp(-am * 13) + 0.05 * exp(-am * 3.5))) * _ChumTime.w;
                     }
-                    // Just off the sharpest mip: that melts the sampling pattern of the bake.
                     #if defined(CHUM_QUEST)
-                    half4 cloud = ChumCloudLayer(d, 1.0);
+                    half4 cloud = ChumCloudLayer(d, 0);
                     #else
-                    half4 cloud = ChumCloudLayer(d, 0.9);
+                    half4 cloud = ChumCloudLayer(d, 0);
                     #endif
                     half silver = exp(-ang * 5) * saturate(cloud.a * (1 - cloud.a) * 4);
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
-                    if (_ChumFlash.w > 0.01) c += ChumFlashGlow(d) + half3(0.80, 0.86, 1.2) * (_ChumFlash.w * Strike(d));
+                    if (_ChumFlash.w > 0.01) { half2 bolt = Strike(d); c += ChumFlashGlow(d) + _ChumFlash.w * (half3(0.86, 0.92, 1.1) * bolt.x * 9 + half3(0.42, 0.60, 1.25) * bolt.y); }
                     // The same haze as everything else, seen all the way out.
                     half3 through, air;
                     ChumMedium(_WorldSpaceCameraPos + d * 14000, 0, through, air);

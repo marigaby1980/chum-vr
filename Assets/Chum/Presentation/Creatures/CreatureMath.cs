@@ -76,6 +76,27 @@ namespace Chum.Presentation
             return Lerp(Hash(i * 7919 + seed * 104729), Hash((i + 1) * 7919 + seed * 104729), u) * 2 - 1;
         }
 
+        /// <summary>The shortest turn that takes one unit vector to another.</summary>
+        public static Quaternion FromTo(Vector3 a, Vector3 b)
+        {
+            float d = Vector3.Dot(a, b); if (d < -0.9999f) return About(Perp(MathF.Abs(a.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX, a, Vector3.UnitZ), MathF.PI);
+            var c = Vector3.Cross(a, b); return Quaternion.Normalize(new Quaternion(c, 1 + d));
+        }
+
+        /// <summary>
+        /// A two-bone limb whose joint turns about a point p outside the bones, on the side the joint points to. u, f: directions of
+        /// the bones; overU, overF: at right angles to them, on that same side. The first bone ends at from + u * a, the second starts
+        /// (overU - overF) * p away from there. Out of reach the limb is straight and both bones grow by the factor stretch.
+        /// </summary>
+        public static void Hinge(Vector3 from, Vector3 to, float a, float b, float p, Vector3 pole, out Vector3 u, out Vector3 f, out Vector3 overU, out Vector3 overF, out float stretch)
+        {
+            var d = to - from; float l = d.Length(), reach = (a + b) * 0.9995f; var dir = Norm(d, -Vector3.UnitY); var side = Perp(pole, dir, Vector3.UnitY); stretch = 1;
+            if (l > reach) { stretch = l / (a + b); u = f = dir; overU = overF = side; return; }
+            float A = MathF.Sqrt(a * a + p * p), B = MathF.Sqrt(b * b + p * p), first = MathF.Atan2(p, a); l = MathF.Max(l, MathF.Abs(A - B) + 1e-3f);
+            float fold = MathF.PI - first - MathF.Atan2(p, b) - MathF.Acos(Math.Clamp((A * A + B * B - l * l) / (2 * A * B), -1, 1)), x = MathF.Acos(Math.Clamp((A * A + l * l - B * B) / (2 * A * l), -1, 1)) - first, y = x - fold, cx = MathF.Cos(x), sx = MathF.Sin(x), cy = MathF.Cos(y), sy = MathF.Sin(y);
+            u = dir * cx + side * sx; f = dir * cy + side * sy; overU = side * cx - dir * sx; overF = side * cy - dir * sy;
+        }
+
         /// <summary>Middle joint of a two-bone limb. When the target is out of reach both bones grow by the same share, so the end always lands on it.</summary>
         public static Vector3 Elbow(Vector3 from, Vector3 to, float a, float b, Vector3 pole, out Vector3 bend, out float stretch)
         {

@@ -62,7 +62,8 @@ public class CreatureTests
         for (int i = 0; i <= 40; i++)
         {
             float x = .2f + i * .03f; p.Pose = new PlayerPose { Head = new Vector3(0, 60, 0), HeadRot = Quaternion.Identity, HandLRot = Quaternion.Identity, HandRRot = Quaternion.Identity, HandL = new Vector3(-.14f - x * .7f, 59.8f, x * .7f), HandR = new Vector3(.3f, 59.6f, .3f) }; for (int k = 0; k < 30; k++) a.Update(p, w, i + k / 72.0, 1 / 72f, false);
-            float l = Vector3.Distance(a.Pose[u].Position, a.Pose[f].Position) + Vector3.Distance(a.Pose[f].Position, a.Pose[h].Position); Assert.True(l < L1 + L2 + .001f || x > .72f, $"stretched at {x}"); Assert.True(l > L1 + L2 - .001f, $"shrank at {x}");
+            // the forearm turns about the outer side of the elbow, so its bone starts up to 6 cm from where the upper arm ends
+            Vector3 elbow = World(a, u, s.BindPosition[f]), start = World(a, f, s.BindPosition[f]), wrist = World(a, h, s.BindPosition[h]); float gap = Vector3.Distance(elbow, start); Assert.True(gap < .0605f || x > .72f, $"the elbow comes apart at {x}: {gap}"); Assert.True(MathF.Abs(Vector3.Distance(start, wrist) - L2) < .001f || x > .72f, $"stretched at {x}"); Assert.True(Vector3.Distance(World(a, u, s.BindPosition[u]), wrist) < L1 + L2 + .001f || x > .72f, $"too long at {x}");
         }
     }
 

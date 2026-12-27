@@ -54,13 +54,14 @@ half3 ChumSkyColor(float3 d)
     return SAMPLE_TEXTURE2D_LOD(_ChumSkyTex, sampler_LinearClamp, uv * (float2(63, 47) / float2(64, 48)) + 0.5 / float2(64, 48), 0).rgb;
 }
 
-/// Lightning on the underside of the clouds: bright veins between dark billows, strongest round the strike.
+/// Lightning inside the clouds: the patch the strike comes out of glows from within, the rest of the ceiling answers faintly.
 half3 ChumFlashGlow(float3 d)
 {
-    half close = pow(saturate(dot(d, _ChumFlash.xyz)), 7);
+    float2 b = normalize(_ChumFlash.xz + 1e-4);
+    half close = pow(saturate(dot(d, normalize(float3(b.x, 0.50, b.y)))), 12);
     float2 q = d.xz / (max(d.y, 0) + 0.22);
     half n = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.085 + _ChumFlash.xz, 0).r * 0.66 + SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.31, 0).g * 0.34;
-    return half3(0.60, 0.74, 1.15) * (_ChumFlash.w * (0.03 + 0.85 * close) * (0.16 + 1.25 * smoothstep(0.32, 0.74, n)));
+    return half3(0.60, 0.74, 1.15) * (_ChumFlash.w * (0.05 + 1.25 * close) * (0.20 + 1.25 * smoothstep(0.30, 0.74, n)));
 }
 
 /// Cloud layer: colour already multiplied by how much of it there is, and what still shines through. blur is a mip level.
@@ -69,6 +70,30 @@ half4 ChumCloudLayer(float3 d, float blur)
     float2 uv = float2(atan2(d.x, d.z) * (0.5 * INV_PI) + 0.5, sqrt(saturate(atan2(d.y, max(length(d.xz), 1e-4)) * (2 * INV_PI))));
     half4 c = SAMPLE_TEXTURE2D_LOD(_ChumClouds, sampler_LinearRepeat, float2(uv.x, clamp(uv.y, 0.02, 0.985)), blur);
     return lerp(half4(0, 0, 0, 1), c, saturate(d.y * 60));
+}
+
+/// Cold light of a strike on a surface: from the lit ceiling, hard from the side of the bolt, and along the edges of
+/// whatever stands between it and the eye, which is what makes a crew stand out against the night.
+half3 ChumFlashOn(half3 n, half3 V)
+{
+    half3 from = _ChumFlash.xyz;
+    half side = saturate(dot(n, from) * 0.8 + 0.2), rim = pow(1 - saturate(dot(n, V)), 3) * saturate(0.35 - 0.65 * dot(V, from));
+    return half3(0.66, 0.84, 1.28) * (_ChumFlash.w * (0.22 + 0.30 * saturate(n.y) + 1.9 * side * side + 4.5 * rim));
+}
+
+/// Raindrops landing on something level: rings that widen and die. xy slope, z white.
+half3 ChumRainRings(float2 xz)
+{
+    half3 sum = 0;
+    for (int k = 0; k < 2; k++)
+    {
+        float2 p = xz * (k == 0 ? 3.1 : 4.7) + k * 17.3, cell = floor(p);
+        float h = ChumHash(cell + k * 31), beat = CHUM_TIME * (1.6 + 0.7 * h) + h * 9, turn = floor(beat), t = beat - turn;
+        float2 v = p - cell - 0.3 - 0.4 * float2(ChumHash(cell + turn * 1.7), ChumHash(cell - turn * 2.3));
+        float r = length(v), wave = exp(-pow((r - t * 0.30) * 24, 2)) * (1 - t);
+        sum += half3(v / max(r, 0.01) * wave, wave * 0.35 + exp(-r * r * 700) * saturate(1 - t * 5));
+    }
+    return sum;
 }
 
 half3 ChumAmbient(half3 n)
@@ -81,7 +106,28 @@ half3 ChumAmbient(half3 n)
 }
 
 // ---------------------------------------------------------------- what the eye looks through
-/// Red water between two points: how much light gets through it, and how much red it adds.
+/// Light under water comes from above, so the sea itself glows towards the surface, most of all round the bent sun, and
+/// darkens below: that is how a swimmer knows which way is up. One factor for everything seen in a direction, so that open
+/// water, the far bed and the surface all fade into the same colour.
+half ChumUpGlow(float3 d, float s)
+{
+    float2 h = _MainLightPosition.xz * 0.752;
+    float3 bent = float3(h.x, sqrt(1 - dot(h, h)), h.y);
+    float up = d.y * 0.5 + 0.5;
+    half k = 0.40 + 0.34 * up + 2.6 * up * up * up + 1.1 * pow(saturate(dot(d, bent)), 5);
+#if defined(CHUM_DESKTOP)
+    // Beams that spread from the sun far out into the blue.
+    float3 x = normalize(cross(bent, float3(0.31, 0, 0.95))), y = cross(x, bent);
+    float2 p = float2(dot(d, x), dot(d, y));
+    half n = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, p / max(length(p), 0.05) * 0.40 + CHUM_TIME * 0.005, 0).r;
+    k *= 1 + (n - 0.45) * 1.0 * saturate(0.8 + d.y * 1.6) * (1 - exp(-s * 0.09));
+#endif
+    // The glow belongs to the far water. What is close stays clear and keeps its colours.
+    return lerp(0.55, k, 1 - exp(-s * 0.20));
+}
+
+/// Blood that has mixed with the water, between two points: how much light gets through it, and how much red it adds. From inside the
+/// water it is only a gloom round a kill, because the strands of Chum/Fx show the blood itself; from above it is all there is to see.
 void ChumBloodFog(float3 from, float3 d, float s, float start, inout half3 through, inout half3 add)
 {
     int n = (int)_ChumBloodCount.x;
@@ -99,8 +145,9 @@ void ChumBloodFog(float3 from, float3 d, float s, float start, inout half3 throu
         float3 p = q / r;
         float2 uv = (abs(d.y) > 0.6 ? p.xz : float2(p.x + p.z, p.y * 1.4)) * 0.23 + _ChumBloodInk[i].xy * 0.37;
         half2 w = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, uv + CHUM_TIME * 0.006, 0).rb;
-        x *= 0.78 + 1.6 * w.x * w.x + 0.45 * (1 - w.y);
-        float soft = saturate(1 - x); soft = soft * soft * (3 - 2 * soft);
+        x *= 0.85 + 1.2 * w.x * w.x + 0.35 * (1 - w.y);
+        // Falls off from the middle on, so that the cloud has no edge to see.
+        float soft = ChumSq(saturate(1 - x));
         float reach = r * sqrt(max(0, 1 - min(x, 1)));
         float chord = max(0, min(s, t + reach) - max(0, t - reach));
         float here = _ChumBloodInk[i].w * soft * chord * (0.75 + 0.5 * w.y) / sqrt(0.35 + r);
@@ -108,13 +155,25 @@ void ChumBloodFog(float3 from, float3 d, float s, float start, inout half3 throu
         tau += here; lit += here * exp(-_ChumWaterFade.rgb * max(0, start - d.y * t));
     }
     if (tau <= 0) return;
-    half3 light = _ChumWaterGlow.w * lit / tau;
-    // Never quite opaque: teeth and limbs in the red are worse than a red wall.
-    tau = 2.0 * (1 - exp(-tau * 0.75));
-    half3 passing = exp(-tau * half3(0.42, 1.25, 1.10));
-    half3 red = half3(0.30, 0.010, 0.011) * light * (1 - passing);
+    float3 light = _ChumWaterGlow.w * lit / tau;
+    // Under water it mostly darkens: every bit of red light added over blue would show as violet.
+    light.r = lerp(light.r, light.g, 0.5) * (start > 0 ? 0.30 : 1);
+    tau = start > 0 ? 0.42 * (1 - exp(-tau * 0.8)) : 3.2 * (1 - exp(-tau * 1.1));
+    // It swallows blue before anything else: red over blue that is still there would be violet.
+    half3 passing = exp(-tau * half3(0.35, 1.05, 1.70));
+    half3 red = half3(0.26, 0.012, 0.007) * light * (1 - passing.b);
     add = add * passing + red * (0.35 + 0.65 * exp(-tau * 0.5));
     through *= passing;
+}
+
+/// Red light is the first thing water takes away, and with it all that makes flesh look like flesh. Eyes and cameras make up for that,
+/// so raw things get part of it back: what to add to their colour for this much depth.
+half3 ChumRaw(half3 albedo, half3 n, float depth)
+{
+    if (depth <= 0) return 0;
+    half3 gone = 1 - exp(-_ChumWaterFade.rgb * depth);
+    half light = ChumLum(ChumAmbient(half3(0, 1, 0))) * 0.75 + ChumLum(_MainLightColor.rgb) * (0.16 + 0.20 * saturate(n.y));
+    return albedo * half3(1, 0.55, 0.5) * gone * light * exp(-0.05 * depth);
 }
 
 /// Everything between the eye and P as "colour * through + add". water = height of the surface above or below P.
@@ -137,12 +196,14 @@ void ChumMedium(float3 P, float water, out half3 through, out half3 add)
             float2 h = d.xz * 0.752;
             up = -sqrt(1 - dot(h, h));
             s = below / -up; dir = float3(h.x, up, h.y); from = P - dir * s;
+            // The air ends at the surface. Counted on down to the sea bed, its haze would lay a pale ghost of the bottom under the waves.
+            dist *= -eyeBelow / (below - eyeBelow);
         }
         float3 c = _ChumWaterAbsorb.rgb, k = _ChumWaterFade.rgb, e = c - k * up;
         e = abs(e) < 1e-3 ? 1e-3 : e;
         // For an eye in the water red lives on for a few metres longer than it should: blood has to stay red.
         through = exp(-c * (eyeBelow > 0 ? float3(s * s / (s + 2.5), s, s) : float3(s, s, s)));
-        add = _ChumWaterGlow.rgb * exp(-k * start) * (1 - exp(-e * s)) / e;
+        add = _ChumWaterGlow.rgb * exp(-k * start) * (1 - exp(-e * s)) / e * (eyeBelow > 0 ? ChumUpGlow(d, s) : 1);
         #if defined(CHUM_DESKTOP)
         // Lures and lanterns light up the water round them.
         int n = (int)_ChumLightCount.x;
@@ -226,6 +287,8 @@ half3 ChumLight(ChumSurface s, float3 P, half3 V, float water)
     if (depth > 0)
     {
         half3 k = exp(-_ChumWaterFade.rgb * depth);
+        // Wet skin hardly mirrors in water, which bends light nearly as much as it does itself.
+        f0 *= 0.3;
         sun *= k * ChumCaustics(P, depth);
         // Down here light comes from the bright ceiling above and a little from the water all round.
         sky = lerp(sky, ChumAmbient(half3(0, 1, 0)), 0.5) * k * (0.84 + 0.30 * s.normal.y);
@@ -238,7 +301,7 @@ half3 ChumLight(ChumSurface s, float3 P, half3 V, float water)
     half back = saturate(-nl * 0.85 + 0.15) + pow(saturate(dot(-V, half3(L))), 6) * 0.7;
     c += s.albedo * sun * (s.translucency * back);
 
-    half3 around = sky + _ChumFlash.w * half3(0.9, 1.1, 1.5) * (0.25 + 2.2 * saturate(dot(s.normal, half3(_ChumFlash.xyz)))) * (depth > 0 ? exp(-0.12 * depth) : 1);
+    half3 around = sky + ChumFlashOn(s.normal, V) * (depth > 0 ? exp(-0.12 * depth) : 1);
     half gloss = s.occlusion * s.occlusion;
     half3 fr = f0 + (max(1 - pr, f0) - f0) * pow(1 - nv, 5);
     c += diffuse * around * s.occlusion + s.albedo * around * (s.translucency * 0.35 * s.occlusion) + mirror * fr * lerp(gloss, 1, saturate(gloss + nv - 0.4)) * (1 - 0.35 * pr);
@@ -263,6 +326,8 @@ half3 ChumFinish(half3 c)
 {
 #if defined(CHUM_QUEST)
     c = max(c, 0) * 0.92;
+    // Film loses its colour in the highlights. Without that a low sun, which has no blue left, burns the horizon lemon yellow.
+    c += max(ChumLum(c) - 0.8, 0) * 0.20;
     c = (c * (2.35 * c + 0.03)) / (c * (2.30 * c + 0.72) + 0.14);
 #endif
     return c;

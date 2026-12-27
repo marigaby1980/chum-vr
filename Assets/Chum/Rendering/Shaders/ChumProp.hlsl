@@ -42,7 +42,8 @@ float3 PropPosition(Attributes i, out float water)
 {
     float3 P = TransformObjectToWorld(i.positionOS.xyz), root = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
     water = abs(P.y) < 6 || P.y < 0 ? ChumWaterHeight(P.xz) : 0;
-    float sway = i.color.a * _Surface.y * saturate(length(UNITY_MATRIX_M._m00_m10_m20));    // a model shrunk into a pack slot sways less
+    // Models shrunk into a pocket on a board hang still: even a small sway would swing them out of it.
+    float sway = i.color.a * _Surface.y * smoothstep(0.5, 1, length(UNITY_MATRIX_M._m00_m10_m20));    // a model shrunk into a pack slot sways less
     return sway > 0.001 ? ChumSway(P, root, sway, water) : P;
 }
 
@@ -85,8 +86,10 @@ half4 PropFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     s.metallic = m.r; s.smoothness = m.a;
     s.occlusion = m.g * saturate(0.25 + 0.75 * ChumLum(i.color.rgb));
     // Glow glands are modelled in the bone texture, tinted teal; _Glow.w says how awake they are.
-    half gland = step(abs(layer - 10), 0.5) * saturate((i.color.b - i.color.r) * 1.7);
-    s.emission = _Glow.rgb + a.rgb * half3(0.16, 1.0, 0.82) * (gland * (0.55 + 5.5 * _Glow.w));
+    // Lit inside a lantern it burns with the one flame colour that WorldLook gives every lantern; loose it stays teal.
+    half gland = step(abs(layer - 10), 0.5) * saturate((i.color.b - i.color.r) * 1.7), lit = saturate(_Glow.w * 8 - 3.6);
+    s.albedo = lerp(s.albedo, half3(0.60, 0.36, 0.16), gland * lit);
+    s.emission = _Glow.rgb + a.rgb * lerp(half3(0.16, 1.0, 0.82), half3(0.42, 0.115, 0.015), lit) * (gland * (0.55 + 5.5 * _Glow.w));
     s.translucency = _Surface.w;
 #if defined(CHUM_LEAF)
     s.albedo *= lerp(half3(1, 1, 1), half3(1.22, 1.06, 0.62), ChumSq(shade));
@@ -99,6 +102,14 @@ half4 PropFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     half open = (1 - s.metallic) * (1 - s.smoothness * 0.6);
     s.albedo *= 1 - 0.42 * wet * open;
     s.smoothness = lerp(s.smoothness, max(s.smoothness, 0.82 - 0.25 * (1 - m.b)), wet);
+    half4 patches = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, P.xz * 0.7 + P.y * 0.9);
+    // Where the sea keeps slapping it, wood is black and slimy: a ragged band that ends a hand above the water.
+    half soaked = smoothstep(0.15, 0.03, over + (patches.r - 0.5) * 0.12) * step(-1.5, over) * open;
+    s.albedo *= lerp(1, half3(0.30, 0.34, 0.27), soaked); s.smoothness = max(s.smoothness, 0.86 * soaked);
+    // From below, hulls and piles are dark shapes against the bright surface.
+    s.occlusion *= lerp(1, saturate(n.y * 0.7 + 0.42), saturate(-over * 6));
+    half drops = saturate(_ChumTime.z * 2.5 - 1.25) * saturate(n.y * 1.6 - 0.5) * step(0, over) * saturate(1.3 - distance(P, _WorldSpaceCameraPos) * 0.09);
+    if (drops > 0.01) { half3 ring = ChumRainRings(P.xz * 1.3); s.normal = normalize(s.normal + half3(ring.x, 0, ring.y) * (0.5 * drops)); s.albedo = lerp(s.albedo, 0.75, saturate(ring.z * drops * 0.8)); }
 
     // Blood runs into the low places first.
     half blood = _Surface.z;

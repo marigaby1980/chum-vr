@@ -11,10 +11,13 @@ def post(x, z, y0, y1, r, lean=(0, 0), **k): return pole([(x, y0, z), (x + lean[
 def _logs(r=.150, y=-.152, sides=8, n=3, hurt=False, xs=(-.6, -.3, 0, .3, .6)):
     o = []
     for i, x in enumerate(xs):
-        a, b = .757 + rnd(0, .05), .757 + rnd(0, .05); q = r * rnd(.99, 1.05); m = log([(x + j(.006), y + j(.006), -a), (x + j(.012), y - rnd(0, .01), 0), (x + j(.006), y + j(.006), b)], q, r * rnd(.99, 1.04), n, sides, BARK, lump=.035, bevel=.13).tint(aged(.74))
-        if hurt and i in (1, 4): z = (.10, -.28)[i == 4]; d = (1, -1)[i == 4]; m = splinter(log([(x, y, -a * d), (x + .01, y - .02, z * d + d * .02)], q, q * .95, 2, sides, BARK, bevel=.1).tint(.8), (0, 0, d), .2)
-        o.append(m)
+        a, b = .757 + rnd(0, .05), .757 + rnd(0, .05); q = r * rnd(.99, 1.05); m = log([(x + j(.006), y + j(.006), -a), (x + j(.012), y - rnd(0, .01), 0), (x + j(.006), y + j(.006), b)], q, r * rnd(.99, 1.04), n, sides, lump=.045, bevel=.13)
+        if hurt and i in (1, 4): z = (.10, -.28)[i == 4]; d = (1, -1)[i == 4]; m = splinter(log([(x, y, -a * d), (x + .01, y - .02, z * d + d * .02)], q, q * .95, 2, sides, bevel=.1).tint(.8), (0, 0, d), .2)
+        o.append(join(barked(m), knots([(x, y, -.62), (x, y, .62)], q, q, pick(1, 2, 2) if not hurt or i not in (1, 4) else 0)).tint(aged(.70)).tint(tide))
     return o
+
+
+def tide(V): """Soaked and a little green where the sea keeps reaching."""; g = smooth(-.15, -.29, V[:, 1] + .05 * fbm(V * 2.3, 1, 2))[:, None]; return 1 - g * (1 - np.array([.70, .74, .62]))
 
 
 def _float(hurt=False):
@@ -81,7 +84,7 @@ def _():
     o = [ball(.36, 12, 4, ROCK, .16).tint(.30).move(0, .01, 0)]
     for i in range(9): a = i / 9 * 2 * np.pi + j(.12); s = rnd(.085, .115); o.append(stone((s * 1.15, s * .8, s), 46).rot(j(20), rnd(0, 360), j(20)).tint(rnd(.7, 1)).move(np.sin(a) * .37, s * .42, np.cos(a) * .37))
     for i in range(5): # leaning in, burnt black at the heart
-        a = i / 5 * 2 * np.pi + j(.25); p = np.array([np.sin(a), 0, np.cos(a)]); m = pole([p * .30 + [0, .06, 0], p * .13 + [0, .15, 0], -p * .04 + [0, .25 + j(.02), 0]], .038, .030, 3, 7, skin=BARK); o.append(m.tint(lambda V: (.06 + .94 * smooth(.10, .26, np.hypot(V[:, 0], V[:, 2])))[:, None] * np.ones(3)))
+        a = i / 5 * 2 * np.pi + j(.25); p = np.array([np.sin(a), 0, np.cos(a)]); m = pole([p * .30 + [0, .06, 0], p * .13 + [0, .15, 0], -p * .04 + [0, .25 + j(.02), 0]], .038, .030, 3, 7); o.append(barked(m).tint(lambda V: (.06 + .94 * smooth(.10, .26, np.hypot(V[:, 0], V[:, 2])))[:, None] * np.ones(3)))
     for k in range(6 if not far() else 2): o.append(stone((.035, .025, .03), 14).dye("#17161D" if k % 3 else "#C2502A").move(j(.14), .06, j(.14)))
     for s in (-1, 1): # forked sticks and the spit
         o += [pole([(s * .45, -.03, 0), (s * .44, .30, .01), (s * .445, .50, 0)], .021, .017, 2, 6), pole([(s * .445, .41, 0), (s * .45, .47, .035 * s), (s * .46, .54, .05 * s)], .013, .009, 1, 5)]
@@ -123,7 +126,7 @@ def _():
     # bellows: two boards and a pleated hide between
     pr = np.array([(np.cos(a) * (.10 if np.cos(a) > 0 else .17), np.sin(a) * .115) for a in np.arange(10) * np.pi / 5]); fold = [join([sweep([(0, 0, 0), (0, .11, 0)], shrink(pr, .015), HIDE, HIDE, Z, 1, crease=60)] + [sweep([(0, .018 + k * .036, 0), (0, .034 + k * .036, 0)], shrink(pr, -.012), HIDE, HIDE, Z, 1, 0, .006, crease=60) for k in range(3)])]
     b = join([slab(pr, .022, .004, PLANK).rot(-90), slab(pr, .022, .004, PLANK).rot(-90).move(0, .125, 0)] + fold + [pole([(-.15, .125, 0), (-.34, .14, 0)], .015, n=1, sides=6), pole([(.08, .06, 0), (.24, .045, 0)], .02, .013, 1, 7, skin=IRON, cap=IRON)]); o.append(b.rot(0, -8, 4).move(-.60, .20, -.02).tint(.95)); o += [stone((.12, .10, .10), 40).move(-.60, .09, -.02).tint(.8)]
-    bl = log([(.62, -.01, .20), (.62, .25, .20)], .125, .118, 1, 10, BARK); an = join([slab([(-.10, 0), (.10, 0), (.105, .045), (-.07, .045), (-.17, .03), (-.17, .012)], .09, .008, IRON).move(0, .035, 0), slab([(-.06, 0), (.06, 0), (.05, .04), (-.05, .04)], .075, .006, IRON)]).rot(0, 25).move(.62, .25, .20); o += [bl, an]
+    bl = log([(.62, -.01, .20), (.62, .25, .20)], .125, .118, 1, 10); bl = barked(bl); an = join([slab([(-.10, 0), (.10, 0), (.105, .045), (-.07, .045), (-.17, .03), (-.17, .012)], .09, .008, IRON).move(0, .035, 0), slab([(-.06, 0), (.06, 0), (.05, .04), (-.05, .04)], .075, .006, IRON)]).rot(0, 25).move(.62, .25, .20); o += [bl, an]
     return {"": join(o), "col": [hull(np.array([(np.sin(a) * r, y, np.cos(a) * r - .05) for a in np.arange(10) * .628 for r, y in ((.53, 0), (.46, .45), (.17, .75), (.13, 1.0))]), 60), crate((-.78, 0, -.14), (-.46, .36, .1)), crate((.49, 0, .07), (.75, .33, .33))]}
 
 
@@ -137,12 +140,16 @@ def _():
     for sx in (-1, 1):
         for sz in (-1, 1): p = pole([(sx * (hw - .012), 0, sz * (hd - .008)), (sx * (hw - .012), H + .005, sz * (hd - .008))], .029, n=1, sides=7); o.append(p); o += [wrap([p], (sx * (hw - .012), y, sz * (hd - .008)), Y, .0065, 3, .05, 8) for y in ((.07, .29) if not far() else ())]
         o.append(rope([(sx * (hw + .015), .25, -.10), (sx * (hw + .05), .15, -.06), (sx * (hw + .055), .13, .05), (sx * (hw + .015), .25, .10)], .012, 8)); o += [ball(.022, 6, 3, ROPE).move(sx * (hw + .006), .25, s * .10) for s in (-1, 1)] if not far() else []
+    for x in (-.33, .33):
+        for sz in (-1, 1):
+            o.append(sweep([(x, .030, sz * (hd + .0045)), (x, H - .004, sz * (hd + .0045))], oblong(.055, .011, .003), IRON, IRON, Z * sz)); o += [rivet((x, y, sz * (hd + .0100)), Z * sz, .010) for y in (.075, .185, .310)] if not far() else []
     # the lid: five staves over two arched battens, hinged on rope at the back
     L = []; R = hd + .012; arc = lambda a, r=1.0: np.array([0, np.sin(a) * .15 * r + .012, R + np.cos(a) * -R * r]); av = np.linspace(.10, np.pi - .10, 6)
     for a, b in zip(av[:-1], av[1:]): p, q = arc(a), arc(b); m = (p + q) / 2; n = unit(np.cross(X, q - p)); n = n * np.sign(n[1]); L.append(plank(m - X * (hw + .018 + j(.008)), m + X * (hw + .018 + j(.008)), np.linalg.norm(q - p) - .004, .024, up=n).tint(col()))
-    for x in (-.33, .33): L.append(sweep([arc(a) * [1, 1, 1] + [x, .0, 0] + unit(np.array([0, np.sin(a) * 2, -np.cos(a)])) * .016 for a in np.linspace(.06, np.pi - .06, seg(9, 4))], oblong(.055, .010, .003), IRON, IRON, X)); L += [rivet(arc(a) + [x, .0, 0] + unit(np.array([0, np.sin(a) * 2, -np.cos(a)])) * .021, (0, np.sin(a) * 2, -np.cos(a)), .010) for a in (.35, 1.1, 2.0, 2.8)] if not far() else []
+    Q = np.array([arc(a) for a in av]); e = unit(np.diff(Q, axis=0)); up_ = np.cross(X, e); up_ = up_ * np.sign(up_[:, 1:2] + 1e-9); corner = unit(np.concatenate([up_[:1], up_[1:] + up_[:-1], up_[-1:]])); lie = Q + corner * .0165  # on the staves, not on the arc they stand for
+    for x in (-.33, .33): L.append(sweep(np.concatenate([[[x, .004, lie[0, 2] - .004]], lie + [x, 0, 0], [[x, .004, lie[-1, 2] + .004]]]), oblong(.055, .010, .003), IRON, IRON, Y - Z)); L += [rivet((Q[k] + Q[k + 1]) / 2 + up_[k] * .0215 + [x, 0, 0], up_[k], .010) for k in range(5)] if not far() else []
     for sx in (-1, 1): L.append(slab([(-hd + .02, 0), (hd - .02, 0), (hd * .72, .09), (hd * .3, .135), (-hd * .3, .135), (-hd * .72, .09)], .02, .003, PLANK).rot(0, 90).move(sx * (hw - .03), .004, R))
-    L.append(rope([(-.07, .06, D + .025), (-.05, .02, D + .055), (.05, .02, D + .055), (.07, .06, D + .025)], .011, 6)); hinge = [rope([(x, H - .05, -hd - .012), (x, H + .02, -hd - .022), (x, H + .06, -hd + .03)], .012, 3) for x in (-.33, .33)]
+    L.append(rope([(-.07, .06, D + .025), (-.05, .02, D + .055), (.05, .02, D + .055), (.07, .06, D + .025)], .011, 6)); hinge = [rope([(x, H - .05, -hd - .012), (x, H + .02, -hd - .022), (x, H + .06, -hd + .03)], .012, 3) for x in (-.21, .21)]
     return {"": join(o + hinge), "lid": (join(L), (0, H, -hd - .012)), "col": [crate((-hw - .02, 0, -hd - .02), (hw + .02, H + .15, hd + .03))]}
 
 

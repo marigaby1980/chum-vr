@@ -21,6 +21,7 @@ namespace ShotDump
         readonly Dictionary<int, int> flames = new Dictionary<int, int>();
         int nextId = 1;
         public int NewId() => nextId++;
+        public int LastId => nextId - 1;
 
         // ------------------------------------------------------------------ setting a scene
         public RaftState Raft(Vector3 at, float yaw, CellKind kind, params (int x, int z)[] cells)
@@ -31,7 +32,7 @@ namespace ShotDump
         }
 
         /// <summary>Lays a raft on the waves the way buoyancy would.</summary>
-        public void Float(RaftState r, float yaw, float freeboard = 0.20f)
+        public void Float(RaftState r, float yaw, float freeboard = 0.12f)
         {
             float h = Tuning.CellSize / 2, y = 0; Vector3 side = Vector3.Zero, ahead = Vector3.Zero; int n = 0;
             var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
@@ -94,6 +95,7 @@ namespace ShotDump
             {
                 World.Time = Now - (n - i) * (double)dt; script?.Invoke((float)(World.Time - Now));
                 Animate(dt);
+                Fx.Shed(World, World.Time, dt, (m, q) => AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), q) : m.Position);
                 Fx.Step(dt, World.Time, World.Storm01, World.WindHeading, World.WindSpeed);
                 StepGore(dt); Visor.Step(dt);
             }
@@ -153,6 +155,9 @@ namespace ShotDump
 
         static Dictionary<string, object> Awake(float glow) => new Dictionary<string, object> { ["values"] = new Dictionary<string, object> { ["_Glow"] = new[] { 0f, 0, 0, glow } } };
 
+        /// <summary>A blade that has just been used.</summary>
+        static readonly Dictionary<string, object> Bloody = new Dictionary<string, object> { ["values"] = new Dictionary<string, object> { ["_Surface"] = new[] { 0.4f, 1, 0.62f, 0 } } };
+
         Vector3 PlaceOf(WorldItemState i) => i.Frame == AnchorKind.Monster && World.Monsters.TryGetValue(i.FrameId, out var m) && AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), i.Position) : World.WorldPosition(i);
 
         void Items()
@@ -167,8 +172,8 @@ namespace ShotDump
                 {
                     var stack = h == 0 ? p.HeldL : p.HeldR; if (stack.IsEmpty) continue;
 #if CREATURES
-                    ApeHands.ItemPose(h == 0, h == 0 ? p.Pose.HandL : p.Pose.HandR, h == 0 ? p.Pose.HandLRot : p.Pose.HandRRot, out var at, out var rot);
-                    Rigid(ItemTable.Get(stack.Id).Model, Place(at, rot), 0, null, stack.Id == ItemId.Lantern ? Awake(1) : stack.Id == ItemId.GlowGland ? Awake(0.4f) : null);
+                    ApeHands.ItemPose(h == 0, h == 0 ? p.Pose.HandL : p.Pose.HandR, h == 0 ? p.Pose.HandLRot : p.Pose.HandRRot, stack.Id, out var at, out var rot);
+                    Rigid(ItemTable.Get(stack.Id).Model, Place(at, rot), 0, null, stack.Id == ItemId.Lantern ? Awake(1) : stack.Id == ItemId.GlowGland ? Awake(0.4f) : stack.Id == ItemId.BoneKnife && World.Monsters.Values.Any(m => m.ButcherStage > 0 && Vector3.Distance(m.Position, p.Pose.Head) < 4) ? Bloody : null);
 #endif
                 }
         }
@@ -239,7 +244,7 @@ namespace ShotDump
         void Water()
         {
             foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh);
-            var q = new Quads(2400); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
+            var q = new Quads(4000); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
             if (Eye.Y < surface) { Quads("Motes", Chum.Presentation.Quads.Motes(Chum.Presentation.Quads.MoteCount(Desktop))); Quads("Shafts", Chum.Presentation.Quads.Shafts(Chum.Presentation.Quads.ShaftCount(Desktop))); }
             else if (World.Storm01 > 0.4f) Quads("Rain", Chum.Presentation.Quads.Rain(Chum.Presentation.Quads.RainCount(Desktop)));
@@ -268,11 +273,12 @@ namespace ShotDump
         {
             if (gore == null) return;
             var q = new Quads(4000); GoreDraw.Droplets(gore.Droplets, gore.DropletCount, q); Quads("Blood", q.Mesh);
-            GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, q); Quads("Splat", q.Mesh);
-            if (gore.GutCount > 0) { var g = Tubes.NewGuts(gore.GutPoints.Length); GoreDraw.Guts(gore.GutPoints, gore.Guts, gore.GutCount, g); Quads("Guts", g); }
+            var on = GoreDraw.NewSplats(gore.Splats.Length); GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, on); Quads("Splat", on);
+            if (gore.GutCount + gore.SinewCount > 0) { var g = GoreDraw.NewGuts(gore); GoreDraw.Guts(gore, g); Quads("Guts", g); }
+            if (gore.Ink.StrandCount > 0) { q.Clear(); gore.Ink.Build(q); Quads("Fx", q.Mesh); }
             foreach (var set in gore.Chunks.Take(gore.ChunkCount).GroupBy(c => c.Mesh))
                 Rigid(GoreMeshes.Names[set.Key], set.Select(c => GoreDraw.Place(c)).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(c => GoreDraw.Look(c)).ToArray() } });
-            Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds");
+            Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds, {gore.Ink.StrandCount} strands, {gore.SinewCount} sinews");
         }
 #else
         public void Happens(EventType type, int a, int b, int c, float f, Vector3 p, Vector3 v, uint seed) { }

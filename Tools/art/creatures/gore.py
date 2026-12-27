@@ -155,7 +155,7 @@ def end(G, node, key, L, n, W, bones=(), cords=3, seed=0, sides=12, mirror=False
 
 # ---------------------------------------------------------------- the animals, cut up
 def ape_pieces(h):
-    A = ape.build(h); A.charts(log=lambda *_: 0, res=256); G = Model("gore_ape", "Gore", ape.BONES); B = ape.B; S, E, W = ape.SH, ape.EL, ape.WR; d1, d2, hf = unit(E - S), unit(W - E), ape.HF; hip, kn, an = B["thigh_l"], B["shin_l"], B["foot_l"]; t1, t2 = unit(kn - hip), unit(an - kn); l1 = np.linalg.norm(kn - hip); hand = ("palm", "thumb", "finger1", "finger2", "finger3")
+    A = ape.build(h); A.charts(log=lambda *_: 0, res=256); G = Model("gore_ape", "Gore", ape.BONES); B = ape.B; S, E, W = ape.SH, ape.EL, ape.WR; d1, d2, hf = unit(E - S), unit(W - E), ape.HF; hip, kn, an = B["thigh_l"], B["shin_l"], B["foot_l"]; t1, t2 = unit(kn - hip), unit(an - kn); l1 = np.linalg.norm(kn - hip); hand = ("palm", "thumb", "finger1", "finger2", "finger3", "finger4")
     L = take(G, A, ("head", "eye", "lid", "teethup", "teethlow", "tongue", "tuftape_head"), "gib_ape_head", [(V3(0, .405, 0), -Y)]); end(G, "gib_ape_head", "A", L[0], -Y, "head", [(0, -.15, .014, .040)], 4, 1, 14)
     L = take(G, A, ("arm",) + hand, "gib_ape_arm", [(E + d2 * .016, -d2)], mirror=False); end(G, "gib_ape_arm", "A", L[0], -d2, "forearm_l", [(.24, .12, .0115, .046), (-.36, -.14, .0085, .026)], 3, 2)
     L = take(G, A, ("arm",) + hand, "gib_ape_hand", [(W - hf * .046, -hf)], mirror=False); end(G, "gib_ape_hand", "A", L[0], -hf, "hand_l", [(.30, 0, .0095, .030), (-.32, .05, .008, .042)], 3, 3)

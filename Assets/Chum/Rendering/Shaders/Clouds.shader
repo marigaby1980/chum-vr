@@ -28,8 +28,8 @@ Shader "Hidden/Chum/Clouds"
 
             static const float Low = 1.15, High = 3.6, Earth = 6360;
 
-            /// p in kilometres, x and z on the map, y above the sea.
-            float Density(float3 p, bool fine)
+            /// p in kilometres, x and z on the map, y above the sea. The march towards the light goes without the finest strands.
+            float Density(float3 p, float fine)
             {
                 float h = (p.y - Low) / (High - Low);
                 if (h <= 0 || h >= 1) return 0;
@@ -37,21 +37,30 @@ Shader "Hidden/Chum/Clouds"
                 half4 map = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 31.0, 0);
                 half patchy = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 9.7 + 0.4, 0).g;
                 float cover = saturate((map.r * 0.72 + patchy * 0.40 - 0.64 + _ChumCloudShape.x * 0.72) * 1.18 - 0.04 + _ChumCloudShape.z * 0.30);
+                // Cloud country has soft borders, and inside it the noise has to build something of size: no crumbs in the open sky.
+                float land = smoothstep(0.17, 0.40, cover);
+                if (land <= 0) return 0;
                 // Flat feet, round heads; the towers only grow where there is a lot of cloud.
-                float tall = lerp(0.26, 1, saturate(cover * 1.25 - 0.15 + _ChumCloudShape.z * 0.5));
-                float shape = saturate(h * 9) * saturate((tall - h) / (tall * 0.62));
-                float2 n = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x, p.y * 1.25, q.y) / 5.6, 0).rg;
-                float d = saturate((n.x - (1 - cover * shape * 1.12)) / max(cover * shape, 0.05));
-                d = d * d * (3 - 2 * d);
-                if (fine && d > 0)
-                {
-                    float2 e = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x, p.y, q.y) / 0.97 + 0.31, 0).rg;
-                    d = saturate(d - (0.6 * e.y + 0.4 * e.x) * 0.52 * (1 - d) * (0.55 + h));
-                }
-                return d;
+                float tall = lerp(0.24, 1, saturate(cover * 1.25 - 0.15 + _ChumCloudShape.z * 0.5));
+                float want = (0.40 + 0.66 * cover) * saturate(h * 8) * saturate((tall - h) / (tall * 0.66));
+                if (want < 0.05) return 0;
+                // The wind drags them about: edges trail off in strands instead of ending in round lobes.
+                float3 r = float3(q.x, p.y * 1.25, q.y);
+                float2 pull = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, r / 3.7 + 0.17, 0).rg - 0.5;
+                r += float3(pull.x, pull.y * 0.35, pull.y) * 0.55;
+                float d = saturate((SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, r / 6.4, 0).r - 1 + want) / max(want * 0.80, 0.10)) * land;
+                if (d <= 0) return 0;
+                float e = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, r / 1.45 + 0.31, 0).g;
+                if (fine > 0) e = lerp(e, SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x + pull.y * 0.4, p.y, q.y - pull.x * 0.4) / 0.47 + 0.7, 0).g, 0.42 * fine);
+                // Low down wisps are eaten out of it, high up it swells: cauliflower heads over torn skirts.
+                e = lerp(e, 1 - e, saturate(h * 1.6 - 0.1) * 0.75) * 0.62;
+                d = saturate((d - e) / (1 - e));
+                return d * d * (2.2 - 1.2 * d) * 1.25;
             }
 
             float Ring(float up, float height) { float r = Earth + 0.02; return -r * up + sqrt(r * r * (up * up - 1) + (Earth + height) * (Earth + height)); }
+
+            float3 At(float3 d, float t) { const float r = Earth + 0.02; return float3(d.x * t, sqrt(r * r + t * t + 2 * r * t * d.y) - Earth, d.z * t); }
 
             half4 CloudFrag(Varyings i) : SV_Target
             {
@@ -61,9 +70,9 @@ Shader "Hidden/Chum/Clouds"
                 sincos(el, s, c); d.xz *= c; d.y = s;
                 float from = Ring(d.y, Low), to = min(Ring(d.y, High), from + 26);
                 #if defined(CHUM_DESKTOP)
-                const int steps = 72, lit = 5;
+                const int steps = 72, lit = 5, parts = 3;
                 #else
-                const int steps = 28, lit = 3;
+                const int steps = 28, lit = 3, parts = 2;
                 #endif
                 float3 L = _ChumSky.w > 0.5 ? _ChumNight.xyz : _ChumSun.xyz;
                 L = normalize(float3(L.x, max(L.y, 0.035), L.z));
@@ -76,21 +85,25 @@ Shader "Hidden/Chum/Clouds"
                 float passing = 1; half3 sum = 0; float mid = 0, weight = 0;
                 for (int n = 0; n < steps; n++, t += dt)
                 {
-                    float r = sqrt((Earth + 0.02) * (Earth + 0.02) + t * t + 2 * (Earth + 0.02) * t * d.y);
-                    float3 p = float3(d.x * t, r - Earth, d.z * t);
-                    float k = Density(p, true) * _ChumCloudShape.y;
-                    if (k <= 0.002) continue;
+                    float3 p = At(d, t);
+                    if (Density(p, 0) <= 0.002) continue;
                     float depth = 0, st = 0.09;
-                    for (int m = 0; m < lit; m++) { float3 o = L * st; depth += Density(p + o, m < 2) * st * 0.9; st *= 1.75; }
+                    for (int m = 0; m < lit; m++) { float3 o = L * st; depth += Density(p + o, 0) * st * 0.9; st *= 1.75; }
                     depth *= _ChumCloudShape.y * 5.5;
                     float h = saturate((p.y - Low) / (High - Low));
-                    // Beer's law plus a gentler second term for light that has bounced about inside; dark powdery hollows.
-                    float reach = exp(-depth) + 0.32 * exp(-depth * 0.22), powder = 1 - 0.55 * exp(-k * 7);
-                    half3 src = light * (reach * powder * (phase * 5.2 + 0.20)) + lerp(bottom, top, 0.25 + 0.75 * h) * (0.62 + 0.25 * h);
-                    float sigma = k * 7.5, step = exp(-sigma * dt);
-                    sum += src * (passing * (1 - step));
-                    mid += t * passing * (1 - step); weight += passing * (1 - step);
-                    passing *= step;
+                    // Beer's law plus a gentler second term for light that has bounced about inside.
+                    float reach = exp(-depth) + 0.32 * exp(-depth * 0.22), finer = saturate(1.3 - t * 0.07);
+                    half3 around = lerp(bottom, top, 0.25 + 0.75 * h) * (0.62 + 0.25 * h);
+                    // One long stride finds the cloud, short ones walk through it: strands are thinner than a stride.
+                    for (int j = 0; j < parts; j++)
+                    {
+                        float at = t + dt * ((j + 0.5) / parts - 0.5), k = Density(At(d, at), finer) * _ChumCloudShape.y;
+                        if (k <= 0.002) continue;
+                        // Dark powdery hollows.
+                        half3 src = light * (reach * (1 - 0.55 * exp(-k * 7)) * (phase * 5.2 + 0.20)) + around;
+                        float gone = 1 - exp(-k * 8.5 * dt / parts);
+                        sum += src * (passing * gone); mid += at * passing * gone; weight += passing * gone; passing *= 1 - gone;
+                    }
                     if (passing < 0.01) { passing = 0; break; }
                 }
                 // Distance takes the contrast out of the far ones.
@@ -106,6 +119,42 @@ Shader "Hidden/Chum/Clouds"
                 half tail = smoothstep(0.30, 0.75, wisp) * 0.34 * saturate(d.y * 5) * (1 - _ChumCloudShape.z);
                 sum += (light * (0.16 + phase * 0.9) + top * 0.4) * tail * passing; passing *= 1 - tail;
                 return half4(sum, passing);
+            }
+            ENDHLSL
+        }
+
+        // Takes the dither of the march out again: a 5 x 5 binomial filter in nine taps, so nothing of the grid is left at any size.
+        Pass
+        {
+            Name "Soften"
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex SoftVert
+            #pragma fragment SoftFrag
+            #pragma multi_compile _ CHUM_DESKTOP
+            #include "ChumCore.hlsl"
+            TEXTURE2D(_ChumCloudRaw); float4 _ChumCloudRaw_TexelSize;
+
+            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            Varyings SoftVert(uint id : SV_VertexID)
+            {
+                Varyings o; UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.positionCS = GetFullScreenTriangleVertexPosition(id);
+                o.uv = GetFullScreenTriangleTexCoord(id);
+                return o;
+            }
+
+            half4 SoftFrag(Varyings i) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                const float w[3] = { 0.3125, 0.375, 0.3125 };
+                half4 sum = 0;
+                for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+                {
+                    float2 at = i.uv + float2(x - 1, y - 1) * 1.2 * _ChumCloudRaw_TexelSize.xy;
+                    sum += SAMPLE_TEXTURE2D_LOD(_ChumCloudRaw, sampler_LinearRepeat, float2(at.x, clamp(at.y, 0.002, 0.998)), 0) * (w[x] * w[y]);
+                }
+                return sum;
             }
             ENDHLSL
         }

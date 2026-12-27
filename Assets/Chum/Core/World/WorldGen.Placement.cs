@@ -47,7 +47,7 @@ namespace Chum.Core
         sealed class LayoutBuilder
         {
             public readonly List<NodePlacement> Nodes = new List<NodePlacement>(300);
-            public readonly List<PropPlacement> Props = new List<PropPlacement>(640);
+            public readonly List<PropPlacement> Props = new List<PropPlacement>(1000);
             Rng rng = new Rng(20260714);
 
             // Spacing: one list of discs, bucketed into 8 m squares over the whole map.
@@ -219,9 +219,10 @@ namespace Chum.Core
             }
 
             static readonly string[] fern = { "fern_a", "fern_b" }, leafy = { "broadleaf_a" }, grass = { "grass_clump_a", "grass_clump_b" }, creeper = { "beach_creeper" }, corals = { "coral_a", "coral_b", "coral_c" },
-                kelp = { "kelp_a" }, seagrass = { "seagrass_a" }, shells = { "shells_a" }, stars = { "starfish" }, log = { "driftwood_log" }, flat = { "rock_flat" }, vine = { "vine_a" }, cliffs = { "cliff_a", "cliff_b", "cliff_c" };
+                kelp = { "kelp_a" }, seagrass = { "seagrass_a" }, shells = { "shells_a" }, stars = { "starfish" }, log = { "driftwood_log" }, flat = { "rock_flat" }, vine = { "vine_a" }, cliffs = { "cliff_a", "cliff_b", "cliff_c" },
+                scrub = { "bush_grape_bare" }, thicket = { "bush_grape_bare", "broadleaf_a", "bush_grape_bare" }, skirt = { "fern_a", "grass_clump_a", "fern_b", "fern_a" }, foot = { "fern_a", "grass_clump_b", "grass_clump_a" };
 
-            const int KFern = 100, KLeaf = 101, KGrass = 102, KShore = 103, KCoral = 104, KKelp = 105, KSea = 106, KLog = 107, KRock = 108, KVine = 109;
+            const int KFern = 100, KLeaf = 101, KGrass = 102, KShore = 103, KCoral = 104, KKelp = 105, KSea = 106, KLog = 107, KRock = 108, KVine = 109, KScrub = 110;
 
             void BuildCamp()
             {
@@ -295,6 +296,50 @@ namespace Chum.Core
                 Strew(creeper, 16, 0, -76, 66, 14, 0.7, 4, KShore, 0.8, 1.3, 45, s => s.H > 1.3 && s.H < 2.7 && s.Slope < 0.3, 1);
             }
 
+            static bool Green(SurfaceKind k) => k == SurfaceKind.Grass || k == SurfaceKind.JungleSoil;
+            static bool Land(SurfaceKind k) => Green(k) || k == SurfaceKind.Sand || k == SurfaceKind.Rock;
+
+            void Grow(string[] models, double x, double z, double radius, double gap, int kind, double scale, float draw)
+            {
+                var s = Look(x, z);
+                if (s.H < 1.5 || s.Slope > 1.05 || s.M.Stream > 0.15 || InCamp(x, z) || !Free(x, z, radius * scale, kind, gap)) return;
+                Ground(models[rng.Range(0, models.Length)], x, z, Turn, scale, PropCollider.None, draw, 0.35f, 0.03);
+                Occupy(x, z, radius * scale * 0.8, kind);
+            }
+
+            /// <summary>
+            /// Growth along the seams of the hill: wherever grass, bare soil, sand and rock meet, something grows over the line, in thickets
+            /// with gaps between them, and a few bushes stand about on the open green. Comes last and draws its own numbers, so nothing
+            /// placed before it moves. Scenery only: these cannot be gathered, so none of them look like the ones that can.
+            /// </summary>
+            void BuildUndergrowth()
+            {
+                rng = new Rng(640917);
+                const double step = 4; const int n = 54, half = n / 2;
+                var ground = new SurfaceKind[n * n];
+                for (int i = 0; i < ground.Length; i++) ground[i] = Surface((float)((i % n - half) * step), (float)((i / n - half) * step));
+                for (int i = 0; i < ground.Length - n; i++)
+                    for (int side = 0; side < 2 && i % n < n - 1; side++)
+                    {
+                        SurfaceKind a = ground[i], b = ground[side == 0 ? i + 1 : i + n];
+                        if (a == b || !Land(a) || !Land(b) || !Green(a) && !Green(b)) continue;
+                        double x = (i % n - half + (side == 0 ? 0.5 : 0)) * step, z = (i / n - half + (side == 1 ? 0.5 : 0)) * step;
+                        double thick = Noise.Gradient(x / 13, z / 13, 131) + (z < 0 ? 0.10 : -0.06); // denser on the side that looks at the camp
+                        if (thick < -0.10) continue;
+                        bool sandy = a == SurfaceKind.Sand || b == SurfaceKind.Sand, stony = a == SurfaceKind.Rock || b == SurfaceKind.Rock;
+                        if (!stony && thick > 0.04) Grow(sandy ? scrub : thicket, x + Between(-1, 1), z + Between(-1, 1), 0.7, 2.6, KScrub, Between(1.0, 1.75), 95);
+                        for (int k = thick > 0.2 && !stony ? 2 : 1; k > 0; k--)
+                            Grow(sandy ? grass : stony ? foot : skirt, x + Between(-2.1, 2.1), z + Between(-2.1, 2.1), 0.35, 1.5, KFern, Between(0.95, 1.6), stony ? 50 : 65);
+                    }
+                // The bare slopes under the palms that face the camp, then loners on the open green.
+                Func<Spot, bool> slope = s => Soil(s) && Surface((float)s.X, (float)s.Z) == SurfaceKind.JungleSoil;
+                Strew(thicket, 34, 14, -52, 66, 22, 0.75, 4.2, KScrub, 0.9, 1.6, 95, slope, 0.3f, PropCollider.None, 0.03);
+                Strew(skirt, 52, 14, -50, 66, 24, 0.4, 2.2, KFern, 0.9, 1.5, 65, slope);
+                Func<Spot, bool> meadow = s => Soil(s) && Surface((float)s.X, (float)s.Z) == SurfaceKind.Grass;
+                Strew(scrub, 26, 40, -14, 50, 62, 0.75, 6, KScrub, 0.9, 1.6, 95, meadow, 0.3f, PropCollider.None, 0.03);
+                Strew(grass, 30, 40, -14, 50, 62, 0.35, 3.5, KGrass, 1.0, 1.6, 50, meadow);
+            }
+
             void BuildShore()
             {
                 Strew(log, 5, 0, -92, 52, 12, 1.3, 9, KLog, 0.8, 1.15, 160, Waterline, 1, PropCollider.Mesh); Strew(log, 5, -84, -4, 20, 46, 1.3, 10, KLog, 0.8, 1.2, 160, Waterline, 1, PropCollider.Mesh);
@@ -321,6 +366,7 @@ namespace Chum.Core
             {
                 BuildNodes();
                 BuildCamp(); BuildLandmarks(); BuildCliffs(); BuildGreenery(); BuildShore(); BuildSea();
+                BuildUndergrowth();
             }
         }
     }

@@ -1,4 +1,5 @@
-// Blood that has landed: a ragged pool with thrown fingers and a few loose spots, wet at first, brown and matt later.
+// Blood that has landed. The mesh already lies on the logs and planks and stops at their gaps (GoreDraw.Splats); shapes, thickness and
+// slope come from Materials/Fx/splats. Wet and dark red at first, brown and matt later.
 Shader "Chum/Splat"
 {
     SubShader
@@ -19,48 +20,44 @@ Shader "Chum/Splat"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "ChumFx.hlsl"
+            TEXTURE2D(_ChumSplats);
 
-            QuadOut Vert(QuadIn i)
+            // color: wetness, x and z of the direction the picture's x axis has in the world; a: place in the picture (-1..1), shape; b: normal
+            struct Out { float4 positionCS : SV_POSITION; float4 positionWS : TEXCOORD0; float3 uv : TEXCOORD1; half3 normal : TEXCOORD2; half3 side : TEXCOORD3; half3 through : TEXCOORD4; half3 add : TEXCOORD5; UNITY_VERTEX_OUTPUT_STEREO };
+
+            Out Vert(QuadIn i)
             {
-                QuadOut o = (QuadOut)0;
+                Out o = (Out)0;
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                float3 n = normalize(i.b.xyz), t = normalize(cross(abs(n.y) > 0.9 ? float3(0, 0, 1) : float3(0, 1, 0), n)), u = cross(n, t);
-                float s, c; sincos(i.a.w, s, c);
-                float2 k = float2(i.a.x * c - i.a.y * s, i.a.x * s + i.a.y * c) * i.a.z;
-                float3 P = i.positionOS.xyz + t * k.x + u * k.y + n * 0.006;
-                float water = P.y < 6 ? ChumWaterHeight(i.positionOS.xz) : 0;
+                float3 P = i.positionOS.xyz;
+                float water = P.y < 6 ? ChumWaterHeight(P.xz) : 0;
                 o.positionWS = float4(P, water); o.positionCS = TransformWorldToHClip(P);
-                o.uv = float4(i.a.xy, i.b.w, i.a.z); o.color = i.color; o.axis = half4(n, 0);
+                // Bark is rougher than the round log the mesh follows: win against whatever is less than two centimetres in front.
+                float4 nearer = TransformWorldToHClip(P + normalize(_WorldSpaceCameraPos - P) * 0.02); o.positionCS.z = nearer.z / nearer.w * o.positionCS.w;
+                float shape = i.a.w; o.uv = float3((float2(fmod(shape, 4), floor(shape / 4)) + 0.5 + i.a.xy * 0.49) / float2(4, 2), i.color.r);
+                o.normal = i.b.xyz; o.side = half3(i.color.g, 0, i.color.b);
                 ChumMedium(P, water, o.through, o.add);
                 return o;
             }
 
-            half4 Frag(QuadOut i) : SV_Target
+            half4 Frag(Out i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                float2 q = i.uv.xy; float seed = i.uv.z * 0.137, r = length(q), a = atan2(q.y, q.x);
-                half2 n = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, q * 0.17 + seed).rb;
-                // Fingers: a few directions reach much further than the rest.
-                half ray = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(cos(a), sin(a)) * 0.13 + seed * 1.7, 0).a;
-                half thin = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, float2(cos(a), sin(a)) * 0.55 + seed, 0).a;
-                float reach = 0.34 + 0.20 * n.x + 0.62 * pow(saturate(ray * 0.75 + thin * 0.45 - 0.15), 3);
-                half body = saturate((reach - r) * 22);
-                float2 g = q * 5.5 + seed * 40, cell = floor(g), f = g - cell - 0.5;
-                float h = ChumHash(cell), dot_ = length(f - (float2(ChumHash(cell + 3), ChumHash(cell + 9)) - 0.5) * 0.6);
-                half spots = saturate((0.30 * h * h - dot_) * 14) * step(0.45, h) * saturate((0.98 - r) * 6);
-                half cover = max(body, spots) * i.color.a;
+                half4 t = SAMPLE_TEXTURE2D(_ChumSplats, sampler_TrilinearRepeat, i.uv.xy);
+                float edge = max(fwidth(t.g), 0.02);
+                half cover = saturate((t.g - 0.5) / edge + 0.5);
                 clip(cover - 0.01);
-                half wet = i.color.r, thick = saturate((reach - r) * 3.2) * (0.6 + 0.4 * n.y);
+                half wet = i.uv.z, thick = t.r;
+                half3 n = normalize(i.normal), x = normalize(i.side - n * dot(i.side, n)), y = cross(x, n);
                 float3 V = GetWorldSpaceNormalizeViewDir(i.positionWS.xyz);
                 ChumSurface s = (ChumSurface)0;
-                // The rim of a pool stands up a little and catches the light.
-                half rim = saturate(1 - abs(reach - r - 0.035) * 26) * body;
-                half3 N = normalize(i.axis.xyz);
-                s.normal = normalize(N + half3(n.x - 0.5, 0, n.y - 0.5) * 0.35 * wet + half3(q.x, 0, q.y) * rim * 0.8 / max(r, 0.1));
-                s.albedo = lerp(half3(0.075, 0.018, 0.010), half3(0.30, 0.006, 0.008), wet) * lerp(1.25, 0.55, thick);
-                s.smoothness = lerp(0.25, 0.92, wet); s.occlusion = 1;
+                half2 slope = (t.ba * 2 - 1) * lerp(1.0, 5.0, wet);
+                s.normal = normalize(n + x * slope.x + y * slope.y);
+                // Thin films soak into the wood and stay redder; a pool is nearly black in the middle.
+                s.albedo = lerp(lerp(half3(0.100, 0.022, 0.012), half3(0.040, 0.010, 0.007), thick), lerp(half3(0.260, 0.006, 0.007), half3(0.080, 0.002, 0.003), thick), wet);
+                s.smoothness = lerp(0.20, lerp(0.42, 0.86, saturate(thick * 1.6)), wet); s.occlusion = lerp(0.8, 0.55, wet);
                 half3 c = ChumLight(s, i.positionWS.xyz, V, i.positionWS.w);
-                return half4(ChumFinish(c * i.through + i.add), cover * lerp(0.80, 0.97, thick));
+                return half4(ChumFinish(c * i.through + i.add), cover * lerp(0.80, 0.97, saturate(thick * 2)));
             }
             ENDHLSL
         }

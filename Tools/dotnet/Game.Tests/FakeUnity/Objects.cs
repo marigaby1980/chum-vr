@@ -179,8 +179,9 @@ namespace UnityEngine
         public void SetPositionAndRotation(Vector3 p, Quaternion r) { rotation = r; position = p; }
         public void SetLocalPositionAndRotation(Vector3 p, Quaternion r) { localPosition = p; localRotation = r; }
         public void GetPositionAndRotation(out Vector3 p, out Quaternion r) { p = position; r = rotation; }
-        public Vector3 TransformPoint(Vector3 p) => position + rotation * Vector3.Scale(lossyScale, p);
-        public Vector3 InverseTransformPoint(Vector3 p) { var v = Quaternion.Inverse(rotation) * (p - position); var s = lossyScale; return new Vector3(v.x / s.x, v.y / s.y, v.z / s.z); }
+        // Step by step through the parents, as Unity does it: a turned child in a parent that is squeezed one way has no single scale of its own.
+        public Vector3 TransformPoint(Vector3 p) { var v = localPosition + localRotation * Vector3.Scale(localScale, p); return parentRaw is null ? v : parentRaw.TransformPoint(v); }
+        public Vector3 InverseTransformPoint(Vector3 p) { var v = Quaternion.Inverse(localRotation) * ((parentRaw is null ? p : parentRaw.InverseTransformPoint(p)) - localPosition); var s = localScale; return new Vector3(v.x / s.x, v.y / s.y, v.z / s.z); }
         public Vector3 TransformDirection(Vector3 d) => rotation * d;
         public Vector3 InverseTransformDirection(Vector3 d) => Quaternion.Inverse(rotation) * d;
         public Vector3 TransformVector(Vector3 d) => rotation * Vector3.Scale(lossyScale, d);

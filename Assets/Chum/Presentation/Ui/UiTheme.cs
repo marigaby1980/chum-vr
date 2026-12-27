@@ -6,13 +6,15 @@ namespace Chum.Presentation
     /// <summary>Colours (0xAARRGGBB, from the art bible) and the few sizes every board shares.</summary>
     public static class UiTheme
     {
-        public const uint Slate = 0xFF10202B, SlateTop = 0xFF16303F, SlateDeep = 0xFF0A161E;
-        public const uint Slot = 0xFF1C3340, SlotTop = 0xFF132630, SlotLit = 0xFF2B5163, SlotRim = 0xFF2F4F5F;
+        // Boards are read in full sun with something swimming towards you. Wells (pockets, keys, tracks) are a mid slate blue, so that dark
+        // things such as berries and iron stand out in them; rims are 3:1 against whatever they lie on, lettering 4.5:1. BoardTests measures it.
+        public const uint Slate = 0xFF142733, SlateTop = 0xFF1B3443, SlateDeep = 0xFF0D1B24;
+        public const uint Slot = 0xFF34566B, SlotTop = 0xFF2B485A, SlotLit = 0xFF3F7186, SlotRim = 0xFF8FB0C1, Edge = 0xFF67899B;
         public const uint Frame = 0xFF7B5B3E, FrameLight = 0xFFA98B62, FrameDark = 0xFF4A3524;
         public const uint Teal = 0xFF35D0BA, TealDark = 0xFF16776F;
         public const uint Coral = 0xFFFF5A4E, CoralDark = 0xFF9A2B26;
         public const uint Gold = 0xFFF2B84B, GoldDark = 0xFF9A6A1E;
-        public const uint Bone = 0xFFF3EBDD, Muted = 0xFF8FA6A8, Faint = 0xFF56707A, Ink = 0xFF0B171E;
+        public const uint Bone = 0xFFF3EBDD, Muted = 0xFFA6BCC2, Faint = 0xFF8CA5AE, Ink = 0xFF0B171E;
         public const uint Water = 0xFF59B7F0;
 
         // Cap heights in metres. Nothing a player has to read is smaller than Small.

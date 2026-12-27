@@ -101,11 +101,11 @@ half4 TerrainFrag(Varyings i) : SV_Target
 
     // Sand is dark and firm up to where the last waves ran, rippled where the tide goes over it.
     half tide = 0.16 + 0.20 * wide.r + 0.07 * fine.g, damp = saturate((tide - over) * 7);
-    half sand = saturate(1 - dot(i.kinds, 1)), ribs = max(saturate(i.misc.x * 1.2 - fine.r * 0.5), saturate((-over - 0.15) * 1.4) * (0.35 + 0.65 * wide.g));
+    half sand = saturate(1 - dot(i.kinds, 1)), ribs = max(smoothstep(0.02, 0.98, i.misc.x * 1.15 - (fine.r - 0.4) * 0.35), saturate((-over - 0.15) * 1.4) * (0.35 + 0.65 * wide.g));
     float3 q = P;
     Pick a = (Pick)0, b = (Pick)0, c = (Pick)0;
     const float3 Y = float3(0, 1, 0);
-    Consider(a, b, c, sand * (1 - ribs), SAND, q.xz / 3.1, Y);
+    Consider(a, b, c, sand * (1 - ribs), SAND, q.xz / 2.1, Y);
     Consider(a, b, c, sand * ribs, WET, q.xz / 2.6, Y);
     Consider(a, b, c, i.kinds.x, GRASS, q.xz / 2.3, Y);
     Consider(a, b, c, i.kinds.y, SOIL, q.xz / 2.4, Y);
@@ -115,6 +115,7 @@ half4 TerrainFrag(Varyings i) : SV_Target
     Consider(a, b, c, i.kinds.z * side.x, CLIFF, q.zy / 4.6, float3(1, 0, 0));
     Consider(a, b, c, i.kinds.z * side.z, CLIFF, q.xy / 4.6, float3(0, 0, 1));
 
+    float2 grainX = ddx(P.xz) * 2.9, grainY = ddy(P.xz) * 2.9;
     half far = saturate(dist / 45 - 0.25) * 0.75;
     Layer x = Fetch(a, far), y = Fetch(b, far);
 #if defined(CHUM_DESKTOP)
@@ -124,7 +125,7 @@ half4 TerrainFrag(Varyings i) : SV_Target
 #endif
     // Whichever stands higher wins, so grass grows out of cracks instead of fading over them.
     half3 h = half3(x.weight * (0.35 + x.mask.b), y.weight * (0.35 + y.mask.b), z.weight * (0.35 + z.mask.b));
-    half top = max(h.x, max(h.y, h.z)) - 0.16;
+    half top = max(h.x, max(h.y, h.z)) - lerp(0.16, 0.62, sand);           // dry and wet sand are one stuff: they melt into each other
     h = max(h - top, 0); h /= max(dot(h, 1), 1e-4);
 
     ChumSurface s = (ChumSurface)0;
@@ -135,6 +136,21 @@ half4 TerrainFrag(Varyings i) : SV_Target
     s.normal = normalize(n + slope * lerp(0.35, 1.0, close) * (1 - 0.42 * sand * ribs));
     s.occlusion = lerp(1, mask.g, close) * i.misc.y;
     s.smoothness = mask.a * 0.9; s.metallic = 0;
+
+    // Hands walk on this: single grains within reach, on top of what the texture can hold.
+    half reach = saturate(1.2 - dist / 8) * sand;
+    if (reach > 0.004)
+    {
+        half4 g = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat_Aniso8, P.xz * 2.9, grainX, grainY);
+        half2 e = g.ab;
+    #if defined(CHUM_DESKTOP)
+        half4 f = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat_Aniso8, P.zx * 8.3 + 0.37, grainX.yx * 2.862, grainY.yx * 2.862);
+        e = e * 0.55 + f.ba * 0.45;
+    #endif
+        s.albedo *= 1 + (e.x - 0.5) * (0.85 * reach); s.albedo *= 1 - 0.45 * reach * smoothstep(0.80, 0.93, g.a);
+        s.normal = normalize(s.normal + half3(e.x - 0.5, 0, e.y - 0.5) * (0.75 * reach * (1 - damp * 0.6)));
+        s.occlusion *= 1 - 0.35 * reach * saturate(0.45 - e.x) * 2;
+    }
 
     // Large, slow changes of colour: dry and lush grass, pale and golden sand.
     half green = i.kinds.x;

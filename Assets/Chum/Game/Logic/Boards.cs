@@ -70,7 +70,7 @@ namespace Chum.Game
         {
             bool swap = PackOpen; var from = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; var b = this[which];
             if (swap && b != from) { b.frame = from.frame; b.localPosition = from.localPosition; b.localRotation = from.localRotation; b.Position = from.Position; b.Rotation = from.Rotation; from.Open = false; }
-            else if (!swap) { Hang(b, body, 0.50f, -0.17f); play.Sound("unstash", body.Head, 0.7f); play.Buzz(2, 0.3f, 0.05f); }
+            else if (!swap) { Hang(b, body); play.Sound("unstash", body.Head, 0.7f); play.Buzz(2, 0.3f, 0.05f); }
             b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); foreach (var f in b.Fingers) f.Clear();
             ledgerAt = -10;
         }
@@ -85,9 +85,9 @@ namespace Chum.Game
         {
             if (OpenChest == container) { ClosePack(); return; }
             if (OpenChest != 0) CloseChest();
-            OpenChest = container; if (!PackOpen) Show(BoardId.Pack, body);
+            OpenChest = container; if (!PackOpen) Show(BoardId.Pack, body); else Hang(this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack], body);
             var b = this[BoardId.Chest];
-            b.List.Begin(ChestBoard.Width, 0.254f); b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); Hang(b, body, 0.52f, 0.215f);
+            b.List.Begin(ChestBoard.Width, 0.254f); b.Open = true; b.OpenedAt = play.Time; b.Pushed = 0; b.Redraw(); Stack();
         }
 
         void CloseChest()
@@ -98,16 +98,47 @@ namespace Chum.Game
 
         public void CloseAll() { this[BoardId.Pack].Open = this[BoardId.Craft].Open = this[BoardId.Chest].Open = this[BoardId.Wheel].Open = false; OpenChest = 0; }
 
-        // In front of the face and never nearer than an arm can bend, tilted so that it is square to the eyes.
-        void Hang(Board b, BodyPose body, float ahead, float up)
+        // In front of the face, tilted so that it is square to the eyes, with resting hands below it. Lower when a chest has to go on top. A bench
+        // that would cut through it makes it come nearer, though never nearer than an arm can bend, and then climb.
+        void Hang(Board b, BodyPose body)
         {
-            var at = body.Head + new Vector3(MathF.Sin(body.Heading) * ahead, up, MathF.Cos(body.Heading) * ahead); var facing = Rot.Look(at - body.Head, Vector3.UnitY);
+            float ahead = PackBoard.Ahead, up = OpenChest != 0 ? -0.17f : PackBoard.Up; Vector3 at; Quaternion facing;
+            for (int i = 0; ; i++)
+            {
+                at = body.Head + new Vector3(MathF.Sin(body.Heading) * ahead, up, MathF.Cos(body.Heading) * ahead); facing = Rot.Look(at - body.Head, Vector3.UnitY);
+                if (i == 6 || Free(at, facing)) break;
+                ahead = MathF.Max(0.38f, ahead - 0.06f); up += 0.045f;
+            }
             b.frame = body.Raft;
             if (body.Raft == 0 && (body.Wet || body.Velocity.LengthSquared() > 1)) b.frame = WithPlayer;
             if (b.frame == WithPlayer) { b.localPosition = at - body.Head; b.localRotation = facing; }
             else if (b.frame != 0 && play.World.Rafts.TryGetValue(b.frame, out var r)) { b.localPosition = r.ToLocal(at); b.localRotation = Quaternion.Conjugate(r.Rotation) * facing; }
             else { b.frame = 0; b.localPosition = at; b.localRotation = facing; }
             b.Position = at; b.Rotation = facing;
+        }
+
+        bool Free(Vector3 at, Quaternion facing)
+        {
+            foreach (var kv in play.World.Structures)
+            {
+                var s = kv.Value; var half = s.Kind == StructureKind.Workbench ? new Vector3(0.70f, 0.32f, 0.35f) : s.Kind == StructureKind.Forge ? new Vector3(0.90f, 0.51f, 0.58f) : s.Kind == StructureKind.StashChest ? new Vector3(0.55f, 0.29f, 0.34f) : default;
+                if (half.X == 0) continue; var p = play.World.WorldPosition(s); if (Vector3.DistanceSquared(p, at) > 4) continue; var turn = Quaternion.Conjugate(play.World.WorldRotation(s));
+                for (int i = 0; i < 15; i++)
+                {
+                    var v = Vector3.Transform(at + Vector3.Transform(new Vector3((i % 5 - 2) * PackBoard.Width / 4, (i / 5 - 1) * PackBoard.Height / 2, 0), facing) - p, turn);
+                    if (MathF.Abs(v.X) < half.X && MathF.Abs(v.Y - half.Y) < half.Y && MathF.Abs(v.Z) < half.Z) return false;
+                }
+            }
+            return true;
+        }
+
+        // The chest stands on the upper edge of the pack, square to the same eyes, however many rows it turns out to have.
+        void Stack()
+        {
+            var pack = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; var c = this[BoardId.Chest]; const float d = 0.53f;
+            float lift = MathF.Atan(PackBoard.Height / 2 / d) + 0.02f + MathF.Atan(c.List.Height / 2 / d);
+            c.frame = pack.frame; c.localPosition = pack.localPosition + Vector3.Transform(new Vector3(0, MathF.Sin(lift), MathF.Cos(lift) - 1) * d, pack.localRotation);
+            c.localRotation = pack.localRotation * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lift);
         }
 
         // ------------------------------------------------------------------ each frame
@@ -119,7 +150,7 @@ namespace Chum.Game
 
         void Place(BodyPose body)
         {
-            bool live = play.Alive;
+            bool live = play.Alive; if (this[BoardId.Chest].Open && PackOpen) Stack();
             for (int i = (int)BoardId.Pack; i <= (int)BoardId.Chest; i++)
             {
                 var b = All[i]; if (!b.Open) continue;
@@ -273,7 +304,7 @@ namespace Chum.Game
                 if (b.Id == BoardId.Session && Vector3.DistanceSquared(b.Position, body.Head) > 144) continue;
                 if (b.Id != BoardId.Session && b.Id != BoardId.Card && !play.Live) continue;
                 var f = b.Fingers[1].Hover != 0 || b.Fingers[1].OnSlot || b.Fingers[1].Press != 0 ? b.Fingers[1] : b.Fingers[0]; int hand = f == b.Fingers[1] ? 1 : 0;
-                var input = new UiInput { Hover = f.Hover, Press = f.Press, HoverSlot = f.OnSlot ? f.Slot : default, Carrying = f.OnSlot && play.Live ? play.Inv.Hands[hand] : default, Time = play.Time };
+                var input = new UiInput { Hover = f.Hover, Press = f.Press, HoverSlot = f.OnSlot ? f.Slot : default, Carrying = f.OnSlot && play.Live ? play.Inv.Hands[hand] : default, Time = play.Time, Desktop = body.Desktop };
                 bool moved = input.Hover != b.input.Hover || input.Press != b.input.Press || !input.HoverSlot.Equals(b.input.HoverSlot) || !input.Carrying.Equals(b.input.Carrying);
                 float every = b.Id == BoardId.Watch ? 0.1f : b.Id == BoardId.Session ? 0.1f : b.Id == BoardId.Card ? 0.05f : 0.05f;
                 if (!moved && play.Time - b.drawnAt < every) continue;

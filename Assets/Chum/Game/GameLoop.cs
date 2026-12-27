@@ -21,10 +21,10 @@ namespace Chum.Game
         IControls controls; readonly ControlFrame frame = new ControlFrame(); string settingsFile; int settingsSeen = -1;
         Play play; Boards boards; Hands hands; SessionDesk desk; Rig rig; Views views; GoreStage gore; FxView fx; WorldView world; VisorView visor; Ambience ambience; VoiceHub voices; MicCapture mic; BoardSurface[] faces;
         readonly DesktopBody desktop = new DesktopBody(); readonly SwimModel swim = new SwimModel(); readonly TurnControl turning = new TurnControl(); readonly Blinkers blinkers = new Blinkers(); readonly WaveField waves = new WaveField(); readonly BodyPose body = new BodyPose();
-        IClientSession heard; bool joined, headUnder; int raft, carriedBy; Num.Vector3 onRaft; float raftYaw, turned, fade = 1, fadeTo = 1, diedAt = -1, lasted, outBack; DeathCause cause; uint poseSeq; readonly bool[] touching = new bool[2], handWet = new bool[2]; readonly Num.Vector3[] palmBefore = new Num.Vector3[2], palmLocal = new Num.Vector3[2];
+        IClientSession heard; bool joined, landed, headUnder; float landBy; int raft, carriedBy; Num.Vector3 onRaft; float raftYaw, turned, fade = 1, fadeTo = 1, diedAt = -1, lasted, outBack; DeathCause cause; uint poseSeq; readonly bool[] touching = new bool[2], handWet = new bool[2]; readonly Num.Vector3[] palmBefore = new Num.Vector3[2], palmLocal = new Num.Vector3[2];
         Num.Vector3 boardAt; float boardHeading;
 
-        public Play Player => play; public Boards Boards => boards; public Hands Hands => hands; public BodyPose Body => body; public SessionDesk Desk => desk; public Rig Rig => rig; public SwimModel Swim => swim; public float Fade => fade;
+        public Play Player => play; public Boards Boards => boards; public Hands Hands => hands; public BodyPose Body => body; public SessionDesk Desk => desk; public Rig Rig => rig; public Views Views => views; public SwimModel Swim => swim; public float Fade => fade;
 
         public static GameLoop Create(Transform parent, IControls controls, IDoors doors, UiFontAtlas atlas, Material paper, string settingsFile)
         {
@@ -79,7 +79,8 @@ namespace Chum.Game
             desk.Step(dt, play.Time, boards.Session.Current == SessionBoard.Page.Lan && NearBoard(6)); Track();
             if (!play.Live) { rig.Freeze(true); if (!string.IsNullOrEmpty(boards.View.Notice) && !play.Cards.Showing) play.Tell(Card.Note("Not there yet", boards.View.Notice, "icon_conch", 2.5f)); return; }
             if (!joined) Join();
-            views.MoveRafts(dt); bool free = play.Alive && play.Me.GrabbedBy == 0 && diedAt < 0; rig.Freeze(!free);
+            if (!landed && (world.Ready || play.Time > landBy)) Land();
+            views.MoveRafts(dt); bool free = landed && play.Alive && play.Me.GrabbedBy == 0 && diedAt < 0; rig.Freeze(!free);
             if (free) Move(dt); else Dragged(dt);
             Physics.SyncTransforms(); if (free) Physics.Simulate(dt);
         }
@@ -88,8 +89,13 @@ namespace Chum.Game
 
         void Join()
         {
-            joined = true; var p = play.Me.Pose; bool camp = Num.Vector3.DistanceSquared(p.Head, boardAt) < 400; Place(p.Head, camp ? HeadingTo(p.Head, boardAt) : BodyZones.Heading(p.HeadRot)); fade = 1; fadeTo = 0;
-            if (play.Settings.Welcomed) return;
+            joined = true; var p = play.Me.Pose; bool camp = Num.Vector3.DistanceSquared(p.Head, boardAt) < 400; Place(p.Head, camp ? HeadingTo(p.Head, boardAt) : BodyZones.Heading(p.HeadRot)); fade = fadeTo = 1; landed = false; landBy = play.Time + 20;
+        }
+
+        // Ground and scenery are built on worker threads. Until they stand it is dark and nobody can fall; if they never come, better a bare beach than the dark.
+        void Land()
+        {
+            landed = true; fadeTo = 0; if (play.Settings.Welcomed) return;
             play.Settings.Welcomed = true; Save();
             play.Tell(Card.Note("You washed ashore", controls.Headset ? "Walk on your hands. Grab with the grip. Knock wood and stone together." : "W A S D and the mouse. Click to grab, X knocks both hands together, Tab opens your pack.", "icon_conch", 12, 1));
         }

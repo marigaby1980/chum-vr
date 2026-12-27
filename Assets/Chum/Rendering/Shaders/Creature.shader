@@ -10,6 +10,7 @@ Shader "Chum/Creature"
         _Look ("Eye glow, gland glow, wetness, blood", Vector) = (0, 0, 0, 0)
         _Look2 ("Flush, strip, born, wound count", Vector) = (0, 0, 0, 0)
         _GlowTint ("Glow colour", Vector) = (1, 1, 1, 1)
+        _Body ("Trunk radius", Vector) = (0.28, 0, 0, 0)
         [HideInInspector] _Wound0 ("", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Wound1 ("", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Wound2 ("", Vector) = (0, 0, 0, 0)

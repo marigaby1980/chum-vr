@@ -178,9 +178,9 @@ namespace ShotDump
             foreach (var t in Materials.Shared) Out.Shared(t);
             int n = Materials.CloudNoiseSize;
             Out.Raw<byte>("_ChumCloudNoise", File.ReadAllBytes(Path.Combine(Out.Resources, Materials.CloudNoise + ".bytes")), n, n, n, 2, "u1", true);
-            Out.Bakes.Add(new Dictionary<string, object>
+            foreach (var pass in new[] { "Clouds", "Soften" }) Out.Bakes.Add(new Dictionary<string, object>
             {
-                ["shader"] = Materials.CloudShader, ["pass"] = "Clouds", ["size"] = new[] { Materials.CloudWidth(Desktop), Materials.CloudHeight(Desktop) }, ["target"] = "_ChumClouds", ["repeat"] = true, ["mips"] = true,
+                ["shader"] = Materials.CloudShader, ["pass"] = pass, ["size"] = new[] { Materials.CloudWidth(Desktop), Materials.CloudHeight(Desktop) }, ["target"] = pass == "Clouds" ? "_ChumCloudRaw" : "_ChumClouds", ["repeat"] = true, ["mips"] = pass != "Clouds",
                 ["keywords"] = Desktop ? new[] { "CHUM_DESKTOP" } : Array.Empty<string>(), ["values"] = new Dictionary<string, float[]> { ["_ChumCloudDrift"] = new[] { Get("cloudx", CloudSeed.X), Get("cloudz", CloudSeed.Y), 0, 0 } },
             });
             var l = Look.LightDirection; var lc = Look.LightColor;

@@ -19,7 +19,7 @@ static class Program
     static void Ape(string scene, float t, PlayerState p, WorldState w)
     {
         const float y0 = 100; // high above the island: only a raft is under the feet
-        ref var q = ref p.Pose; q.HeadRot = Quaternion.Identity; q.HandLRot = q.HandRRot = Quaternion.Identity; q.Flags = PoseFlags.None; q.GripL = q.GripR = q.TriggerL = q.TriggerR = 0; p.Life = LifeState.Alive; p.Health = 100; p.Loudness = 0;
+        ref var q = ref p.Pose; q.HeadRot = Quaternion.Identity; q.HandLRot = q.HandRRot = Quaternion.Identity; q.Flags = PoseFlags.None; q.GripL = q.GripR = q.TriggerL = q.TriggerR = 0; p.Life = LifeState.Alive; p.Health = 100; p.Loudness = 0; p.HeldL = p.HeldR = default;
         switch (scene)
         {
             case "stand":
@@ -35,6 +35,20 @@ static class Program
                 q.Head = new Vector3(0, 3000, 0); q.HandL = q.Head + new Vector3(-0.3f, -0.1f, 0.4f); q.HandR = q.Head + new Vector3(0.3f, -0.1f, 0.4f); q.Flags = PoseFlags.Swimming; p.Life = LifeState.Dying; p.LifeChangedAt = 0; p.Health = 0; p.LostLimbs = t > 1.1f ? LimbFlags.ArmLeft : LimbFlags.None; if (t > 2.4f) p.LostLimbs |= LimbFlags.LegRight; break;
             case "climb":
                 q.Head = new Vector3(0, y0 + 0.75f, 0); q.HeadRot = Pitch(-0.7f); q.HandL = q.Head + new Vector3(-0.25f, 0.62f, 0.18f); q.HandR = q.Head + new Vector3(0.22f, 0.10f, 0.30f); q.HandLRot = Pitch(-1.4f); q.HandRRot = Pitch(-1.3f); q.GripL = 160; q.GripR = 160; q.Velocity = new Vector3(0, 0.4f, 0); break;
+            // ---- through the wearer's own eyes (rest reach point knife spear loose) and from outside (plant axe)
+            case "rest": case "reach": case "point": case "loose": case "spear":
+                q.Head = new Vector3(0, y0 + 0.62f, 0); q.HeadRot = Pitch(0.42f); q.HandL = q.Head + new Vector3(-0.19f, -0.23f, 0.36f); q.HandR = q.Head + new Vector3(0.19f, -0.23f, 0.36f); q.HandLRot = Roll(0.45f) * Pitch(-0.35f); q.HandRRot = Roll(-0.45f) * Pitch(-0.35f);
+                if (scene == "reach") { q.HeadRot = Pitch(0.15f); q.HandR = q.Head + new Vector3(0.13f, -0.09f, 0.72f); q.HandRRot = Roll(-0.7f) * Pitch(-0.35f); }
+                if (scene == "point") { q.HandR = q.Head + new Vector3(0.08f, -0.17f, 0.42f); q.GripR = 200; q.TriggerR = 40; }
+                if (scene == "loose") { p.HeldR = new ItemStack(ItemId.RawMeat, 1); p.HeldL = new ItemStack(ItemId.Coconut, 1); q.HandLRot = Roll(1.2f); q.GripL = q.GripR = 255; }
+                if (scene == "spear") { p.HeldR = new ItemStack(ItemId.WoodenSpear, 1); q.HandRRot = Roll(-1.35f) * Pitch(-0.2f); q.GripR = q.TriggerR = 255; }
+                break;
+            case "knife":
+                q.Head = new Vector3(0, y0 + 0.52f, 0); q.HeadRot = Pitch(0.80f); q.HandL = new Vector3(-0.17f, y0 + 0.035f, 0.36f); q.HandLRot = Yaw(0.25f); q.Flags = PoseFlags.TouchLeft; q.HandR = q.Head + new Vector3(0.17f, -0.27f, 0.36f); q.HandRRot = Roll(-1.2f) * Pitch(-0.1f); q.GripR = q.TriggerR = 255; p.HeldR = new ItemStack(ItemId.BoneKnife, 1); break;
+            case "plant": case "axe":
+                q.Head = new Vector3(0, y0 + 0.60f, 0); q.HandL = new Vector3(-0.30f, y0 + 0.035f, 0.24f); q.Flags = PoseFlags.TouchLeft;
+                if (scene == "plant") { q.HandR = q.Head + new Vector3(0.24f, 0.42f, 0.16f); q.HandRRot = Pitch(-1.45f); } else { q.HandR = q.Head + new Vector3(0.12f, -0.16f, 0.36f); q.HandRRot = Roll(-1.4f); q.GripR = q.TriggerR = 255; p.HeldR = new ItemStack(ItemId.StoneAxe, 1); }
+                break;
             case "first": // the wearer's own view of themselves
                 q.Head = new Vector3(0, y0 + 0.62f, 0); q.HeadRot = Pitch(0.75f); q.HandL = q.Head + new Vector3(-0.17f, -0.20f, 0.27f); q.HandR = q.Head + new Vector3(0.17f, -0.17f, 0.28f); q.HandLRot = Roll(0.2f) * Pitch(-0.2f); q.HandRRot = Roll(-1.2f) * Pitch(-0.3f); q.GripR = 255; q.TriggerR = 255; p.HeldR = new ItemStack(ItemId.StoneAxe, 1); break;
         }
@@ -62,11 +76,13 @@ static class Program
             if (m == null)
             {
                 Ape(scene, n0, a, w); Ape(scene, n0 + 1 / 30f, b, w); Ape(scene, n0, p, w); ref var q = ref p.Pose; q.Head = Vector3.Lerp(a.Pose.Head, b.Pose.Head, u); q.HandL = Vector3.Lerp(a.Pose.HandL, b.Pose.HandL, u); q.HandR = Vector3.Lerp(a.Pose.HandR, b.Pose.HandR, u); q.HeadRot = Quaternion.Slerp(a.Pose.HeadRot, b.Pose.HeadRot, u); q.HandLRot = Quaternion.Slerp(a.Pose.HandLRot, b.Pose.HandLRot, u); q.HandRRot = Quaternion.Slerp(a.Pose.HandRRot, b.Pose.HandRRot, u);
-                ((IApeAnimator)anim).Update(p, w, t, 1 / 72f, scene == "first");
+                ((IApeAnimator)anim).Update(p, w, t, 1 / 72f, scene is "first" or "rest" or "reach" or "point" or "knife" or "spear" or "loose");
             }
             else { Monster(scene, n0, ma, w, def); Monster(scene, n0 + 1 / 30f, mb, w, def); m.Position = Vector3.Lerp(ma.Position, mb.Position, u); m.Rotation = Quaternion.Slerp(ma.Rotation, mb.Rotation, u); m.Velocity = ma.Velocity; m.Action = ma.Action; m.ActionStart = ma.ActionStart; m.Health01 = ma.Health01; m.TargetPlayer = 1; ((IMonsterAnimator)anim).Update(m, w, t, 1 / 72f); }
             if (t + 1e-4f < times[next]) continue; next++;
-            var r = anim.RootPosition; var k = anim.RootRotation; Put(r.X, r.Y, r.Z, k.X, k.Y, k.Z, k.W, anim.RootScale); foreach (var bone in anim.Pose) Put(bone.Position.X, bone.Position.Y, bone.Position.Z, bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W, bone.Scale); Put(p.Pose.Head.X, p.Pose.Head.Y, p.Pose.Head.Z, p.Pose.HeadRot.X, p.Pose.HeadRot.Y, p.Pose.HeadRot.Z, p.Pose.HeadRot.W); o.Append('\n');
+            var r = anim.RootPosition; var k = anim.RootRotation; Put(r.X, r.Y, r.Z, k.X, k.Y, k.Z, k.W, anim.RootScale); foreach (var bone in anim.Pose) Put(bone.Position.X, bone.Position.Y, bone.Position.Z, bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W, bone.Scale); Put(p.Pose.Head.X, p.Pose.Head.Y, p.Pose.Head.Z, p.Pose.HeadRot.X, p.Pose.HeadRot.Y, p.Pose.HeadRot.Z, p.Pose.HeadRot.W);
+            for (int h = 0; h < 2; h++) { var held = h == 0 ? p.HeldL : p.HeldR; ApeHands.ItemPose(h == 0, h == 0 ? p.Pose.HandL : p.Pose.HandR, h == 0 ? p.Pose.HandLRot : p.Pose.HandRRot, held.Id, out var ip, out var iq); Put(ip.X, ip.Y, ip.Z, iq.X, iq.Y, iq.Z, iq.W); o.Append(held.IsEmpty ? "-" : ItemTable.Get(held.Id).Model).Append(' '); }
+            o.Append('\n');
         }
         File.WriteAllText(arg[2], o.ToString()); return 0;
     }

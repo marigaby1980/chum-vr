@@ -1,4 +1,4 @@
-// Spray, foam puffs, dust, smoke, flames, sparks, bubbles, chips: one mesh of quads, one draw call, one blend mode
+// Spray, sheets of water, dust, smoke, flames, sparks, bubbles, chips and blood under water: one mesh of quads, one blend mode
 // (premultiplied, so alpha 0 adds light and alpha 1 covers). The kind of particle travels in TEXCOORD1.w.
 Shader "Chum/Fx"
 {
@@ -31,19 +31,41 @@ Shader "Chum/Fx"
             #define CHIP 5
             #define FLASH 6
             #define SMOKE 7
+            #define INK 8
+            #define RIBBON 9
+            #define SHEET 10
+            #define SPRAY 11
 
             QuadOut Vert(QuadIn i)
             {
                 QuadOut o = (QuadOut)0;
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 int kind = (int)(i.b.w + 0.5);
-                float stretch = kind == DROP ? 0.16 : kind == SPARK ? 0.10 : kind == FLAME ? 0.30 : 0;
-                float3 along, P = ChumBillboard(i.positionOS.xyz, i.a.xy, i.a.z, i.b.xyz, stretch, i.a.w, along);
+                float3 along, P; float seed = ChumHash(float2(i.a.w * 3.1, i.b.w + i.a.w));
+                if (kind == RIBBON)
+                {
+                    float3 side = cross(i.b.xyz, normalize(_WorldSpaceCameraPos - i.positionOS.xyz)); float l = length(side);
+                    P = i.positionOS.xyz + side * (i.a.x * i.a.z / max(l, 0.15)); along = i.b.xyz; seed = i.a.w;
+                }
+                else if (kind == SHEET) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
+                else P = ChumBillboard(i.positionOS.xyz, i.a.xy, i.a.z, i.b.xyz, kind == DROP ? 0.55 : kind == SPRAY ? 0.10 : kind == SPARK ? 0.10 : kind == FLAME ? 0.30 : 0, i.a.w, along);
                 float water = P.y < 6 ? ChumWaterHeight(i.positionOS.xz) : 0;
                 o.positionWS = float4(P, water); o.positionCS = TransformWorldToHClip(P);
-                o.uv = float4(i.a.xy, ChumHash(float2(i.a.w * 3.1, i.b.w + i.a.w)), i.a.z); o.color = i.color; o.axis = half4(along, i.b.w);
+                o.uv = float4(i.a.xy, seed, i.a.z); o.color = i.color; o.axis = half4(along, i.b.w);
                 ChumMedium(P, water, o.through, o.add);
                 return o;
+            }
+
+            half4 Noise(float2 uv) { return SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, uv); }
+
+            /// Blood hanging in water. thick: how much of it the eye looks through. The thin edge is a brownish red: a pink one would
+            /// turn violet over blue water.
+            half4 InkColor(half thick, half3 light)
+            {
+                half a = 1 - exp(-thick * 3.4);
+                half3 c = lerp(half3(0.34, 0.055, 0.016), half3(0.235, 0.004, 0.005), saturate(thick * 2.4));
+                c = lerp(c, half3(0.075, 0.0015, 0.002), saturate(thick * 1.1 - 0.4));
+                return half4(c * light * a, a);
             }
 
             half4 Frag(QuadOut i) : SV_Target
@@ -58,16 +80,36 @@ Shader "Chum/Fx"
                 float behind = LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(i.positionCS)), _ZBufferParams);
                 fade = saturate((behind - i.positionCS.w) / max(i.uv.w * 0.7, 0.02));
             #endif
-                half3 sun = _MainLightColor.rgb, sky = ChumAmbient(half3(0, 1, 0)) + _ChumFlash.w * half3(0.30, 0.36, 0.50);
+                half3 sun = _MainLightColor.rgb, sky = ChumAmbient(half3(0, 1, 0)) + _ChumFlash.w * half3(0.18, 0.22, 0.30);     // a little less than the foam on the sea gets
                 float depth = i.positionWS.w - P.y;
                 if (depth > 0) { half3 k = exp(-_ChumWaterFade.rgb * depth); sun *= k; sky *= k; }
                 half forward = pow(saturate(dot(-V, _MainLightPosition.xyz)), 5);
                 half4 c = 0;
-                if (kind == PUFF || kind == SMOKE)
+                if (kind == INK || kind == RIBBON)
                 {
-                    half2 n = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, q * 0.22 + seed * 7.3).rb;
-                    half2 m = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, q * 0.55 + seed * 3.1).ra;
-                    half dense = saturate((1 - r) * 1.6) * saturate(n.x * 1.1 + m.x * 0.7 - 0.45 + (1 - r) * 0.5);
+                    // Red light is the first to go under water; blood keeps some of it, or it would be black at two metres.
+                    half3 light = sky * 1.1 + sun * 0.42; light = lerp(light, ChumLum(light), 0.75) * 1.15;
+                    half near = saturate(i.positionCS.w * 2.2 - 0.5), thick;
+                    if (kind == INK)
+                    {
+                        float2 w = Noise(q * 0.13 + seed * 5.1 + CHUM_TIME * 0.004).rg - 0.5, p = q + w * 1.1;
+                        half2 n = Noise(p * 0.21 + seed * 9.7).rb; float d = length(p);
+                        thick = i.color.a * saturate((1 - r) * 3) * saturate(1.25 - d * 1.35) * (0.15 + 1.7 * n.x * n.x + 0.5 * n.y);
+                    }
+                    else
+                    {
+                        // A sheet seen edge on: dense along its rims, torn into threads as it ages.
+                        half thin = 1 - i.color.r; float2 w = Noise(float2(q.x * 0.10 + seed * 7, q.y * 0.040 + seed)).rg - 0.5;
+                        float x = q.x + w.x * (0.7 + 1.3 * thin), e = abs(x);
+                        half2 n = Noise(float2(x * 0.24 + seed * 3, q.y * 0.030 + w.y * 0.1)).rg; half threads = saturate(n.x * 3.0 - 0.95 - 0.75 * thin);
+                        thick = i.color.a * saturate((1 - e) * 1.8) * saturate((1 - abs(q.x)) * 5) * (0.06 + 0.45 * i.color.r * i.color.r + 0.16 * e * e + 1.25 * threads * (0.45 + 0.9 * n.y));
+                    }
+                    c = InkColor(thick * near, light);
+                }
+                else if (kind == PUFF || kind == SMOKE)
+                {
+                    half2 n = Noise(q * 0.22 + seed * 7.3).rb, m = Noise(q * 0.55 + seed * 3.1).ra;
+                    half dense = saturate((1 - r) * 2) * saturate((n.x * 1.3 + m.x * 0.9 - 0.40 - r * 0.95) * 1.7);     // torn at the edge: no round puffs
                     half lit = 0.55 + 0.45 * saturate(dot(half3(q.x, q.y, 0.4), half3(0.3, 0.8, 0.2)));
                     half a = saturate(dense * 1.35) * i.color.a * fade;
                     half3 l = sky * 0.9 + sun * (0.30 + 0.35 * lit + (kind == PUFF ? 1.1 : 0.3) * forward);
@@ -75,18 +117,42 @@ Shader "Chum/Fx"
                 }
                 else if (kind == DROP)
                 {
-                    half a = saturate((1 - r) * 4) * i.color.a;
-                    // A clear bead: a bright sky on top, a dark waist, light gathered at the bottom.
-                    half3 l = sky * (0.35 + 0.9 * saturate(q.y)) + sun * (0.10 + 1.6 * forward + 1.2 * pow(saturate(1 - length(q - half2(-0.25, 0.35)) * 1.8), 3));
-                    c = half4(i.color.rgb * l * a, a * 0.62);
+                    // In flight a drop is a short streak: dark water in the middle, sky along its upper side, bright against the sun.
+                    half a = saturate((1 - r) * 3) * i.color.a;
+                    half3 l = sky * (0.55 + 0.55 * saturate(0.5 - q.x)) + sun * (0.22 + 1.5 * forward + 0.8 * saturate(1 - length(q - half2(-0.3, 0.45)) * 2.2));
+                    c = half4(i.color.rgb * l * a, a * 0.80);
+                }
+                else if (kind == SPRAY)
+                {
+                    // Many small drops for the price of one quad: each cell may hold one, drawn out along the flight.
+                    float2 g = q * float2(3.2, 2.3) + seed * 37, cell = floor(g), f = g - cell - 0.5; float h = ChumHash(cell), j = ChumHash(cell + 7.3);
+                    half dot_ = saturate(1.25 - length((f - (float2(j, frac(h * 13.7)) - 0.5) * 0.5) * float2(1, 0.45)) / (0.05 + 0.15 * h * h));
+                    half a = saturate(dot_ * 1.6) * step(0.30, j) * saturate((1 - r) * 3) * i.color.a;
+                    c = half4(i.color.rgb * (sky * 0.85 + sun * (0.30 + 1.4 * forward)) * a, a * 0.85);
+                }
+                else if (kind == SHEET)
+                {
+                    // A curtain of water thrown up. Its texture is pinned to the water (x metres round, y moment of leaving), so it stretches and
+                    // tears as the curtain does. color: age, 0 at the lip .. 1 at the foot, distance to the nearer end, strength.
+                    half age = i.color.r, foot = i.color.g;
+                    float2 u = float2(q.x + (Noise(q * float2(0.12, 0.05) + seed).g - 0.5) * 0.7, q.y);
+                    half4 n = Noise(float2(u.x * 0.42, u.y * 0.050) + seed * 5.3), m = Noise(float2(u.x * 1.55, u.y * 0.16) + seed * 2.1);
+                    half body = n.r * 0.62 + m.g * 0.38, lace = m.b * 0.6 + n.a * 0.4, edge = saturate(i.color.b * 2.6);
+                    half need = 0.08 + 0.46 * age + 0.34 * saturate(1 - foot * 3.2) + 0.55 * (1 - edge) + 0.20 * saturate(foot * 4 - 3);
+                    half cover = saturate((body - need) * 7);
+                    half white = saturate(0.30 + (body - need) * -1.2 + lace * 1.15 + age * 0.35 - foot * 0.25);
+                    half facing = abs(dot(i.axis.xyz, _MainLightPosition.xyz));
+                    half3 foam = half3(0.88, 0.93, 0.95) * (sky * 0.80 + sun * (0.26 + 0.34 * facing + 0.9 * forward));
+                    half3 clear = half3(0.42, 0.72, 0.74) * (sky * 0.55 + sun * (0.10 + 0.9 * forward));
+                    half a = cover * lerp(0.42, 0.93, white) * i.color.a * fade;
+                    c = half4(lerp(clear, foam, white) * a, a);
                 }
                 else if (kind == FLAME)
                 {
                     float t = CHUM_TIME;
                     float2 p = float2(q.x, q.y * 0.5 + 0.5);
-                    half n = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(p.x * 0.20 + seed * 3, p.y * 0.22 - t * 0.75 - seed)).r;
-                    half m = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(p.x * 0.45 - seed, p.y * 0.4 - t * 1.3)).g;
-                    float width = lerp(0.95, 0.10, pow(p.y, 0.8)), x = abs(p.x + (n - 0.5) * 1.1 * p.y) / width;
+                    half n = Noise(float2(p.x * 0.20 + seed * 3, p.y * 0.22 - t * 0.75 - seed)).r, m = Noise(float2(p.x * 0.45 - seed, p.y * 0.4 - t * 1.3)).g;
+                    float width = lerp(0.95, 0.10, pow(saturate(p.y), 0.8)), x = abs(p.x + (n - 0.5) * 1.1 * p.y) / width;
                     half f = saturate((1 - x) * 1.6) * saturate(1.25 - p.y + (m - 0.6)) * saturate(p.y * 9);
                     f = saturate(f * 1.5 - 0.35 * m) * i.color.a;
                     half3 hot = lerp(half3(0.9, 0.09, 0.01), lerp(half3(1.0, 0.36, 0.05), half3(1.0, 0.78, 0.38), saturate(f * 1.7 - 0.7)), saturate(f * 2));
@@ -96,9 +162,11 @@ Shader "Chum/Fx"
                 else if (kind == FLASH) { half f = pow(saturate(1 - r), 2.2) * i.color.a; c = half4(i.color.rgb * f * 10 * fade, f * 0.2); }
                 else if (kind == BUBBLE)
                 {
-                    half ring = saturate(1 - abs(r - 0.82) * 7), spot = saturate(1 - length(q - half2(-0.32, 0.38)) * 4.5);
-                    half a = saturate((1 - r) * 12) * i.color.a;
-                    c = half4((sky * (0.25 + 0.75 * ring * (0.6 + 0.4 * q.y)) + sun * (spot * 2.2 + 0.25 * ring)) * a, a * (0.12 + 0.5 * ring));
+                    // Clear in the middle, a soft sheen towards the rim, the bright surface mirrored in its crown. Far ones are only a glint.
+                    half tiny = saturate(fwidth(q.y) * 1.6 - 0.35), inside = saturate((1 - r) * 5);
+                    half sheen = inside * r * r * r, crown = saturate(1 - length((q - half2(0, 0.52)) * half2(1.0, 2.0)) * 1.5), foot = saturate(1 - length((q + half2(0.1, 0.55)) * half2(1.2, 2.6)) * 1.6);
+                    half a = lerp(0.05 * inside + 0.30 * sheen + 0.55 * crown * crown + 0.16 * foot, 0.62 * saturate(1.15 - r), tiny) * i.color.a;
+                    c = half4((sky * 1.5 + sun * (0.35 + forward)) * half3(0.75, 0.97, 1.0) * (a * lerp(1.3, 2.4, tiny)), a * 0.55);     // a small one mirrors the whole bright surface
                 }
                 else
                 {

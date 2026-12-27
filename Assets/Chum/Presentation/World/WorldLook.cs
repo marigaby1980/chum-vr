@@ -166,7 +166,7 @@ namespace Chum.Presentation
             sky.Data[0] = new Vector4(body.X / flat, body.Z / flat, bodyElevation, bySun ? 0 : 1);
             sun.Data[0] = new Vector4(SunDirection, 0);
             // Brightness of the discs themselves; the sun's is kept low enough that bloom stays a halo and not a flood.
-            disc.Data[0] = new Vector4(direct * (bySun ? 55f : 1f), bySun ? 0 : 1);
+            disc.Data[0] = new Vector4(direct * (bySun ? 24f : 1f), bySun ? 0 : 1);
             night.Data[0] = new Vector4(MoonDirection, Night01 * (1 - 0.95f * Smooth(0.1f, 0.6f, storm)));
 
             var aloft = power * tint * Atmosphere.Transmittance(2.2f, MathF.Sin(bodyElevation) + 0.012f);
@@ -223,12 +223,16 @@ namespace Chum.Presentation
                 for (int x = 0; x < around; x++) { float s = -1 + (y + 0.5f) * 2 / rows; dome += Radiance(s, x * 2 * MathF.PI / around, bearing) * s; }
             dome *= weight; // irradiance on the ground
             var ground = (dome / MathF.PI + LightColor * MathF.Max(0, body.Y)) * new Vector3(0.27f, 0.27f, 0.23f);
+            // Against a low sun everything would be a black shape: the eye remembers a cool light from the other half of the sky.
+            float low = Night01 < 1 ? 1 - Smooth(6, 24, MathF.Abs(MathF.Asin(Math.Clamp(SunDirection.Y, -1, 1)) / Deg)) : 0; low *= 1 - storm; var side = Vector3.Normalize(new Vector3(body.X, 0.001f, body.Z));
+            var cool = new Vector3(0.52f, 0.74f, 1.22f) * (Vector3.Dot(dome, new Vector3(0.21f, 0.72f, 0.07f)) / MathF.PI * 1.35f * low);
             for (int y = 0; y < rows; y++)
                 for (int x = 0; x < around; x++)
                 {
                     float s = -1 + (y + 0.5f) * 2 / rows, c = MathF.Sqrt(1 - s * s), a = x * 2 * MathF.PI / around;
                     float dx = MathF.Sin(a) * c, dy = s, dz = MathF.Cos(a) * c;
                     Vector3 r = s < 0 ? ground : Vector3.Lerp(Radiance(s, a, bearing), lit * 0.30f + dome * 0.32f, cover * 0.62f);
+                    r += cool * MathF.Max(0, 0.45f - 0.75f * (dx * side.X + dz * side.Z)) * (s < 0 ? 0.6f : 1);
                     r *= weight;
                     l[0] += r * 0.282095f; l[1] += r * (0.488603f * dy); l[2] += r * (0.488603f * dz); l[3] += r * (0.488603f * dx);
                     l[4] += r * (1.092548f * dx * dy); l[5] += r * (1.092548f * dy * dz); l[6] += r * (0.315392f * (3 * dz * dz - 1)); l[7] += r * (1.092548f * dx * dz); l[8] += r * (0.546274f * (dx * dx - dy * dy));
@@ -284,7 +288,7 @@ namespace Chum.Presentation
             absorb.Data[0] = new Vector4(c, variance); fade.Data[0] = new Vector4(k, 0); glow.Data[0] = new Vector4(source, Vector3.Dot(Daylight, new Vector3(0.21f, 0.72f, 0.07f)));
             eye.Data[0] = new Vector4(wave, MathF.Max(0, below), below > 0 ? 1 : 0, 0);
             // Ripples die down in a light breeze; crests start to break when the storm steepens them.
-            ripple.Data[0] = new Vector4(Math.Clamp(0.35f + world.WindSpeed * 0.055f, 0.3f, 1.5f), Lerp(0.42f, 0.18f, storm), Lerp(0.0f, 1.0f, Smooth(0.15f, 0.8f, storm)), desktop ? 1 : 0);
+            ripple.Data[0] = new Vector4(Math.Clamp(0.35f + world.WindSpeed * 0.055f, 0.3f, 1.0f), Lerp(0.42f, 0.18f, storm), Lerp(0.0f, 1.0f, Smooth(0.15f, 0.8f, storm)), desktop ? 1 : 0);
         }
 
         /// <summary>The clouds that matter most from here. Position and radius in one array; drift of the churning edge and density in the other.</summary>
@@ -316,6 +320,8 @@ namespace Chum.Presentation
         // ------------------------------------------------------------------ things that shine
 
         static readonly Vector3 fire = new Vector3(1.0f, 0.46f, 0.15f), gland = new Vector3(0.18f, 1.0f, 0.82f);
+        /// <summary>One colour for every lantern: its light, its halo and, in ChumProp.hlsl, its glass.</summary>
+        static readonly Vector3 flame = new Vector3(1.0f, 0.52f, 0.18f);
 
         void AddWorldLights(WorldState world, double now)
         {
@@ -327,7 +333,7 @@ namespace Chum.Presentation
                 {
                     case StructureKind.Campfire: Lights.Add(world.WorldPosition(s) + new Vector3(0, 0.45f, 0), fire * (3.2f * SceneLights.Flicker(now, s.Id)), 11); break;
                     case StructureKind.Forge: Lights.Add(world.WorldPosition(s) + new Vector3(0, 0.7f, 0) + Vector3.Transform(new Vector3(0, 0, 0.6f), world.WorldRotation(s)), fire * (2.6f * SceneLights.Flicker(now, s.Id)), 8); break;
-                    case StructureKind.LanternPost: Lights.Add(world.WorldPosition(s) + new Vector3(0, 1.55f, 0), Vector3.Lerp(gland, new Vector3(1, 0.75f, 0.4f), 0.55f) * 2.2f, 11); break;
+                    case StructureKind.LanternPost: Lights.Add(world.WorldPosition(s) + new Vector3(0, 1.55f, 0), flame * (2.7f * (0.92f + 0.08f * SceneLights.Flicker(now, s.Id))), 11); break;
                     case StructureKind.Idol: Lights.Add(world.WorldPosition(s) + new Vector3(0, 1.6f, 0), new Vector3(1, 0.32f, 0.16f) * 5, 24); break;
                 }
             }
@@ -349,7 +355,7 @@ namespace Chum.Presentation
             switch (stack.Id)
             {
                 case ItemId.Torch: if (position.Y > -0.1f) Lights.Add(position + Vector3.Transform(new Vector3(0, 0.38f, 0), rotation), fire * (1.7f * SceneLights.Flicker(now, seed)), 8); break;
-                case ItemId.Lantern: Lights.Add(position + Vector3.Transform(new Vector3(0, -0.16f, 0), rotation), Vector3.Lerp(gland, new Vector3(1, 0.75f, 0.4f), 0.55f) * 1.7f, 9); break;
+                case ItemId.Lantern: Lights.Add(position + Vector3.Transform(new Vector3(0, -0.16f, 0), rotation), flame * (2.0f * (0.92f + 0.08f * SceneLights.Flicker(now, seed))), 9); break;
                 case ItemId.GlowGland: Lights.Add(position, gland * 0.5f, 3.5f); break;
             }
         }

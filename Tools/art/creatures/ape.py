@@ -29,14 +29,19 @@ def finger(base, d, lens, droop=(4, 9)):
     for l, k in zip(lens, droop): a += np.radians(k); p.append(p[-1] + (d * np.cos(a) - HB * np.sin(a)) * l)
     return np.array(p)
 TD = unit(HF * .66 + HT * .74 - HB * .12)
-FINGERS = [("thumb", finger(hand(.030, .038, -.006), TD, (.045, .040), (3, 6)), (.0195, .0180, .0150), "thumb1_l", "thumb2_l"),
-           ("finger1", finger(hand(.098, .034, .002), turn(HF, 12), (.054, .048)), (.0172, .0158, .0134), "finger1a_l", "finger1b_l"),
-           ("finger2", finger(hand(.105, .000, .004), HF, (.060, .052)), (.0176, .0162, .0138), "finger2a_l", "finger2b_l"),
-           ("finger3", finger(hand(.096, -.034, .001), turn(HF, -13), (.051, .046)), (.0168, .0152, .0128), "finger3a_l", "finger3b_l")]
+# The joints the animators know: they stay where they are, whatever the hand on them looks like.
+JOINTS = [(finger(hand(.030, .038, -.006), TD, (.045, .040), (3, 6)), "thumb1_l", "thumb2_l"), (finger(hand(.098, .034, .002), turn(HF, 12), (.054, .048)), "finger1a_l", "finger1b_l"),
+          (finger(hand(.105, .000, .004), HF, (.060, .052)), "finger2a_l", "finger2b_l"), (finger(hand(.096, -.034, .001), turn(HF, -13), (.051, .046)), "finger3a_l", "finger3b_l")]
+def digit(j, t, deg, last):
+    """A finger beside its bones: moved sideways only, so that both its joints still lie on the axes the bones bend about."""
+    (a0, b0), (a1, b1) = [((P - WR) @ HF, (P - WR) @ HB) for P in JOINTS[j][0][:2]]; t1 = t + (a1 - a0) * np.tan(np.radians(deg)); m = hand(a1, t1, b1); return np.array([hand(a0, t, b0), m, m + (turn(HF, deg * 1.1) * np.cos(np.radians(13)) - HB * np.sin(np.radians(13))) * last])
+# Four fingers and a thumb on three chains: the ring and the little finger always move together, as they nearly do in life.
+FINGERS = [("thumb", JOINTS[0][0], (.0182, .0168, .0142), "thumb1_l", "thumb2_l"), ("finger1", digit(1, .0400, 9, .046), (.0134, .0126, .0109), "finger1a_l", "finger1b_l"), ("finger2", digit(2, .0132, 2, .052), (.0138, .0130, .0113), "finger2a_l", "finger2b_l"),
+           ("finger3", digit(3, -.0134, -5, .049), (.0132, .0124, .0108), "finger3a_l", "finger3b_l"), ("finger4", digit(3, -.0390, -15, .037), (.0119, .0111, .0098), "finger3a_l", "finger3b_l")]
 EYE, ER, HINGE = V3(.0445, .5600, .0890), .0262, V3(0, .500, .012)
 _B = [("root", None, (0, 0, 0)), ("pelvis", "root", (0, .205, -.008)), ("spine", "pelvis", (0, .268, -.012)), ("chest", "spine", (0, .340, -.015)), ("neck", "chest", (0, .430, -.018)), ("head", "neck", (0, .470, -.010)), ("jaw", "head", tuple(HINGE)),
       ("eye_l", "head", tuple(EYE)), ("lid_l", "head", tuple(EYE)), ("clavicle_l", "chest", (.035, .405, -.010)), ("upperarm_l", "clavicle_l", tuple(SH)), ("forearm_l", "upperarm_l", tuple(EL)), ("hand_l", "forearm_l", tuple(WR))] + \
-     [(b, p, tuple(P[i])) for _, P, _, a, bb in FINGERS for i, (b, p) in enumerate(((a, "hand_l"), (bb, a)))] + \
+     [(b, p, tuple(P[i])) for P, a, bb in JOINTS for i, (b, p) in enumerate(((a, "hand_l"), (bb, a)))] + \
      [("thigh_l", "pelvis", (.062, .195, -.002)), ("shin_l", "thigh_l", (.094, .114, .028)), ("foot_l", "shin_l", (.074, .036, -.004))]
 _r = lambda s: s[:-2] + "_r" if s and s.endswith("_l") else s
 BONES = _B[:7] + [q for b in _B[7:] for q in ([b, (_r(b[0]), _r(b[1]), (-b[2][0], b[2][1], b[2][2]))])]
@@ -81,16 +86,18 @@ def torso_sculpt(h):
 
 
 def arm_shape(S, fingers=True):
-    q = lambda a, t, side=0, up=0: a + t * D1 + HT * side + HB * up
-    S.add(ell(SH + [.010, -.002, 0], [.074, .056, .060])).add(tube([SH, SH + .20 * D1, EL], [.055, .050, .040]), .03)
-    S.add(ell(SH + .19 * D1 + HB * .008, [.095, .050, .048], sdf.frame(D1)[:, [2, 1, 0]]), .035)
-    S.add(tube([EL - .01 * D1, EL + .11 * D2, EL + .24 * D2, WR + .01 * D2], [.041, .0565, .0445, .0315]), .03).add(ell(EL - HT * .020 + HB * .012, .034), .028)
-    S.add(tube([WR - .03 * D2, hand(.03, 0, 0)], [.0300, .0300], flat=.80, up=HB), .02)
-    R = np.stack([HF, HT, HB], 1); S.add(box(hand(.056, -.001, .001), [.052, .0500, .0205], R, .0190), .022)
-    S.add(ell(hand(.026, -.026, -.012), [.030, .022, .016], R), .014).add(ell(hand(.040, .032, -.011), [.036, .022, .018], R), .014).add(ell(hand(.086, 0, -.012), [.016, .044, .012], R), .012)
+    fr = sdf.frame(D1)[:, [2, 1, 0]]; R = np.stack([HF, HT, HB], 1)
+    S.add(ell(SH + [.010, -.002, 0], [.074, .056, .060])).add(tube([SH, SH + .20 * D1, EL], [.054, .051, .0455]), .03)
+    S.add(ell(SH + .215 * D1 + HT * .013 + HB * .004, [.080, .038, .038], fr), .03).add(ell(SH + .175 * D1 - HT * .015, [.088, .040, .037], fr), .03) # biceps, triceps
+    S.add(tube([EL - .01 * D1, EL + .11 * D2, EL + .24 * D2, WR + .01 * D2], [.0455, .0545, .0425, .0300]), .03).add(ell(EL - HT * .020 + HB * .003, .0365), .030)
+    S.add(tube([WR - .03 * D2, hand(.03, 0, 0)], [.0292, .0292], flat=.80, up=HB), .02)
+    S.add(box(hand(.056, .001, .000), [.050, .0490, .0178], R, .0170), .020)
+    S.add(ell(hand(.042, .034, -.010), [.036, .021, .017], R), .014).add(ell(hand(.038, -.030, -.010), [.036, .021, .014], R), .014).add(ell(hand(.087, .000, -.0105), [.014, .049, .0110], R), .012) # pads
+    for name, P, r, *_ in FINGERS[1:]: t = (P[0] - WR) @ HT; S.add(tube([hand(.022, t * .55, .006), hand(.066, t * .85, .0095), P[0] + HB * .0015], [.0080, .0085, .0110]), .009) # the bones of the back of the hand
     if fingers:
         for name, P, r, *_ in FINGERS:
-            S.add(tube(np.vstack([P[0] - (P[1] - P[0]) * .35, P[0], P[1], P[2] - unit(P[2] - P[1]) * r[2]]), [r[0] * .95, r[0], r[1], r[2]]), .0070); S.add(ell(P[1] + HB * .0015, r[1] * 1.07), .008).add(ell(P[0] + HB * .004, r[0] * 1.05), .010)
+            m = P[1] + (P[2] - P[1]) * .46; S.add(tube(np.vstack([P[0] - (P[1] - P[0]) * .35, P[0], P[1], P[2] - unit(P[2] - P[1]) * r[2]]), [r[0] * .95, r[0], r[1] * .97, r[2]]), .0032); S.add(ell(P[0] + HB * .0040, r[0] * 1.00), .008).add(ell(P[1] + HB * .0014, r[1] * 1.075), .005).add(ell(m + HB * .0008, (r[1] + r[2]) * .515), .004)
+            S.add(ell((P[0] + P[1]) / 2 - HB * r[0] * .16, [r[0] * 1.25, r[0] * .90, r[0] * .90], R), .005)
             d = unit(P[2] - P[1]); n = unit(HB - d * (HB @ d)); S.add(ell(P[2] - d * r[2] * .95 - n * r[2] * .15, [r[2] * 1.10, r[2] * 1.02, r[2] * 1.05], np.stack([np.cross(n, d), n, d], 1)), .006)
     return S
 
@@ -103,9 +110,11 @@ def nails():
 
 
 def arm_sculpt(h):
-    lo, hi = V3(.045, .055, -.105), V3(1.125, .470, .125); A = arm_shape(sdf.Sculpt(lo, hi, h * 1.6), False).mesh(); S = arm_shape(sdf.Sculpt(lo, hi, h))
-    for c, r, R in nails(): S.add(ell(c, r, R), .0015)
-    return A, S.mesh()
+    """The arm to the middle of the palm and, finer, the hand: each once plain, to fit the low mesh to, and once in full."""
+    lo, hi = V3(.045, .055, -.105), V3(.995, .470, .125); c = np.array([hand(a, t, b) for a in (-.060, .232) for t in (-.088, .108) for b in (-.060, .044)]); box_ = (c.min(0), c.max(0))
+    H = arm_shape(sdf.Sculpt(*box_, h * .62))
+    for c, r, R in nails(): H.add(ell(c, r, R), .0012)
+    return arm_shape(sdf.Sculpt(lo, hi, h * 1.6), False).mesh(), arm_shape(sdf.Sculpt(*box_, h), False).mesh(), arm_shape(sdf.Sculpt(lo, hi, h), False).mesh(), H.mesh()
 
 
 def leg_sculpt(h, foot=True):
@@ -137,8 +146,8 @@ def head_flow(P, N): d = P - V3(0, .565, .150); d[:, 1] -= .055 + .5 * np.abs(P[
 def torso_fur(P, N): e = (P[:, 0] / .078) ** 2 + ((P[:, 1] - .345) / .058) ** 2; return 1 - smoothstep(1.05, .92, e) * (P[:, 2] > .02)
 def torso_flow(P, N): q = P * f([1, 0, .8]); return V3(0, -1.0, 0) + q * 2.0 - f([1, 0, 0]) * np.sign(P[:, :1]) * smoothstep(.02, .09, P[:, 2])[:, None] * .5
 along = lambda P: np.where((P - EL) @ (D1 + D2) < 0, (P - SH) @ D1, .40 + (P - EL) @ D2)
-def arm_fur(P, N):
-    s = along(P); q = P - WR; a = q @ HF; back = N @ HB; w = fbm(P, 40, 2, 90) * .012; top = smoothstep(.05, .35, back) * smoothstep(.090, .078, a + w) * (np.abs(q @ HT + .002) < .058); return np.where(s + w < .772, 1.0, np.where(a < .0, smoothstep(-.4, .1, back), top))
+def arm_fur(P, N): return smoothstep(.748, .688, along(P) + fbm(P, 40, 2, 90) * .012)           # long locks stop short of the wrist,
+def wrist_fur(P, N): s = along(P) + fbm(P, 55, 2, 94) * .010; return smoothstep(.680, .725, s) * smoothstep(.806, .738, s) * (1 + .5 * (N @ HB)) # short thin hair carries on over it and gives out
 def arm_flow(P, N): s = along(P)[:, None]; return np.where(s < .40, D1, np.where(s < .78, D2, HF)) + V3(0, -.38, -.05) * smoothstep(.80, .70, s)
 def leg_fur(P, N): return np.where(P[:, 1] > .050, 1.0, smoothstep(.25, .6, N[:, 1]) * smoothstep(.040, .026, P[:, 2] + fbm(P, 50, 2, 91) * .012) * (P[:, 1] > .022) * (P[:, 0] > .052))
 def leg_flow(P, N): return V3(0, -1, 0) + f([0, 0, 1.6]) * smoothstep(.055, .02, P[:, 1])[:, None]
@@ -159,7 +168,6 @@ def tufts():
     for s in (1, -1):
         m = V3(s, 1, 1); b = "_l" if s > 0 else "_r"
         for a, t, u, l in ((.015, .036, .030, .066), (.030, -.030, .034, .070), (.055, .004, .046, .072), (.095, .030, .030, .062), (.105, -.028, .028, .064)): o.append(((SH + D1 * a + HT * t + HB * u) * m, (D1 * .85 + HB * .10 + HT * np.sign(t) * .22 - V3(0, .35, 0)) * m, l, .0225, (HB + HT * t * 10) * m, "upperarm" + b))
-        for a, t, u, l in ((-.030, -.040, -.004, .066), (-.004, -.046, .008, .074), (-.012, -.036, -.022, .062)): o.append(((EL + D1 * a + HT * t + HB * u) * m, (D2 * .75 - HT * .60 - V3(0, .35, 0)) * m, l, .0215, (-HT + HB * .3) * m, "forearm" + b))
     return o
 
 # ---------------------------------------------------------------- weights
@@ -179,7 +187,7 @@ def torso_weights(P):
     y = P[:, 1]; p, s, c, n = blend(y, [.240, .305, .415], [.035, .035, .030]); W = weigh(len(P), pelvis=p, spine=s, chest=c, neck=n)
     for b, sg in (("clavicle_l", 1), ("clavicle_r", -1)): k = smoothstep(.065, .150, P[:, 0] * sg) * smoothstep(.31, .385, y); W *= (1 - k)[:, None]; W[:, NAMES.index(b)] += k
     return W
-def arm_weights(P): u, l, h = blend(along(P), [.400, .776], [.060, .034]); return weigh(len(P), upperarm_l=u, forearm_l=l, hand_l=h)
+def arm_weights(P): out = np.clip(((P - EL) @ -HT) / .045, -1, 1) * .5 + .5; u, l, h = blend(along(P), [.400, .776], [.066 - .024 * out, .034]); return weigh(len(P), upperarm_l=u, forearm_l=l, hand_l=h)
 def leg_weights(P):
     a, b, c = B["thigh_l"], B["shin_l"], B["foot_l"]; s = np.where(P[:, 1] > b[1], (P - a) @ unit(b - a), np.linalg.norm(b - a) + (P - b) @ unit(c - b)); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); t, k, q = blend(s, [L1, L1 + L2 * .93], [.026, .020]); return weigh(len(P), thigh_l=t, shin_l=k, foot_l=q)
 
@@ -198,7 +206,9 @@ def regions(h, fur=True):
     def reg(name, V, F, mask, flow, count, L, w, seed, soft=2): V = mesh.relax(V, F, soft); q[name] = [dict(V=V, F=F, attr=dict(under=mask(V, mesh.fast_normals(V, F)).astype(f)))] + ([locks(V, F, mask, flow, count, L, w, seed=seed)] if k else [])
     V, F = head_sculpt(h); V = warp(V, .0022, 9, 3); reg("head", V, F, head_fur, head_flow, 6500, (.020, .034), (.0050, .0078), 11)
     V, F = torso_sculpt(h * 1.2); reg("torso", V, F, torso_fur, torso_flow, 6500, (.026, .044), (.0060, .0092), 12)
-    A, (V, F) = arm_sculpt(h); reg("arm", V, F, arm_fur, arm_flow, 8000, (.026, .044), (.0055, .0085), 13); q["armbase"] = [dict(V=A[0], F=A[1])]
+    A, H, (V, F), (hV, hF) = arm_sculpt(h); near = lambda P: np.interp(along(P), [.60, .74], [1, .42]) * .035; reg("arm", V, F, arm_fur, arm_flow, 7600, near, (.0050, .0080), 13); q["armbase"] = [dict(V=A[0], F=A[1])]; q["handbase"] = [dict(V=H[0], F=H[1])]
+    hV = mesh.relax(hV, hF, 2); q["hand"] = [dict(V=hV, F=hF, attr=dict(under=smoothstep(.765, .715, along(hV)).astype(f)))]; q["arm"][0]["attr"]["under"] = smoothstep(.765, .715, along(q["arm"][0]["V"]) + fbm(q["arm"][0]["V"], 60, 2, 93) * .012).astype(f)
+    if k: b = q["arm"][0]; w = locks(b["V"], b["F"], wrist_fur, arm_flow, 3000, lambda P: np.interp(along(P), [.70, .80], [.019, .010]), (.0011, .0021), lift=(.0008, .0022), seed=15, jitter=26); q["arm"].append(w); q["hand"].append(w)
     V, F = leg_sculpt(h); reg("leg", V, F, leg_fur, leg_flow, 2600, (.020, .034), (.0050, .0078), 14); L = leg_sculpt(h * 1.4, False); q["legbase"] = [dict(V=L[0], F=L[1])]
     return q
 
@@ -232,14 +242,17 @@ def build(h=.0024, q=None):
     V, F = q["torso"][0]["V"], q["torso"][0]["F"]; ys = [.142, .160, .182, .205, .230, .256, .282, .308, .334, .360, .384, .405, .424, .444, .462]; G = parts.rings(V, F, [(0, y, -.008) for y in ys], 20, up=(0, 0, -1)); F2, U, ch = parts.ring_mesh(G); V2, F2, U = strip(G.reshape(-1, 3).astype(f), F2, U); m.add("torso", V2, F2, torso_weights(V2), U, ch, cage=.012, hi=q["torso"], lod=.34, ao_dist=.08)
     for j, y, nm in ((0, .128, "hem"), (len(ys) - 1, .470, "collar")): # closes the bottom and the neck, for looking down at yourself
         P = np.vstack([G[j], G[j].mean(0) * [1, 0, 1] + [0, y, 0]]); k = len(G[j]); i = np.arange(k); F2 = np.stack([i, (i + 1) % k, np.full(k, k)], 1); s = (mesh.face_normals(P, F2)[:, 1].mean() > 0) == (j > 0); F2 = F2 if s else F2[:, ::-1]; m.add(nm, P, F2, torso_weights(P), (P[:, [0, 2]] * .6)[F2], cage=.012, hi=q["torso"], density=.5, lod=0)
-    V, F = q["armbase"][0]["V"], q["armbase"][0]["F"]; ss = [-.056, -.030, .010, .055, .110, .175, .240, .300, .345, .375, .400, .425, .460, .515, .580, .645, .700, .740, .768, .792, .812]; pt = lambda s: SH + D1 * s if s < .40 else (EL + D2 * (s - .40) if s < .78 else WR + HF * (s - .78)); G = parts.rings(V, F, [pt(s) for s in ss], 12, up=-HB, far=.35); F2, U, ch = parts.ring_mesh(G); V2, F2, U = strip(G.reshape(-1, 3).astype(f), F2, U); s = along(V2); W = arm_weights(V2); m.add("arm", V2, F2, W, U, ch, cage=(.0125 - .0065 * smoothstep(.74, .80, s)).astype(f), hi=q["arm"], mirror=True, lod=.30, density=1.25, ao_dist=.06)
-    # palm: rigid, cut from the sculpt; fingers: tubes with rings where they bend
-    V, F = q["armbase"][0]["V"], q["armbase"][0]["F"]; a = (V[F].mean(1) - WR) @ HF; V, F = mesh.compact(V, F[a > .004]); lv, lt, _ = decimate(V, F, 330, .6 + .6 * smoothstep(.03, .09, (V - WR) @ HF)); nb = mesh.face_normals(lv, lt) @ HB; W = weigh(len(lv), hand_l=smoothstep(-.012, .024, (lv - WR) @ HF) + 1e-4, forearm_l=1 - smoothstep(-.012, .024, (lv - WR) @ HF)); m.add("palm", lv, lt, W, charts=(nb > .1).astype(int), cage=.0065, hi=q["arm"], mirror=True, density=2.3, lod=.30, ao_dist=.035)
+    V, F = q["armbase"][0]["V"], q["armbase"][0]["F"]; ss = [-.056, -.030, .010, .055, .110, .175, .240, .300, .340, .368, .386, .402, .420, .442, .475, .525, .585, .645, .700, .740, .768, .790, .808]; pt = lambda s: SH + D1 * s if s < .40 else (EL + D2 * (s - .40) if s < .78 else WR + HF * (s - .78)); G = parts.rings(V, F, [pt(s) for s in ss], 12, up=-HB, far=.35)
+    for i, sh in ((-2, .985), (-1, .90)): G[i] = G[i].mean(0) + (G[i] - G[i].mean(0)) * sh # its end dives under the skin of the hand
+    F2, U, ch = parts.ring_mesh(G); vv = np.linspace(0, U[..., 1].max(), 600); mm = 1 + .75 * smoothstep(.70, .80, vv); U = np.stack([U[..., 0] * np.interp(U[..., 1], vv, mm), np.interp(U[..., 1], vv, np.cumsum(mm) * (vv[1] - vv[0]))], -1).astype(f) # more texels towards the wrist: that end is always in view
+    V2, F2, U = strip(G.reshape(-1, 3).astype(f), F2, U); s = along(V2); m.add("arm", V2, F2, arm_weights(V2), U, ch, cage=(.0125 - .0080 * smoothstep(.68, .76, s)).astype(f), hi=q["arm"], mirror=True, lod=.30, density=1.25, ao_dist=.06)
+    # palm: cut from the sculpt; fingers: tubes with rings where they bend
+    V, F = q["handbase"][0]["V"], q["handbase"][0]["F"]; a = (V[F].mean(1) - WR) @ HF; V, F = mesh.compact(V, F[a > .002]); lv, lt, _ = decimate(V, F, 322, .6 + .6 * smoothstep(.03, .09, (V - WR) @ HF)); nb = mesh.face_normals(lv, lt) @ HB; m.add("palm", lv, lt, arm_weights(lv), charts=(nb > .1).astype(int), cage=.0045, hi=q["hand"], mirror=True, density=2.3, lod=.30, ao_dist=.030)
     for name, P, r, b0, b1 in FINGERS:
-        d0, d1 = unit(P[1] - P[0]), unit(P[2] - P[1]); L0, L1 = np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1]); e = r[2]; C = [P[0] - d0 * .010, P[0] + d0 * L0 * .30, P[0] + d0 * L0 * .68, P[1], P[1] + d1 * L1 * .28, P[1] + d1 * (L1 - e * 1.5), P[2] - d1 * e * .72, P[2] - d1 * e * .28, P[2] - d1 * e * .05]; R = [r[0] * 1.02, r[0] * .985, r[1] * 1.02, r[1] * 1.075, r[1] * .99, r[2] * 1.06, r[2] * .96, r[2] * .70, r[2] * .34]
-        V, F, U = mesh.tube(C, R, 10, up=-HB, phase=np.pi / 10); s = (V - P[0]) @ d0; s = np.where(s > L0 * .8, np.maximum(L0 + (V - P[1]) @ d1, L0 * .8), s); w0, w1, w2 = blend(s, [0, L0], [.012, .013]); F2 = parts.outward(V, F); U = U if F2 is F else U[:, ::-1]; m.add(name, V, F2, weigh(len(V), hand_l=w0, **{b0: w1, b1: w2}), U, cage=.0042, hi=q["arm"], mirror=True, density=2.6, lod=.34, ao_dist=.022)
+        d0, d1 = unit(P[1] - P[0]), unit(P[2] - P[1]); L0, L1 = np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1]); e = r[2]; C = [P[0] - d0 * .010, P[0] + d0 * L0 * .30, P[1] - d0 * r[1] * .95, P[1], P[1] + d1 * r[1] * .95, P[1] + d1 * (L1 - e * 1.5), P[2] - d1 * e * .72, P[2] - d1 * e * .28, P[2] - d1 * e * .05]; R = [r[0] * 1.02, r[0] * .99, r[1] * 1.02, r[1] * 1.085, r[1] * 1.00, r[2] * 1.05, r[2] * .96, r[2] * .70, r[2] * .34]
+        V, F, U = mesh.tube(C, R, 9, up=-HB, phase=np.pi / 9); s = (V - P[0]) @ d0; s = np.where(s > L0 * .8, np.maximum(L0 + (V - P[1]) @ d1, L0 * .8), s); w0, w1, w2 = blend(s, [0, L0], [.011, .0115]); F2 = parts.outward(V, F); U = U if F2 is F else U[:, ::-1]; m.add(name, V, F2, weigh(len(V), hand_l=w0, **{b0: w1, b1: w2}), U, cage=.0030, hi=q["hand"], mirror=True, density=2.6, lod=.34, ao_dist=.012)
     V, F = q["legbase"][0]["V"], q["legbase"][0]["F"]; a, b, c = B["thigh_l"], B["shin_l"], B["foot_l"]; C = [a + (b - a) * t for t in (-.10, .15, .45, .72, .90, 1.0)] + [b + (c - b) * t for t in (.12, .32, .60, .85, 1.05)]; G = parts.rings(V, F, C, 10, up=(0, 0, -1), far=.2); F2, U, ch = parts.ring_mesh(G); V2, F2, U = strip(G.reshape(-1, 3).astype(f), F2, U); m.add("leg", V2, F2, leg_weights(V2), U, ch, cage=.011, hi=q["leg"], mirror=True, lod=.30, density=.9, ao_dist=.05)
-    V, F = q["leg"][0]["V"], q["leg"][0]["F"]; V, F = mesh.compact(V, F[V[F].mean(1)[:, 1] < .046]); lv, lt, _ = decimate(V, F, 330, .6 + .7 * smoothstep(.04, .07, V[:, 2])); m.add("foot", lv, lt, rigid(len(lv), "foot_l", n), charts=(mesh.face_normals(lv, lt)[:, 1] > -.2).astype(int), cage=.007, hi=q["leg"], mirror=True, density=1.0, lod=.28, ao_dist=.03)
+    V, F = q["leg"][0]["V"], q["leg"][0]["F"]; V, F = mesh.compact(V, F[V[F].mean(1)[:, 1] < .046]); lv, lt, _ = decimate(V, F, 296, .6 + .7 * smoothstep(.04, .07, V[:, 2])); m.add("foot", lv, lt, rigid(len(lv), "foot_l", n), charts=(mesh.face_normals(lv, lt)[:, 1] > -.2).astype(int), cage=.007, hi=q["leg"], mirror=True, density=1.0, lod=.28, ao_dist=.03)
     # ------------------------------ tufts that break the outline
     L, R = .06, .017; V, F = parts.tooth([0, 0, 0], [0, 1, 0], L, R, .22, [0, 0, 1], 5, 3, squash=.5); T = tufts(); cp = {None: [], "ape_head": []}
     for b, d, l, rad, sd, bone in T: v, _ = parts.tooth(b, d, l, rad, .22, sd, 5, 3, squash=.5); cp["ape_head" if bone == "head" else None].append((v, rigid(len(v), bone, n), False))
@@ -277,8 +290,8 @@ def skin(P, N, seed=0):
 def paint_rows(b):
     """Everything about the ape's surface as rows: linear colour, tangent normal, occlusion, thinness, smoothness, fur mask."""
     P, N, a, is_ = b.P, b.N, b.a, b.is_part; n = len(P); z0 = np.zeros(n, f); get = lambda k, w=0: a[k] if k in a else (np.zeros((n, w), f) if w else z0); any_ = lambda *k: np.logical_or.reduce([is_.get(i, np.zeros(n, bool)) for i in k]); ao = b.ao; cav = 1 - ao
-    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; hd = any_("head"); arm = any_("arm", "palm", "thumb", "finger1", "finger2", "finger3"); leg = any_("leg", "foot"); tor = any_("torso", "hem", "collar")
-    mir = P * f([1, 1, 1]); mir[:, 0] = np.abs(P[:, 0]); lk = get("lock", 4); fur = np.clip(np.maximum(lk[:, 3], get("under")), 0, 1); hair = smoothstep(.4, .6, fur); t, lx, lid = lk[:, 0], lk[:, 1], lk[:, 2]; on = smoothstep(.3, .7, lk[:, 3])
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; hd = any_("head"); arm = any_("arm", "palm", "thumb", "finger1", "finger2", "finger3", "finger4"); leg = any_("leg", "foot"); tor = any_("torso", "hem", "collar")
+    mir = P * f([1, 1, 1]); mir[:, 0] = np.abs(P[:, 0]); lk = get("lock", 4); fur = np.clip(np.maximum(lk[:, 3], get("under")), 0, 1); hair = np.where(arm, np.maximum(smoothstep(.4, .6, lk[:, 3]), smoothstep(.10, .90, get("under"))), smoothstep(.4, .6, fur)); t, lx, lid = lk[:, 0], lk[:, 1], lk[:, 2]; on = smoothstep(.3, .7, lk[:, 3])
     # ------------------------------ skin
     c = ramp(fbm(P, 26, 4, 60) * .55 + mottle(P, .016, 61, .35) * .25, (-.5, "#4a2f27"), (0, "#6d483a"), (.5, "#8a604e")); q = mir - WR.astype(f); fa, ft, fb = q @ HF, q @ HT, q @ HB; under = smoothstep(.15, -.45, N @ (HB if True else HB)) * arm * (fa > -.02); sole = leg * smoothstep(-.1, -.6, N[:, 1])
     c = lerp(c, ramp(fbm(P, 40, 3, 62), (-.4, "#94644f"), (.4, "#c4957c")), np.clip(under + sole, 0, 1) * .92); e = (x / .060) ** 2 + ((y - .498) / .040) ** 2; muz = smoothstep(1.35, .55, e) * hd * (z > .06); c = lerp(c, c * 1.0 + srgb("#a87c63") * .42, muz * .85); c = lerp(c, srgb("#b98a70"), smoothstep(1.2, .3, (P[:, 0] / .07) ** 2 + ((y - .345) / .052) ** 2) * tor * .35)
@@ -301,9 +314,10 @@ def paint_rows(b):
     tg = any_("tongue"); c = np.where(tg[:, None], ramp(fbm(P, 90, 3, 77) * .6 + (z - .08) * 5, (-.4, "#7d2f33"), (.3, "#c0686a")), c); hk = np.where(tg, .00025 * fbm(P, 700, 2, 78), hk); sm = np.where(tg, .66, sm); thin = np.where(tg, .7, thin); tt = any_("teethup", "teethlow"); u = get("tooth"); gum = smoothstep(.36, .20, u); c = np.where(tt[:, None], lerp(ramp(u + fbm(P, 120, 2, 79) * .12, (.2, "#a8875a"), (.6, "#d9c79f"), (1, "#e9dfc6")), np.tile(srgb("#8e3f3d"), (n, 1)), gum), c); sm = np.where(tt, .74, sm); hk = np.where(tt, 0, hk)
     # ------------------------------ fur: dark roots, bleached tips, every clump its own shade; the owner's colour multiplies it
     strand = fbm(np.stack([lx * 3.2 + lid * 90, t * 1.6, lid * 40], 1), 1.0, 3, 80); shade = ramp(t * .92 + strand * .22 + (lid - .5) * .22, (.0, "#6a6260"), (.35, "#a29a94"), (.72, "#d9d2c8"), (1.05, "#fff8ea")); und = srgb("#4b4442") * (1 + .3 * fbm(P, 120, 2, 81))[:, None]; fc = lerp(und, shade, on); big = fbm(P, 7, 3, 82) * .16 + fbm(P, 24, 3, 83) * .10; fc = fc * (1 + big + strand * .16)[:, None]
-    back = smoothstep(.02, -.08, P[:, 2]) * (tor | hd); belly = tor * smoothstep(.02, .10, P[:, 2]) * smoothstep(.33, .27, y); crown = hd * smoothstep(.60, .68, y); fc = fc * (1 - .20 * back - .14 * crown + .16 * belly - .10 * arm * smoothstep(.74, .80, along(mir)))[:, None]; fc = fc * (1 - .42 * smoothstep(.25, .85, cav))[:, None]
+    back = smoothstep(.02, -.08, P[:, 2]) * (tor | hd); belly = tor * smoothstep(.02, .10, P[:, 2]) * smoothstep(.33, .27, y); crown = hd * smoothstep(.60, .68, y); fc = fc * (1 - .20 * back - .14 * crown + .16 * belly)[:, None]; fc = fc * (1 - .42 * smoothstep(.25, .85, cav))[:, None]
     fc = fc * .47 / max(float(fc[hair > .5].mean()), 1e-3) # the shader multiplies by the owner's colour x 2.1
-    tf = any_("tuft", "tuftape_head"); c = lerp(c, np.clip(fc, 0, 1), hair); mask = np.where(tf, 1, hair); c = np.where(tf[:, None], np.clip(fc, 0, 1), c); sm = lerp(sm, .27 + .10 * t + .08 * strand, mask); thin = lerp(thin, np.full(n, .12, f), mask); hk = lerp(hk, .00036 * strand * on, mask)
+    tf = any_("tuft", "tuftape_head"); h_ = hair[:, None]; c = np.where(arm[:, None], (c * (1 - h_) + np.clip(fc, 0, 1) * h_ * .32) / (1 - h_ + h_ * .32), lerp(c, np.clip(fc, 0, 1), hair)); mask = np.where(tf, 1, hair); # half covered skin must not turn grey: the shader only dyes the covered half
+    c = np.where(tf[:, None], np.clip(fc, 0, 1), c); sm = lerp(sm, .27 + .10 * t + .08 * strand, mask); thin = lerp(thin, np.full(n, .12, f), mask); hk = lerp(hk, .00036 * strand * on, mask)
     # ------------------------------ eyes: amber, dark limbus, warm whites
     ey = any_("eye")
     if ey.any():

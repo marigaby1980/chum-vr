@@ -45,7 +45,7 @@ Shader "Chum/Blood"
                 s.normal = normalize(side * q.x + up * q.y * 0.8 + V * sqrt(max(1 - r, 0.05)));
                 s.albedo = lerp(half3(0.42, 0.007, 0.010), half3(0.10, 0.003, 0.004), i.color.a);
                 s.smoothness = 0.9; s.occlusion = 1; s.translucency = 0.35;
-                half3 c = ChumLight(s, i.positionWS.xyz, V, i.positionWS.w);
+                half3 c = ChumLight(s, i.positionWS.xyz, V, i.positionWS.w) + ChumRaw(s.albedo, s.normal, i.positionWS.w - i.positionWS.y);
                 return half4(ChumFinish(c * i.through + i.add), cover);
             }
             ENDHLSL

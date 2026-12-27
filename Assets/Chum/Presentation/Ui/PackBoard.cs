@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Chum.Core;
 
@@ -33,9 +34,8 @@ namespace Chum.Presentation
             float right = -x;
             p.Key(Shut, right - KeyH / 2, y, KeyH, KeyH, null, UiTheme.Slot, "icon_close");
             if (me == null) return;
-            Need(p, right - 0.0765f, y, "icon_thirst", me.Thirst, UiTheme.Water);
-            Need(p, right - 0.1505f, y, "icon_hunger", me.Hunger, UiTheme.Gold);
-            Need(p, right - 0.2245f, y, "icon_health", me.Health, UiTheme.Coral);
+            const float step = 0.1330f; float last = right - KeyH - 0.014f;
+            Need(p, last, y, "icon_thirst", me.Thirst, UiTheme.Water); Need(p, last - step, y, "icon_hunger", me.Hunger, UiTheme.Gold); Need(p, last - step * 2, y, "icon_health", me.Health, UiTheme.Coral);
         }
 
         static void Tab(UiPainter p, int action, float x, float y, string label, string icon, bool here, int badge)
@@ -62,24 +62,28 @@ namespace Chum.Presentation
             p.Text(s, x, y, UiTheme.Small, UiTheme.Ink, UiFont.Bold, UiAlign.Centre, 0, 0.002f);
         }
 
-        static void Need(UiPainter p, float centre, float y, string icon, float value, uint color)
+        static void Need(UiPainter p, float right, float y, string icon, float value, uint color)
         {
-            bool low = value < 25; uint c = low ? UiTheme.Coral : color;
-            p.Icon(icon, centre - 0.0215f, y, 0.0175f, c, 0, 0, 0, low ? UiState.Pulse : 0);
-            p.Bar(centre + 0.0125f, y, 0.044f, 0.0085f, value / 100, c, UiTheme.SlateDeep, 0, low ? UiState.Pulse : 0);
+            const float w = 0.0900f; bool low = value < 25; uint c = low ? UiTheme.Coral : color; var state = low ? UiState.Pulse : 0;
+            p.Icon(icon, right - w - 0.0145f, y, 0.0190f, c, 0, 0, 0, state); p.Gauge(right - w / 2, y, w, 0.0125f, value / 100, c, state);
         }
     }
 
     /// <summary>
-    /// The open pack. Left, your body with everything you wear and carry on the outside; right, the pockets; below, what the thing
-    /// under your hand is and what all of it does to you in the water. Fits the opening of the board_pack model.
+    /// The open pack, in two columns. Left is you: your body with everything worn and hung on the outside, and under it what all of that does to
+    /// you in the water. Right are the pockets, and under them what the thing under your hand is, what it is good for and how to get rid of it.
+    /// Hands rest at the two lower corners, so there is nothing to poke there.
     /// </summary>
     public sealed class PackBoard
     {
         public const float Width = 0.74f, Height = 0.46f, Left = -0.355f, Top = 0.215f, Bottom = -0.215f;
         public const float SlotSize = 0.052f, Pitch = 0.058f;
         public const int Columns = 8, Rows = 4;
-        const float GridTop = 0.161f, GridLeft = -Left - Columns * Pitch + (Pitch - SlotSize), StripTop = -0.079f;
+        /// <summary>Where it hangs from the eyes: high enough that hands at rest are below it.</summary>
+        public const float Ahead = 0.50f, Up = -0.07f;
+        /// <summary>The two lower corners belong to resting hands: no key and no pocket reaches into them.</summary>
+        public const float RestWidth = 0.060f, RestHeight = 0.090f;
+        const float GridTop = 0.161f, GridBottom = GridTop - Rows * Pitch + (Pitch - SlotSize), GridLeft = -Left - Columns * Pitch + (Pitch - SlotSize), StripTop = -0.079f, Side = 0.238f;
 
         public void Draw(UiPainter p, UiDrawList list, in UiInput input, Inventory inv, PlayerState me, int craftableNow)
         {
@@ -88,7 +92,8 @@ namespace Chum.Presentation
             PackHeader.Draw(p, false, craftableNow, me);
             Body(p, inv);
             Grid(p, inv);
-            Strip(p, inv, me);
+            Load(p, inv);
+            Thing(p, inv);
         }
 
         public BoardResult Poke(int action)
@@ -101,24 +106,26 @@ namespace Chum.Presentation
             }
         }
 
-        // The body is seen from behind, so your left hip is on the left.
+        // You from behind, so that your left hip is on the left, with a line from every holster to where it hangs.
         static void Body(UiPainter p, Inventory inv)
         {
-            const float w = 0.232f, h = Rows * Pitch - (Pitch - SlotSize); float cx = Left + w / 2, cy = GridTop - h / 2;
-            p.Panel(cx, cy, w, h, UiTheme.SlateDeep, 0.010f, 0, 0, UiTheme.Alpha(UiTheme.SlateDeep, 0.65f));
-            uint fur = UiTheme.Mix(UiTheme.Slot, UiTheme.SlotLit, 0.35f);
-            p.Panel(cx - 0.0245f, 0.150f, 0.016f, 0.016f, fur, 0.008f); p.Panel(cx + 0.0245f, 0.150f, 0.016f, 0.016f, fur, 0.008f);   // ears
-            p.Panel(cx, 0.140f, 0.044f, 0.038f, fur, 0.019f);                                                                        // head
-            p.Panel(cx - 0.0575f, 0.054f, 0.031f, 0.128f, fur, 0.0155f); p.Panel(cx + 0.0575f, 0.054f, 0.031f, 0.128f, fur, 0.0155f); // arms
-            p.Panel(cx, 0.050f, 0.102f, 0.144f, fur, 0.036f);                                                                        // barrel chest
-            p.Panel(cx - 0.027f, -0.035f, 0.036f, 0.050f, fur, 0.015f); p.Panel(cx + 0.027f, -0.035f, 0.036f, 0.050f, fur, 0.015f);   // legs
+            const float cx = Left + Side / 2, cy = (GridTop + GridBottom) / 2, size = 0.228f;
+            p.Panel(cx, cy, Side, GridTop - GridBottom, UiTheme.SlateDeep, 0.010f);
+            p.Icon("icon_ape", cx, cy + 0.001f, size, 0xFF7FA3B6);
+            Holster(p, SlotRef.OfWorn(0), inv.Worn[0], 0, false, "Back", "icon_pack", -0.09f, 0.20f); Holster(p, SlotRef.OfBelt(3), inv.Belt[3], 0, true, "Sling", "icon_weapons", 0.33f, 0.38f);
+            Holster(p, SlotRef.OfBelt(2), inv.Belt[2], 1, false, "Chest", "icon_tools", -0.22f, 0.02f); Holster(p, SlotRef.OfWorn(1), inv.Worn[1], 1, true, "Body", "icon_gear", 0.10f, -0.06f);
+            Holster(p, SlotRef.OfBelt(0), inv.Belt[0], 2, false, "Left hip", "icon_tools", -0.24f, -0.30f); Holster(p, SlotRef.OfBelt(1), inv.Belt[1], 2, true, "Right hip", "icon_tools", 0.24f, -0.30f);
 
-            p.Slot(SlotRef.OfWorn(0), inv.Worn[0], cx - 0.083f, 0.1235f, SlotSize, "Back", "icon_gear");
-            p.Slot(SlotRef.OfBelt(3), inv.Belt[3], cx + 0.083f, 0.1235f, SlotSize, "Sling", "icon_weapons");
-            p.Slot(SlotRef.OfBelt(2), inv.Belt[2], cx, 0.0775f, SlotSize, "Chest", "icon_tools");
-            p.Slot(SlotRef.OfWorn(1), inv.Worn[1], cx, 0.0195f, SlotSize, "Body", "icon_gear");
-            p.Slot(SlotRef.OfBelt(0), inv.Belt[0], cx - 0.083f, -0.0265f, SlotSize, "Hip", "icon_tools");
-            p.Slot(SlotRef.OfBelt(1), inv.Belt[1], cx + 0.083f, -0.0265f, SlotSize, "Hip", "icon_tools");
+            // ax, ay: the place on the figure, in halves of its height.
+            void Holster(UiPainter q, in SlotRef slot, in ItemStack stack, int row, bool right, string name, string icon, float ax, float ay)
+            {
+                float side = right ? 1 : -1, x = cx + side * (Side / 2 - 0.0070f - SlotSize / 2), y = GridTop - 0.0070f - SlotSize / 2 - row * 0.0745f, tx = cx + ax * size / 2, ty = cy + ay * size / 2;
+                uint c = q.Hovering(slot) ? UiTheme.Teal : UiTheme.Bone;
+                q.Line(x - side * SlotSize / 2, y, tx, ty, 0.0034f, UiTheme.SlateDeep); q.Panel(tx, ty, 0.0100f, 0.0100f, UiTheme.SlateDeep, 0.0050f);
+                q.Line(x - side * SlotSize / 2, y, tx, ty, 0.0013f, c); q.Panel(tx, ty, 0.0066f, 0.0066f, c, 0.0033f);
+                q.Slot(slot, stack, x, y, SlotSize, icon);
+                q.FitText(name, x, y - SlotSize / 2 - 0.0088f, UiTheme.Small, UiTheme.Bone, SlotSize + 0.012f, UiFont.Bold, UiAlign.Centre, 0, 0.0082f);
+            }
         }
 
         static void Grid(UiPainter p, Inventory inv)
@@ -133,34 +140,24 @@ namespace Chum.Presentation
         static void Flap(UiPainter p, int row, int open)
         {
             float w = Columns * Pitch - (Pitch - SlotSize), x = GridLeft + w / 2, y = GridTop - SlotSize / 2 - row * Pitch;
-            uint thread = UiTheme.Alpha(UiTheme.FrameLight, 0.55f);
-            p.Panel(x, y, w, SlotSize, 0xFF14232B, 0.0075f, 0.0009f, 0xFF22363F, 0xFF101D24);
+            uint thread = UiTheme.Alpha(UiTheme.FrameLight, 0.75f);
+            p.Panel(x, y, w, SlotSize, UiTheme.SlateDeep, 0.0075f, 0.0009f, 0xFF34505F);
             p.Stitches(x - w / 2 + 0.010f, x + w / 2 - 0.010f, y + SlotSize / 2 - 0.0062f, thread);
             p.Stitches(x - w / 2 + 0.010f, x + w / 2 - 0.010f, y - SlotSize / 2 + 0.0062f, thread);
             bool satchelRow = row == 2;
             string text = satchelRow ? "8 more pockets with a Hide Satchel" : open >= 24 ? "8 more with a Leviathan Pack" : "16 more with a Leviathan Pack";
             float tw = p.Width(text, UiTheme.Small, UiFont.Bold) + 0.022f;
-            p.Icon("icon_lock", x - tw / 2 + 0.007f, y, 0.0155f, UiTheme.Faint);
+            p.Icon("icon_lock", x - tw / 2 + 0.007f, y, 0.0155f, UiTheme.Muted);
             p.Text(text, x - tw / 2 + 0.022f, y, UiTheme.Small, UiTheme.Muted, UiFont.Bold);
         }
 
-        void Strip(UiPainter p, Inventory inv, PlayerState me)
+        static ItemStack Shown(UiPainter p, Inventory inv) => p.Input.Carrying.IsEmpty ? Peek(inv, p.Input.HoverSlot) : p.Input.Carrying;
+
+        static void Load(UiPainter p, Inventory inv)
         {
-            float h = StripTop - Bottom, split = 0.098f, cy = (StripTop + Bottom) / 2;
-            p.Panel((Left + split) / 2, cy, split - Left, h, UiTheme.SlateDeep, 0.010f);
-            p.Panel((split + 0.010f - Left) / 2, cy, -Left - split - 0.010f, h, UiTheme.SlateDeep, 0.010f);
-
-            var shown = Peek(inv, p.Input.HoverSlot);
-            if (!p.Input.Carrying.IsEmpty) shown = p.Input.Carrying;
-            if (shown.IsEmpty) Tips(p, Left + 0.014f, StripTop - 0.016f, split - Left - 0.028f); else Describe(p, shown, Left + 0.014f, StripTop - 0.0145f, split - Left - 0.028f);
-
-            // What is in your hand already pulls you down, so the interesting question is what keeping it costs: the gauge runs from
-            // life without it to life with it. Over a pocket it is the other way round: what you would gain by throwing that out.
-            float now = inv.Weight, after = now;
-            if (!p.Input.Carrying.IsEmpty) now = Math.Max(0, now - InventoryOps.WeightOf(p.Input.Carrying));
-            else after = Math.Max(0, now - InventoryOps.WeightOf(Peek(inv, p.Input.HoverSlot)));
-            var vest = ItemTable.Get(inv.Worn[1].Id);
-            FloatGauge.Draw(p, split + 0.022f, StripTop - 0.013f, -Left - split - 0.034f, now, after, vest?.BreachBonus ?? 0);
+            p.Panel(Left + Side / 2, (StripTop + Bottom) / 2, Side, StripTop - Bottom, UiTheme.SlateDeep, 0.010f);
+            var shown = Shown(p, inv); float now = inv.Weight, without = shown.IsEmpty ? now : Math.Max(0, now - InventoryOps.WeightOf(shown)); var vest = ItemTable.Get(inv.Worn[1].Id);
+            FloatGauge.Draw(p, Left + 0.014f, StripTop - 0.0070f, Side - 0.028f, now, without, vest?.BreachBonus ?? 0);
         }
 
         internal static ItemStack Peek(Inventory inv, in SlotRef slot)
@@ -175,41 +172,43 @@ namespace Chum.Presentation
             }
         }
 
-        static void Tips(UiPainter p, float x, float top, float w)
+        // ---------------------------------------------------------------- the thing under your hand
+
+        static void Thing(UiPainter p, Inventory inv)
         {
-            p.Text("Your pockets", x, top - 0.004f, 0.0135f, UiTheme.Bone, UiFont.Title);
-            float y = top - 0.036f;
-            Tip(p, x, y, w, "Grip a thing to pull it out."); Tip(p, x, y - 0.0265f, w, "Trigger splits the stack in your hand."); Tip(p, x, y - 0.053f, w, "Let go against your chest to stow anything.");
+            const float w = -Left - GridLeft, x = GridLeft + 0.014f, iw = w - 0.028f, top = StripTop - 0.0070f, last = Bottom + 0.0165f;
+            p.Panel(GridLeft + w / 2, (StripTop + Bottom) / 2, w, StripTop - Bottom, UiTheme.SlateDeep, 0.010f);
+            var stack = Shown(p, inv); var d = ItemTable.Get(stack.Id); bool desk = p.Input.Desktop;
+            if (stack.IsEmpty || d == null)
+            {
+                p.Text("Your pockets", x, top - 0.0085f, 0.0145f, UiTheme.Bone, UiFont.Title);
+                Tip(p, x, top - 0.0370f, iw, "icon_hand", desk ? "Click a thing to take it, look away and click again to drop it." : "Grip a thing and pull it out. Let go away from here to drop it.");
+                Tip(p, x, top - 0.0640f, iw, "icon_plus", desk ? "Hold the trigger key and only half of the stack comes along." : "Trigger splits the stack in your hand.");
+                Tip(p, x, top - 0.0910f, iw, "icon_pack", "Let go against your chest to stow anything."); return;
+            }
+            string kg = UiPainter.Kilos(d.Weight * stack.Count), name = stack.Count > 1 ? d.Name + "  x" + UiPainter.Number(stack.Count) : d.Name;
+            float y = top - 0.0085f, room = iw - p.Width(kg, UiTheme.Strong, UiFont.Bold) - 0.040f, cap = UiText.FitCap(p.Atlas, UiFont.Bold, 0.0165f, 0.012f, name, room), after = x + MathF.Min(room, p.Width(name, cap, UiFont.Bold)) + 0.020f;
+            p.Text(name, x, y, cap, UiTheme.Bone, UiFont.Title, UiAlign.Left, room); p.Icon("icon_weight", after + 0.0060f, y, 0.0155f, UiTheme.Muted); p.Text(kg, after + 0.0175f, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold);
+            y -= 0.0225f; p.FitText(d.Blurb, x, y, UiTheme.Body, UiTheme.Muted, iw, UiFont.Body, UiAlign.Left, 0, 0.0085f);
+            y -= 0.0250f; bool facts = Facts(p, d, stack, x, y, iw); y -= facts ? 0.0265f : 0.0110f;
+            string good = Purpose(d);
+            if (good != null) { p.Text("Good for", x, y, UiTheme.Small, UiTheme.Teal, UiFont.Bold); float gx = x + p.Width("Good for", UiTheme.Small, UiFont.Bold) + 0.010f; p.FitText(good, gx, y, UiTheme.Body, UiTheme.Bone, x + iw - gx); }
+            else Uses(p, d, x, y, iw, facts ? 0.0230f : 0.0330f, inv);
+            string drop = !p.Input.Carrying.IsEmpty ? (desk ? "Click to stow it here. Look away and click to drop it." : "Let go here to stow it, anywhere else to drop it.") : desk ? "To drop it: click it, look away, click again." : "To drop it: grip it, pull it out, let go.";
+            Tip(p, x, last, iw, "icon_hand", drop);
         }
 
-        static void Tip(UiPainter p, float x, float y, float w, string text)
-        {
-            p.Panel(x + 0.0035f, y, 0.007f, 0.007f, UiTheme.Teal, 0.0035f);
-            p.FitText(text, x + 0.0165f, y, UiTheme.Body, UiTheme.Muted, w - 0.017f);
-        }
+        static void Tip(UiPainter p, float x, float y, float w, string icon, string text) { p.Icon(icon, x + 0.0075f, y, 0.0165f, UiTheme.Teal); p.FitText(text, x + 0.0220f, y, UiTheme.Body, UiTheme.Bone, w - 0.0220f); }
 
-        /// <summary>Name, joke, and the numbers that matter for this kind of thing.</summary>
-        internal static void Describe(UiPainter p, in ItemStack stack, float x, float top, float w)
+        // The numbers that matter for this kind of thing.
+        static bool Facts(UiPainter p, ItemDef d, in ItemStack stack, float x, float y, float w)
         {
-            var d = ItemTable.Get(stack.Id);
-            if (d == null) return;
-            float y = top - 0.0075f;
-            string kg = UiPainter.Kilos(d.Weight * stack.Count); float kgW = p.Width(kg, UiTheme.Strong, UiFont.Bold);
-            p.Text(kg, x + w, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
-            p.Icon("icon_weight", x + w - kgW - 0.0125f, y, 0.0155f, UiTheme.Muted);
-            float nameRoom = w - kgW - 0.032f;
-            string name = stack.Count > 1 ? d.Name + "  x" + UiPainter.Number(stack.Count) : d.Name;
-            p.FitText(name, x, y, UiTheme.Heading, UiTheme.Bone, nameRoom, UiFont.Title, UiAlign.Left, 0, 0.012f);
-            y -= 0.0165f;
-            p.Paragraph(d.Blurb, x, y, w, UiTheme.Body, UiTheme.Muted, 2);
-            y -= UiText.BlockHeight(UiTheme.Body, 2) + 0.0205f;
-
             float cx = x;
             void Fact(string text, uint color, string icon = null)
             {
                 float need = p.Width(text, UiTheme.Small, UiFont.Bold) + 0.0145f + (icon == null ? 0 : 0.018f);
                 if (cx + need > x + w + 0.002f) return;
-                cx += p.Chip(cx, y, text, UiTheme.Mix(UiTheme.SlateDeep, color, 0.22f), UiTheme.Lighter(color, 0.25f), icon) + 0.006f;
+                cx += p.Chip(cx, y, text, UiTheme.Mix(UiTheme.SlateDeep, color, 0.22f), UiTheme.Lighter(color, 0.35f), icon) + 0.006f;
             }
             if (d.MaxDurability > 0)
             {
@@ -228,8 +227,47 @@ namespace Chum.Presentation
                 if (d.MeleeDamage >= 8) Fact("Hit " + UiPainter.Number((int)d.MeleeDamage), UiTheme.Coral, "icon_weapons");
                 if ((d.Tool & ToolClass.Throwable) != 0 && d.ThrowDamage >= 8) Fact("Throw " + UiPainter.Number((int)d.ThrowDamage), UiTheme.Coral);
             }
-            if ((d.Tool & ToolClass.Bait) != 0) Fact("Bait", UiTheme.Coral, "icon_danger");
             if (d.FuelSeconds > 0) Fact("Burns " + ((int)d.FuelSeconds).ToString(CultureInfo.InvariantCulture) + " s", UiTheme.Gold, "icon_station_campfire");
+            return cx > x;
+        }
+
+        /// <summary>What a tool or a piece of gear is for. Null for materials and food: those are explained by what is made of them.</summary>
+        public static string Purpose(ItemDef d)
+        {
+            var t = d.Tool; bool Is(ToolClass c) => (t & c) != 0;
+            if (Is(ToolClass.Build)) return "building. Look at your other palm for the plans.";
+            if (Is(ToolClass.Explosive)) return "blowing things up. Light it, then let go of it.";
+            if (Is(ToolClass.Bait)) return "luring them away: throw it into the sea.";
+            if (Is(ToolClass.Paddle)) return "moving a raft: pull it through the water.";
+            if (Is(ToolClass.Butcher)) return "cutting meat, bone and hide out of a carcass.";
+            if (Is(ToolClass.Chop)) return "felling trees and splitting driftwood.";
+            if (Is(ToolClass.Mine)) return "breaking stone, obsidian and scrap.";
+            if (Is(ToolClass.Tethered)) return "throwing. The rope brings back what it hits.";
+            if (Is(ToolClass.Throwable)) return "stabbing, or throwing point first.";
+            if (Is(ToolClass.Light)) return "seeing at night. They see you too.";
+            if (d.Use == UseKind.Wear) return d.WornSlot == 0 ? "wearing: drop it on Back." : "wearing: drop it on Body.";
+            if (d.Use == UseKind.VoiceBoost) return "shouting across the island: hold it to your mouth.";
+            return null;
+        }
+
+        static readonly HashSet<ItemId> building = Building();
+        static HashSet<ItemId> Building() { var s = new HashSet<ItemId>(); foreach (var b in BuildWheel.All) foreach (var i in b.Cost) s.Add(i.Id); return s; }
+        static bool Takes(RecipeDef r, ItemId id) { for (int i = 0; i < r.Inputs.Length; i++) if (r.Inputs[i].Id == id) return true; return false; }
+
+        // Pictures and names of what it goes into, as many as fit. What you have not learned yet is only counted.
+        static void Uses(UiPainter p, ItemDef d, float x, float y, float w, float size, Inventory inv)
+        {
+            const float cap = UiTheme.Small; var all = RecipeTable.All; int left = 0; bool builds = building.Contains(d.Id), any = false; for (int i = 0; i < all.Count; i++) if (Takes(all[i], d.Id)) left++;
+            string lead = left > 0 || builds ? "Used in" : d.Use == UseKind.None ? "Keep it. Somebody will want to see it." : "Hold it to your mouth and pull the trigger."; float cx = x + p.Width(lead, cap, UiFont.Bold) + 0.012f, end = x + w;
+            p.Text(lead, x, y, cap, UiTheme.Teal, UiFont.Bold);
+            if (builds) { p.Icon("icon_build", cx + 0.0085f, y, 0.0170f, UiTheme.Bone); p.Text("Building", cx + 0.0205f, y, cap, UiTheme.Bone, UiFont.Bold); cx += 0.0325f + p.Width("Building", cap, UiFont.Bold); any = true; }
+            for (int i = 0; i < all.Count; i++)
+            {
+                var r = all[i]; if (!Takes(r, d.Id) || !inv.KnownRecipes.Contains(r.Id)) continue;
+                string name = ItemTable.Get(r.Output).Name; float need = size + 0.004f + p.Width(name, cap, UiFont.Bold); if (cx + need > end - (left > 1 ? 0.060f : 0)) break;
+                p.Panel(cx + size / 2, y, size, size, UiTheme.SlotTop, 0.0045f, 0, 0, UiTheme.Slot); p.Model(r.Output, cx + size / 2, y, size * 0.92f); p.Text(name, cx + size + 0.004f, y, cap, UiTheme.Bone, UiFont.Bold); cx += need + 0.013f; left--; any = true;
+            }
+            if (left > 0) p.Text(any ? "+" + UiPainter.Number(left) + " more" : left == 1 ? "something you have yet to learn" : UiPainter.Number(left) + " things you have yet to learn", cx, y, cap, UiTheme.Muted, UiFont.Bold);
         }
     }
 }

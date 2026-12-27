@@ -151,8 +151,8 @@ namespace Chum.Rendering
     /// <summary>The clouds are painted into a sky map a slice at a time; a finished map replaces the last one.</summary>
     sealed class CloudView
     {
-        static readonly int cloudsId = Shader.PropertyToID("_ChumClouds"), driftId = Shader.PropertyToID("_ChumCloudDrift");
-        readonly int width, height, slices; readonly RenderTexture[] maps = new RenderTexture[2]; readonly Material paint; readonly CommandBuffer todo = new CommandBuffer { name = "Clouds" };
+        static readonly int cloudsId = Shader.PropertyToID("_ChumClouds"), rawId = Shader.PropertyToID("_ChumCloudRaw"), driftId = Shader.PropertyToID("_ChumCloudDrift");
+        readonly int width, height, slices; readonly RenderTexture[] maps = new RenderTexture[2]; readonly RenderTexture raw; readonly Material paint; readonly CommandBuffer todo = new CommandBuffer { name = "Clouds" };
         int back, slice; bool any; Vector2 drift = new Vector2(3, 7);
 
         public CloudView(bool desktop)
@@ -160,6 +160,7 @@ namespace Chum.Rendering
             width = Materials.CloudWidth(desktop); height = Materials.CloudHeight(desktop); slices = desktop ? 24 : 48;
             var shader = Shader.Find(Materials.CloudShader); if (shader == null) { Debug.LogError("The shader " + Materials.CloudShader + " is missing from the build: no clouds."); return; }
             paint = new Material(shader);
+            raw = new RenderTexture(new RenderTextureDescriptor(width, height, GraphicsFormat.R16G16B16A16_SFloat, 0)) { name = "Clouds unfiltered", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear }; raw.Create(); paint.SetTexture(rawId, raw);
             for (int i = 0; i < 2; i++)
             {
                 maps[i] = new RenderTexture(new RenderTextureDescriptor(width, height, GraphicsFormat.R16G16B16A16_SFloat, 0) { useMipMap = true, autoGenerateMips = false }) { name = "Clouds " + i, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
@@ -174,14 +175,16 @@ namespace Chum.Rendering
             drift -= new Vector2(Mathf.Sin(w.WindHeading), Mathf.Cos(w.WindHeading)) * ((3 + w.WindSpeed * 1.6f) * dt / 1000);
             int first = slice, last = any ? slice + 1 : slices;
             if (slice == 0) paint.SetVector(driftId, new Vector4(drift.x, drift.y, 0, 0));
-            todo.Clear(); todo.SetRenderTarget(maps[back], 0); float wide = (float)width / slices;
+            todo.Clear(); todo.SetRenderTarget(raw); float wide = (float)width / slices;
             for (int i = first; i < last; i++) { todo.EnableScissorRect(new Rect(Mathf.Floor(i * wide), 0, Mathf.Ceil(wide) + 1, height)); todo.DrawProcedural(Matrix4x4.identity, paint, 0, MeshTopology.Triangles, 3); }
-            todo.DisableScissorRect(); if (last == slices) todo.GenerateMips(maps[back]);
+            todo.DisableScissorRect();
+            // The march is dithered; once the map is whole, a small filter takes the dots out before anybody sees them.
+            if (last == slices) { todo.SetRenderTarget(maps[back], 0); todo.DrawProcedural(Matrix4x4.identity, paint, 1, MeshTopology.Triangles, 3); todo.GenerateMips(maps[back]); }
             Graphics.ExecuteCommandBuffer(todo); slice = last % slices;
             if (slice == 0) { Shader.SetGlobalTexture(cloudsId, maps[back]); back = 1 - back; any = true; }
         }
 
-        public void Destroy() { foreach (var m in maps) if (m != null) { m.Release(); UnityEngine.Object.Destroy(m); } todo.Release(); if (paint != null) UnityEngine.Object.Destroy(paint); }
+        public void Destroy() { foreach (var m in maps) if (m != null) { m.Release(); UnityEngine.Object.Destroy(m); } if (raw != null) { raw.Release(); UnityEngine.Object.Destroy(raw); } todo.Release(); if (paint != null) UnityEngine.Object.Destroy(paint); }
     }
 
     /// <summary>The island in tiles: built off the main thread, finer near the eye, solid within arm's reach of the player.</summary>

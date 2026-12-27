@@ -43,15 +43,15 @@ public sealed class GameLoopTests : IDisposable
 
     Play Play => game.Player; PlayerState Me => game.Player.Me; WorldState World => game.Player.World;
 
-    void Begin(bool headset)
+    void Begin(bool headset, bool built = true)
     {
-        Engine.Reset(); Debug.Errors.Clear(); SoundBank.Heard.Clear(); FxView.Seen.Clear(); Physics.simulationMode = SimulationMode.Script; Look.Forget(); pad.Headset = headset;
+        WorldView.Built = built; Engine.Reset(); Debug.Errors.Clear(); SoundBank.Heard.Clear(); FxView.Seen.Clear(); Physics.simulationMode = SimulationMode.Script; Look.Forget(); pad.Headset = headset;
         var ground = new GameObject("Ground") { layer = Layers.Locomotion }; ground.AddComponent<HeightCollider>().Height = WorldGen.Height;
         if (!headset) pad.Do = f => { if (aimed) { keys.Look = new N.Vector2(Degrees(yaw - Desk.Yaw), -(pitch - Desk.Pitch) * 180 / MathF.PI); } f.Keys = keys; keys.Look = default; };
         var atlas = new UiFontAtlas(File.ReadAllBytes(Path.Combine(Here(), "../../../Assets/Chum/Resources/Chum/Textures/Ui/ui_metrics.bytes")));
         string settings = Path.Combine(Path.GetTempPath(), "chum-test-player.txt"); File.Delete(settings);
         game = GameLoop.Create(new GameObject("CHUM").transform, pad, new Rooms(), atlas, new Material((Shader)null), settings);
-        Until(() => Play.Live && Play.Alive, 6, "the world to open"); Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CommandRejected) refused.Add((CommandType)e.A + " " + (RejectReason)e.B); }; Run(1.6f); Assert.Equal(0, VisorView.Fade);
+        Until(() => Play.Live && Play.Alive, 6, "the world to open"); if (!built) { Run(1); Assert.Equal(1, VisorView.Fade); Assert.True(game.Rig.Frozen); WorldView.Built = true; } Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CommandRejected) refused.Add((CommandType)e.A + " " + (RejectReason)e.B); }; Run(1.6f); Assert.Equal(0, VisorView.Fade);
     }
     public static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => Path.GetDirectoryName(file);
     DesktopBody Desk => (DesktopBody)typeof(GameLoop).GetField("desktop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
@@ -119,6 +119,18 @@ public sealed class GameLoopTests : IDisposable
 
         game.Rig.MoveHead((raft.Position + new N.Vector3(0, 0.75f, 0)).ToUnity()); Run(1); raft = World.Rafts[raft.Id]; Assert.Equal(raft.Id, game.Body.Raft); var local = raft.ToLocal(game.Body.Head); Assert.InRange(local.Y, 0.5f, 0.75f); Assert.False(game.Swim.Wet);
         var before = raft.Position; Run(3); raft = World.Rafts[raft.Id]; output.WriteLine("Drifted " + N.Vector3.Distance(before, raft.Position).ToString("0.00") + " m"); Assert.InRange(N.Vector3.Distance(raft.ToLocal(game.Body.Head), local), 0, 0.12f); Assert.Equal(raft.Id, Me.Pose.FrameRaft);
+    }
+
+    [Fact]
+    public void It_stays_dark_until_the_ground_stands_and_an_open_pack_shows_things_where_ItemFit_puts_them()
+    {
+        Begin(false, false); Give(ItemId.WoodenSpear, 1); Give(ItemId.Wood, 3); Arm(ItemId.WoodenSpear); Run(0.3f); Assert.InRange(game.Views.Holding(1).localScale.x, 0.99f, 1.01f);
+        // Models have no meshes here, so every one of them counts as a box of ten centimetres.
+        Tap(on => keys.Pack = on); Run(0.6f); Assert.InRange(game.Views.Holding(1).localScale.x, 0.5f, 0.6f);
+        var pack = game.Boards[BoardId.Pack]; var face = game.GetComponentsInChildren<BoardSurface>(true).First(f => f.Board == pack).transform; var things = pack.List.Elements.Where(e => e.Kind == UiKind.Model).ToArray(); Assert.NotEmpty(things); var p = new N.Vector3(0.03f, -0.02f, 0.04f); var drawn = new List<N.Vector3>();
+        for (int i = 0; i < face.childCount; i++) if (face.GetChild(i).gameObject.activeSelf) drawn.Add(face.InverseTransformPoint(face.GetChild(i).GetChild(0).TransformPoint(p.ToUnity())).ToNumerics());
+        foreach (var e in things) { var want = N.Vector3.Transform(p, ItemFit.OnBoard(e, new N.Vector3(-0.05f), new N.Vector3(0.05f))); float off = drawn.Min(d => N.Vector3.Distance(d, want)); Assert.True(off < 0.0005f, e.Item + " belongs at " + want + " but the nearest thing is " + off + " m away, of " + string.Join(" ", drawn)); }
+        Tap(on => keys.Pack = on); Run(0.8f); Assert.InRange(game.Views.Holding(1).localScale.x, 0.99f, 1.01f);
     }
 
     [Fact]

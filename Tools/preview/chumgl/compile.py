@@ -12,7 +12,8 @@ from pathlib import Path
 
 from . import shaderlab
 
-ROOT = Path(__file__).resolve().parents[3]
+# CHUM_ROOT draws another copy of the project, for trying things out while others are half way through an edit in this one.
+ROOT = Path(os.environ.get("CHUM_ROOT") or Path(__file__).resolve().parents[3])
 SHADERS = ROOT / "Assets/Chum/Rendering/Shaders"
 BUILTIN = Path(os.environ.get("UNITY_DATA", "/opt/unity/Editor/Data")) / "Resources/PackageManager/BuiltInPackages"
 SDK = Path("/opt/vulkansdk")

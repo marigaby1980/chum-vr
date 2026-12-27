@@ -205,7 +205,75 @@ def cloud():
     print("cloud_noise.bytes", a.shape)
 
 
-ALL = dict(noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
+# ------------------------------------------------------------------ landed blood
+def splats():
+    """4 x 2 shapes: three pools, two spatters thrown towards +v, runs towards +v, a smear along v, specks.
+    R thickness, G distance to the edge (0.5 = edge), B and A slope of the surface."""
+    n = 256
+    sheet = np.zeros((2 * n, 4 * n, 4))
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
+
+    def soft(seed, lo, hi, slope):
+        return ndimage.zoom(fbm(n, lo, hi, slope, seed), 1)
+
+    def disc(cx, cy, r):
+        return r - np.hypot(x - cx, y - cy)
+
+    def tear(cx, cy, r, a, length):
+        """A drop that slid along a: round in front, drawn out behind."""
+        u, v = (x - cx) * np.cos(a) - (y - cy) * np.sin(a), (x - cx) * np.sin(a) + (y - cy) * np.cos(a)
+        w = r * np.clip(1 + v / length, 0, 1) ** 0.8
+        return np.where(v > 0, r - np.hypot(u, v), np.where(v > -length, w - np.abs(u), -1))
+    for k in range(8):
+        r = np.random.default_rng(700 + k)
+        wob, fine = soft(800 + k, 2, 7, 2.5), soft(820 + k, 6, 40, 2.0)
+        d = np.full((n, n), -1.0)
+        body = 0.11
+        if k < 3:
+            m = sum((q ** 2 / ((x - cx) ** 2 + (y - cy) ** 2 + 1e-4)) ** 1.6 for cx, cy, q in zip(r.normal(0, [0.26, 0.20, 0.30][k], 8), r.normal(0, [0.16, 0.27, 0.21][k], 8), r.uniform(0.12, 0.25, 8)))
+            d = (np.sqrt(m) - 1) * 0.12 + 0.05 * wob + 0.012 * fine
+            d = np.where(np.hypot(x, y) > 0.82, np.minimum(d, 0.82 - np.hypot(x, y)), d)
+            for _ in range(20):
+                a, q = r.uniform(0, 6.283), r.uniform(0.45, 0.88)
+                d = np.maximum(d, tear(q * np.sin(a), q * np.cos(a), r.uniform(0.008, 0.035), a, r.uniform(0.03, 0.12)))
+        elif k < 5:
+            d = tear(0, -0.42, 0.20, 0.1, 0.36) + 0.030 * wob + 0.010 * fine
+            for _ in range(70):
+                q, a = r.uniform(0.15, 1) ** 0.8 * 1.32, r.normal(0, 0.26 if k == 3 else 0.42)
+                cx, cy = q * np.sin(a), -0.55 + q * np.cos(a)
+                if np.hypot(cx, cy) < 0.9:
+                    s = 0.008 + 0.045 * r.random() ** 2.5
+                    d = np.maximum(d, tear(cx, cy, s, a, s * (1.5 + 5 * r.random())))
+        elif k == 5:
+            d = 0.27 - np.hypot(x * 0.8, y + 0.56) + 0.05 * wob
+            for i in range(6):
+                cx, w, end = -0.20 + 0.08 * i + r.uniform(-0.02, 0.02), r.uniform(0.022, 0.05), r.uniform(-0.1, 0.85)
+                bend = cx * (1.25 + 0.9 * y) + 0.05 * np.sin(y * 3.1 + i) + 0.012 * wob
+                run = np.where((y > -0.62) & (y < end), w * (0.8 + 0.25 * np.sin(y * 9 + i * 2)) - np.abs(x - bend), -1)
+                d = np.maximum(d, np.maximum(run, disc(cx * (1.25 + 0.9 * end) + 0.05 * np.sin(end * 3.1 + i), end, w * 1.7)))
+            body = 0.05
+        elif k == 6:
+            hair = ndimage.gaussian_filter1d(r.normal(size=(n, n)), 34, axis=0)
+            hair = ndimage.gaussian_filter1d(hair, 1.6, axis=1)
+            hair /= hair.std()
+            edge = 0.42 + 0.05 * wob - np.abs(x + 0.10 * np.sin(y * 2)) - 0.20 * np.clip(y, 0, 1)
+            d = np.minimum(np.minimum(edge, 0.74 - np.abs(y) + 0.09 * wob + 0.02 * fine), 0.10 + 0.075 * hair - 0.17 * (y + 0.35))
+            body = 0.09
+        else:
+            for _ in range(75):
+                a, q, s = r.uniform(0, 6.283), 0.86 * np.sqrt(r.random()), 0.010 + 0.055 * r.random() ** 3
+                d = np.maximum(d, disc(q * np.sin(a), q * np.cos(a), s) + 0.006 * fine)
+            body = 0.035
+        inside = d > 0
+        near = (ndimage.distance_transform_edt(inside) - ndimage.distance_transform_edt(~inside)) / (n / 2)
+        thick = 1 - np.exp(-np.maximum(near, 0) / body)
+        thick = ndimage.gaussian_filter(thick * (0.80 + 0.13 * wob), 1.3) if k != 6 else ndimage.gaussian_filter(np.where(inside, 0.22 + 0.16 * hair, 0), 1.2)
+        gy, gx = np.gradient(ndimage.gaussian_filter(thick, 1.2), 2 / n)
+        sheet[(k // 4) * n:(k // 4 + 1) * n, (k % 4) * n:(k % 4 + 1) * n] = np.dstack([thick, 0.5 + near * 6, 0.5 - gx * 0.05, 0.5 - gy * 0.05])
+    save("splats.png", sheet)
+
+
+ALL = dict(splats=splats, noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[1:] or ALL:

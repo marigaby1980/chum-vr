@@ -1,82 +1,72 @@
 using System;
+using System.Globalization;
 using Chum.Core;
 
 namespace Chum.Presentation
 {
     public enum FloatLevel : byte { Buoyant, Steady, Heavy, Anchor }
 
-    /// <summary>What a load does to you in the water, in words and as a gauge.</summary>
+    /// <summary>What a load does to you in the water. One question has to be answered at a glance: can I still leap out?</summary>
     public static class FloatGauge
     {
-        public const float SteadyFrom = 8, HeavyFrom = 16, AnchorFrom = 26, GaugeEnd = 34;
+        public const float SteadyFrom = 8, HeavyFrom = 16, AnchorFrom = 26;
+        const float ScaleEnd = 34; // it grows with the load, so that the pointer never runs off the scale
+        const string Limit = "/ 26 kg";
+        static readonly float[] ends = { SteadyFrom, HeavyFrom, AnchorFrom };
 
         public static FloatLevel Of(float kg) => kg < SteadyFrom ? FloatLevel.Buoyant : kg < HeavyFrom ? FloatLevel.Steady : kg < AnchorFrom ? FloatLevel.Heavy : FloatLevel.Anchor;
         public static string Name(FloatLevel l) => l == FloatLevel.Buoyant ? "Buoyant" : l == FloatLevel.Steady ? "Steady" : l == FloatLevel.Heavy ? "Heavy" : "Anchor";
         public static uint Color(FloatLevel l) => l == FloatLevel.Buoyant ? UiTheme.Teal : l == FloatLevel.Steady ? UiTheme.Water : l == FloatLevel.Heavy ? UiTheme.Gold : UiTheme.Coral;
 
-        static string Meaning(FloatLevel l)
-        {
-            switch (l)
-            {
-                case FloatLevel.Buoyant: return "You bob like a cork.";
-                case FloatLevel.Steady: return "You float. Leaping out takes a good slap.";
-                case FloatLevel.Heavy: return "Low in the water. Your leap is short.";
-                default: return "You sink. Drop something first.";
-            }
-        }
-
         public static float BreachSpeed(float kg, float bonus) => Math.Max(Tuning.BreachSpeedMin, Tuning.BreachSpeed - Tuning.BreachSpeedPerKg * Math.Max(0, kg)) + bonus;
 
-        /// <summary>preview is the load after dropping in what you are holding; pass the same value when there is nothing to preview.</summary>
-        public static void Draw(UiPainter p, float left, float top, float w, float kg, float preview, float breachBonus)
+        /// <summary>Metres that a full slap with both hands lifts you.</summary>
+        public static float LeapHeight(float kg, float bonus) { float v = BreachSpeed(kg, bonus); return v * v / (2 * 9.81f); }
+
+        /// <summary>What it takes to land on a raft: the leap you still have at the limit.</summary>
+        public static float LeapOut => LeapHeight(AnchorFrom, 0);
+        public static bool CanLeapOut(float kg, float bonus) => LeapHeight(kg, bonus) >= LeapOut - 1e-3f;
+
+        /// <summary>without: the load if the thing under your hand were gone; the same as kg when there is nothing to compare.</summary>
+        public static void Draw(UiPainter p, float left, float top, float w, float kg, float without, float bonus)
         {
-            bool previewing = Math.Abs(preview - kg) > 0.05f;
-            var level = Of(preview); uint color = Color(level);
-            float y = top - 0.0075f;
-            p.Icon("icon_weight", left + 0.009f, y, 0.0185f, color);
-            p.Text(Name(level), left + 0.0235f, y, 0.0135f, color, UiFont.Title);
-            float right = left + w;
-            if (previewing)
+            var level = Of(kg); uint color = Color(level); float right = left + w, leap = LeapHeight(kg, bonus), highest = LeapHeight(0, 0); bool can = CanLeapOut(kg, bonus);
+
+            // How much, of how much.
+            const float big = 0.0168f, small = 0.0105f; float y = top - 0.0082f;
+            string now = kg.ToString(kg >= 9.95f ? "0" : "0.0", CultureInfo.InvariantCulture); float lw = p.Width(Limit, small, UiFont.Bold) + 0.005f, nw = p.Width(now, big, UiFont.Bold);
+            p.Text(Limit, right, y - (big - small) / 2, small, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
+            p.Text(now, right - lw, y, big, kg >= AnchorFrom ? UiTheme.Coral : UiTheme.Bone, UiFont.Bold, UiAlign.Right);
+            p.Icon("icon_weight", left + 0.0095f, y, 0.0195f, color);
+            p.FitText(Name(level), left + 0.0235f, y, 0.0145f, color, w - lw - nw - 0.0315f, UiFont.Title, UiAlign.Left, 0, 0.0095f);
+
+            // Where that is on the scale. Zones you have not reached stay visible, the pointer stands on top of all of them.
+            y = top - 0.0372f; const float h = 0.0120f, gap = 0.0016f; float end = MathF.Max(ScaleEnd, kg * 1.08f), from = 0;
+            for (int i = 0; i < 4; i++)
             {
-                string to = UiPainter.Kilos(preview); float tw = p.Width(to, UiTheme.Strong, UiFont.Bold);
-                p.Text(to, right, y, UiTheme.Strong, UiTheme.Bone, UiFont.Bold, UiAlign.Right);
-                p.Text("\u00BB", right - tw - 0.0105f, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Centre);
-                p.Text(kg.ToString(kg >= 9.95f ? "0" : "0.0", System.Globalization.CultureInfo.InvariantCulture), right - tw - 0.0195f, y, UiTheme.Strong, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
+                float to = i < 3 ? ends[i] : end, x0 = left + w * from / end + (i > 0 ? gap / 2 : 0), x1 = left + w * to / end - (i < 3 ? gap / 2 : 0), fill = Math.Clamp((kg - from) / (to - from), 0, 1) * (x1 - x0); uint c = Color((FloatLevel)i);
+                p.Panel((x0 + x1) / 2, y, x1 - x0, h, UiTheme.Mix(UiTheme.SlateDeep, c, 0.45f), 0.003f);
+                if (fill > 0.001f) p.Panel(x0 + fill / 2, y, fill, h, c, 0.003f);
+                from = to;
             }
-            else p.Text(UiPainter.Kilos(kg), right, y, UiTheme.Strong, UiTheme.Bone, UiFont.Bold, UiAlign.Right);
+            float mx = left + w * kg / end, head = y + h / 2 + 0.0052f; const float turn = MathF.PI / 4;
+            p.Panel(mx, y, 0.0064f, h + 0.0072f, UiTheme.Ink, 0.0020f); p.Panel(mx, head, 0.0112f, 0.0112f, UiTheme.Ink, 0.0016f, 0, 0, 0, 0, 0, 0, turn);
+            p.Panel(mx, head, 0.0082f, 0.0082f, UiTheme.Bone, 0.0010f, 0, 0, 0, 0, 0, 0, turn); p.Panel(mx, y, 0.0032f, h + 0.0044f, UiTheme.Bone, 0.0010f);
 
-            y -= 0.0235f;
-            const float h = 0.0125f, gap = 0.0022f;
-            float from = 0; float[] ends = zones;
-            for (int i = 0; i < ends.Length; i++)
-            {
-                float x0 = left + w * from / GaugeEnd + (i > 0 ? gap / 2 : 0), x1 = left + w * ends[i] / GaugeEnd - (i < ends.Length - 1 ? gap / 2 : 0), zw = x1 - x0, cx = (x0 + x1) / 2;
-                uint c = Color((FloatLevel)i);
-                p.Panel(cx, y, zw, h, UiTheme.Mix(UiTheme.SlateDeep, c, 0.16f), 0.003f);
-                Fill(p, x0, zw, y, h, from, ends[i], Math.Min(kg, preview), c);
-                if (previewing) Fill(p, x0, zw, y, h * 0.55f, from, ends[i], Math.Max(kg, preview), preview > kg ? UiTheme.Alpha(c, 0.55f) : UiTheme.Alpha(UiTheme.Muted, 0.5f), Math.Min(kg, preview));
-                from = ends[i];
-            }
-            float mx = left + w * Math.Min(preview, GaugeEnd) / GaugeEnd;
-            p.Panel(mx, y, 0.0036f, h + 0.0085f, UiTheme.Bone, 0.0018f, 0, 0, 0, 0, 0.0008f);
+            // The answer in words, and what to do about it.
+            p.FitText(can ? "You can still leap out." : "Too heavy to leap out.", left, top - 0.0560f, 0.0108f, can ? UiTheme.Bone : UiTheme.Coral, w, UiFont.Bold);
+            bool tells = kg - without >= 0.95f || (kg - without > 0.05f && Of(without) != level); // half a kilo more or less is no news
+            string more = tells ? "Without this: " + UiPainter.Kilos(without) : kg >= AnchorFrom ? "Drop " + UiPainter.Number((int)(kg - AnchorFrom) + 1) + " kg to float again." : UiPainter.Number((int)(AnchorFrom - kg)) + " kg to spare.";
+            p.FitText(more, left, top - 0.0715f, UiTheme.Small, tells ? UiTheme.Bone : UiTheme.Muted, w, UiFont.Bold);
 
-            y -= h / 2 + 0.0115f;
-            p.Paragraph(Meaning(level), left, y, w, UiTheme.Small, UiTheme.Muted, 2);
-            y -= UiText.BlockHeight(UiTheme.Small, 2) + 0.0135f;
-            float share = BreachSpeed(preview, breachBonus) / Tuning.BreachSpeed;
-            p.Text("Leap out", left, y, UiTheme.Small, UiTheme.Muted, UiFont.Bold);
-            float bx = left + 0.069f, bw = w - 0.069f - 0.044f;
-            p.Bar(bx + bw / 2, y, bw, 0.0062f, Math.Min(1, share), color, UiTheme.SlateDeep);
-            p.Text(((int)(share * 100 + 0.5f)) + "%", right, y, UiTheme.Small, UiTheme.Bone, UiFont.Bold, UiAlign.Right);
-        }
-
-        static readonly float[] zones = { SteadyFrom, HeavyFrom, AnchorFrom, GaugeEnd };
-
-        static void Fill(UiPainter p, float x0, float zoneW, float y, float h, float from, float to, float value, uint color, float start = 0)
-        {
-            float a = Math.Clamp((start - from) / (to - from), 0, 1), b = Math.Clamp((value - from) / (to - from), 0, 1);
-            if (b - a < 0.004f) return;
-            p.Panel(x0 + zoneW * (a + b) / 2, y, zoneW * (b - a), h, color, 0.003f, 0, 0, 0, 0, 0.0004f);
+            // The same answer as a picture: does the bar reach the raft?
+            y = top - 0.0888f; uint reach = !can ? UiTheme.Coral : leap < LeapOut * 1.35f ? UiTheme.Gold : UiTheme.Teal;
+            p.Text("Leap height", left, y, UiTheme.Small, UiTheme.Bone, UiFont.Bold);
+            p.Text(leap < 0.995f ? UiPainter.Number((int)(leap * 100 + 0.5f)) + " cm" : leap.ToString("0.0", CultureInfo.InvariantCulture) + " m", right, y, 0.0105f, reach, UiFont.Bold, UiAlign.Right);
+            y = top - 0.1025f; float mark = left + w * LeapOut / highest;
+            p.Gauge(left + w / 2, y, w, 0.0105f, leap / highest, reach);
+            p.Panel(mark, y - 0.0022f, 0.0046f, 0.0150f, UiTheme.Ink, 0.0014f); p.Panel(mark, y - 0.0022f, 0.0022f, 0.0128f, UiTheme.Bone, 0.001f);
+            y = top - 0.1175f; p.Icon("icon_raft", mark, y, 0.0150f, UiTheme.Bone); p.Text("onto a raft", mark + 0.0110f, y, UiTheme.Small, UiTheme.Muted, UiFont.Bold);
         }
     }
 }

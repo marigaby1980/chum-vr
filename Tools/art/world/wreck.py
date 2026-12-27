@@ -55,14 +55,15 @@ def plate(fn, side, a0, a1, t0, t1, colour=None, lift=.05, open_=""):
     if colour is not None:
         k = (.62 * smooth(.02, .5, fbm(m.V * .33 + 11, 1, 2) + j(.12)) + rnd(0, .16, len(m.V)))[:, None]; e = ((L[:, ::-1] if side > 0 else L).ravel() == 0)[:, None] & (not far()); c = dye(PAINT, colour) * rnd(.80, 1.0); o = dye(PAINT, OXIDE); m.C = np.where(e, o * rnd(.6, 1.05), c * (1 - k) + o * k)
     else: m.tint(aged(.66, 1.0))
-    a, t = np.meshgrid(A if far() else np.concatenate([[a0], A[2:-2] if len(A) > 5 else A[2:3], [a1]]), [t0, t1]); I = patch(fn, side, a, t, a * 0 - .10); o = [m] if a0 > .62 and t1 < .8 else [m, sheet(I[:, ::-1], RUST).tint(.42)]  # nobody sees the inside of the narrow end
+    a, t = np.meshgrid(A if far() else np.concatenate([[a0], A[2:-2] if len(A) > 5 else A[2:3], [a1]]), [t0, t1]); I = patch(fn, side, a, t, a * 0 - .10); o = [m, sheet(I[:, ::-1], RUST).tint(.42)]
     if open_: P = patch(fn, side, a, t, a * 0); I, P = (I[:, ::-1], P[:, ::-1]) if side > 0 else (I, P); mid = P.mean((0, 1)); o += [strip(p, q, p.mean(0) - mid) for f, p, q in (("t", P[0], I[0]), ("T", P[1], I[1]), ("a", P[:, 0], I[:, 0]), ("A", P[:, -1], I[:, -1])) if f in open_ or ("u" in open_ and f in "tT")]
     return join(o)
 
 
-def torn(fn, side, a1, t0, t1, reach, curl, colour=None):
+def torn(*a, **k): return outward(_torn(*a, **k), False, 60, 70)
+def _torn(fn, side, a1, t0, t1, reach, curl, colour=None, lift=.02):
     """Where she broke: plating ripped to points and bent."""
-    n = pick(4, 5, 6) if not far() else 3; t = np.linspace(t0, t1, n)[:, None] * np.ones((1, 4)); f = reach * np.where(np.arange(n) % 2 == pick(0, 1), rnd(.55, 1.15, n), rnd(.08, .6, n)); u = np.linspace(1, 0, 4)[None] * np.ones((n, 1)); a = a1 - f[:, None] * u; m = sheet(patch(fn, side, a, t, .02 + curl * u ** 2), RUST if colour is None else PAINT, thick=.07, crease=50)
+    n = pick(4, 5, 6) if not far() else 3; t = np.linspace(t0, t1, n)[:, None] * np.ones((1, 4)); f = reach * np.where(np.arange(n) % 2 == pick(0, 1), rnd(.55, 1.15, n), rnd(.08, .6, n)); u = np.linspace(1, 0, 4)[None] * np.ones((n, 1)); a = a1 - f[:, None] * u; m = sheet(patch(fn, side, a, t, lift + curl * u ** 2 * f[:, None] / f.max()), RUST if colour is None else PAINT, thick=.07, crease=50)
     if colour is None: return m.tint(aged(.6, .95))
     m.dye(colour); u = u[:, ::-1] if side > 0 else u; k = np.tile(smooth(.15, .6, u).ravel(), 2)[:, None]; m.C = m.C * (1 - k) + dye(PAINT, OXIDE) * k * .9; return m
 
@@ -78,12 +79,13 @@ def hullof(fn, strakes, joints, colours, holes=(), raised=False, clean=(-1, 0)):
                 if (side, k, i) in holes: continue
                 e = "".join(c for c, y in (("a", i == 0 or (side, k, i - 1) in holes), ("A", (side, k, i + 1) in holes), ("t", any(q == k - 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost)), ("T", k == 5 or up or any(q == k + 1 and b0 < a1 and b1 > a0 for q, b0, b1 in lost)), ("u", i == 0)) if y)
                 o.append(plate(fn, side, a0, a1, t0, t1, None if colours[k] is None or (rnd() < .17 and not (k == clean[0] and a1 > clean[1])) else colours[k], rnd(.03, .07), e))
-            if not up: o.append(torn(fn, side, J[0], t0, t1, rnd(.045, .115), pick(.1, .3, .5) if k < 2 else pick(-.45, -.2, .3, .6, .9), colours[k]))
-        for k in range(5 if not far() else 0): # a strap behind every seam, so that none of them shows the sky
-            S = np.linspace(max(joints[k][0], joints[k + 1][0]), .64, 8); T = strakes[k + 1]; q = .17 * (T - strakes[k]) / max(np.linalg.norm(fn(.3, strakes[k]) - fn(.3, T)), .1)
+            lap = .05 * (t1 - t0)  # torn plates lap over each other too, one in, one out, or the sky shows along the seam
+            if not up: o.append(torn(fn, side, J[0] + .004, max(t0 - lap, 0), t1 + lap * (k < 4), rnd(.045, .115), pick(.1, .3, .5) if k < 2 else pick(-.45, -.2, .3, .6, .9), colours[k], .02 + .035 * (k % 2)))
+        for k in range(5): # a strap behind every seam, so that none of them shows the sky
+            s0 = max(joints[k][0], joints[k + 1][0]) - .012; S = np.unique(np.concatenate([np.linspace(s0, .64, 9 if not far() else 5)] + [[c0, c1] for p, c0, c1 in lost if p in (k, k + 1)])); S = S[(S >= s0) & (S <= .64)]; T = strakes[k + 1]; q = .17 * (T - strakes[k]) / max(np.linalg.norm(fn(.3, strakes[k]) - fn(.3, T)), .1)
             for b0, b1 in zip(S[:-1], S[1:]):
-                if any(p in (k, k + 1) and c0 < b1 and c1 > b0 for p, c0, c1 in lost): continue
-                G = patch(fn, side, np.array([[b0, b1]] * 2), np.array([[T - q] * 2, [T + q] * 2]), np.full((2, 2), -.15)); o.append(strip(G[0], G[1], np.array([0, 2.6, G[..., 2].mean()]) - G.mean((0, 1))).tint(.6))
+                if b1 - b0 < .001 or any(p in (k, k + 1) and c0 < (b0 + b1) / 2 < c1 for p, c0, c1 in lost): continue
+                h = [strip(g[0], g[1], np.array([0, 2.6, g[..., 2].mean()]) - g.mean((0, 1))).tint(.6) for g in (patch(fn, side, np.array([[b0, b1]] * 2), np.array([[T - q] * 2, [T + q] * 2]), np.full((2, 2), y)) for y in (-.160, -.148))]; o += [h[0], h[1].flip()]  # one face for inside, one for outside
     B = np.stack([fn(.66, q) for q in np.linspace(0, .86, 7)]) + [0, .02, 0]; o.append(strip(B * [-1, 1, 1], B, -Z).tint(.5)) # the bulkhead that kept this half afloat
     if not far(): C = fn(np.linspace(joints[0][0], .64, 9), 0); o.append(strip(C + [-.32, .17, 0], C + [.32, .17, 0], Y).tint(.6))
     return o
@@ -151,7 +153,29 @@ def _bowshell():
 
 
 SEA_BOW = lambda V: 2.9 - .147 * V[:, 2] + .237 * V[:, 0]
+def closed(fn):
+    """A wreck is looked into as well as at. Whatever still shows its back, from outside or from within, gets a second face: the game draws no backs, so each would be a sliver of sky."""
+    def made(*a, **kw):
+        r = fn(*a, **kw); m = r[""] if isinstance(r, dict) else r; V, F = m.V.astype("f4"), m.F.astype("i4"); T = BVH(V, F); nf = unit(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])); g = np.random.default_rng(5); back = np.zeros(len(F), int); lo, hi = V.min(0), V.max(0); R = np.linalg.norm(hi - lo) / 2
+        def cast(o, d, most=1.0):
+            k = T.cast(o.astype("f4"), d.astype("f4"))[1]; hit = k >= 0; k = k[hit]; q = (nf[k] * d[hit]).sum(1) > .02
+            if len(k) and q.mean() < most: np.add.at(back, k[q], 1)
+        for _ in range(150):
+            d = unit(g.normal(size=3)); d = unit([d[0], abs(d[1]) - .12, d[2]]); u = unit(np.cross(d, [.2, 1, .1])); p, q = g.uniform(-R, R, (2, 40000, 1)); o = (lo + hi) / 2 + d * 2 * R + p * u + q * np.cross(d, u); cast(o, np.broadcast_to(-d, o.shape))
+        for z in np.linspace(lo[2] + .4, hi[2] - 1.5, 26):
+            for y in (1.3, 2.4, 3.6): d = unit(g.normal(size=(16000, 3))); cast(np.broadcast_to(np.array([g.uniform(-1.2, 1.2), y, z]), d.shape), d, .4)  # an eye inside something solid sees only backs: not counted
+        k = np.flatnonzero(back > 1)
+        if len(k):
+            q = m.copy(); c = m.F[k].reshape(-1)
+            for name, v in list(vars(m).items()):
+                if isinstance(v, np.ndarray) and name != "F": setattr(q, name, v[k].copy() if name in ("U", "N", "L") or len(v) == len(F) != len(V) else v[c].copy() if len(v) == len(V) else v)
+            q.V = q.V - np.repeat(nf[k], 3, 0) * .004; q.F = np.arange(3 * len(k)).reshape(-1, 3); m = join(m, q.flip())
+        return {**r, "": m} if isinstance(r, dict) else m
+    return made
+
+
 @model("wreck_bow", "mark", lod=.3, ao=1.7, ground=None, k=.55)
+@closed
 def _():
     o = _bowshell(); zd = lambda a: bow(a, .86); yb = bow(.62, .86)[1]; za = bow(.62, .86)[2]; hx = .44 * (bow(.3, .86)[0] - .06)
     o += [rib_(bow, a, t, u) for a, t, u in ((.035, .70, .93), (.13, .84, .60), (.235, .84, .84), (.34, .84, .84), (.45, .84, .84), (.545, .84, .84))[:: 2 if far() else 1]]; o += coaming(hx, yb - .25, zd(.13)[2], zd(.46)[2])
@@ -198,6 +222,7 @@ def _house(y):
 
 SEA_STERN = lambda V: 4.6 + .10 * V[:, 2] - .37 * V[:, 0]
 @model("wreck_stern", "mark", lod=.3, ao=1.7, ground=None, k=.55)
+@closed
 def _():
     o = _sternshell(); y = stern(.6, .86)[1] + .12; hx = .44 * (stern(.3, .86)[0] - .06); zz = lambda a: stern(a, .86)[2]; o += [rib_(stern, a, t, u) for a, t, u in ((.03, .93, .62), (.125, .60, .84), (.23, .84, .84), (.335, .84, .84), (.44, .84, .84))[:: 2 if far() else 1]] + coaming(hx, y - .25, zz(.10), zz(.42))
     n = seg(15, 6) + 1; o.append(sweep(np.array([stern(a, 1.0) * [1, 1, 1] + [0, .03, 0] for a in np.linspace(.60, 1, n)] + [stern(a, 1.0) * [-1, 1, 1] + [0, .03, 0] for a in np.linspace(1, .42, n)][1:]), rect(.24, .13), RUST, RUST, Y, crease=30).tint(.95)); o += _house(y)

@@ -46,7 +46,7 @@ def _cliff(W, H, lean, tris=1150):
         while x < W / 2 + .3: w = rnd(1.3, 3.1); edge = .55 * (abs(x + w / 2) / (W / 2)) ** 3; hh = t * (1 if y + t < H else rnd(.35, 1)); d = base + rnd(-.42, .50) - edge; S.add(sdf.box((x + w / 2, y + hh / 2, d - 2.0), (w / 2 + .02, hh / 2 + .06, 2.0), rot(j(5), j(12), j(4)), .11), .06); x += w
         y += t
     for _ in range(4): x, a = rnd(-W * .4, W * .4), j(.5); S.sub(sdf.tube([(x, -.5, 1.5 + j(.3)), (x + a, H * .5, 1.2 - lean * H * .5), (x + a * .4, H + 1, 1.2 - lean * H)], [.24, .16, .30]), .10)
-    V, F = S.mesh(); from_n = np.zeros_like(V); V = V + unit(V - [0, H / 2, -6]) * (fbm(V * .9, 1, 3) * .16 + fbm(V * 2.6 + 9, 1, 2) * .05)[:, None]; dip = pick(-1, 1) * rnd(.07, .12); V[:, 1] += dip * V[:, 0] + .05 * V[:, 2] * np.sin(V[:, 0] * .5); m = scramble(settle(V, F, tris, ROCK, 36, .3)); m = weather(mossy(m, .70, .5, 2.6), .55, .34, .10).tint((.93, .97, 1)); wet = lambda V: (1 - .42 * smooth(2.7, 1.5, V[:, 1] + .35 * fbm(V * .8, 1, 2)))[:, None] * np.array([1, 1.0, .97]); return m.tint(wet)
+    V, F = S.mesh(); from_n = np.zeros_like(V); V = V + unit(V - [0, H / 2, -6]) * (fbm(V * .9, 1, 3) * .16 + fbm(V * 2.6 + 9, 1, 2) * .05)[:, None]; dip = pick(-1, 1) * rnd(.07, .12); V[:, 1] += dip * V[:, 0] + .05 * V[:, 2] * np.sin(V[:, 0] * .5); m = scramble(outward(settle(V, F, tris, ROCK, 36, .3))); m = weather(mossy(m, .70, .5, 2.6), .55, .34, .10).tint((.93, .97, 1)); wet = lambda V: (1 - .42 * smooth(2.7, 1.5, V[:, 1] + .35 * fbm(V * .8, 1, 2)))[:, None] * np.array([1, 1.0, .97]); return m.tint(wet)
 def _cliffmodel(W, H, lean): m = _cliff(W, H, lean); return {"": m, "col": phys(m, 220)}
 @model("cliff_a", "bigrock", lod=.28, ao=1.6, ground=None, k=.45)
 def _(): return _cliffmodel(8.0, 8.6, .10)

@@ -6,7 +6,8 @@ using static Chum.Presentation.CreatureMath;
 namespace Chum.Presentation
 {
     /// <summary>
-    /// Poses the ape from three tracked points. Head and hands are exact every frame; everything between and below them is
+    /// Poses the ape from three tracked points. Head and hands are exact every frame; the fingers do what the hand is
+    /// doing (open, reaching, flat on the ground, pointing, closed on the thing they hold); everything between and below them is
     /// invented here: shoulders that reach, elbows, a torso that hangs and swings, bandy legs that dangle, plant their feet,
     /// kick in the water or flail between somebody's teeth, a jaw that follows the voice, eyes that blink and look for trouble.
     /// </summary>
@@ -22,10 +23,17 @@ namespace Chum.Presentation
             public bool Left; public float Side;
             public int Clavicle, Upper, Fore, Hand, Thumb1, Thumb2;
             public readonly int[] FingerA = new int[3], FingerB = new int[3];
-            public Quaternion UpperBind, ForeBind, HandBind; // inverse of the frames the bones are modelled in
-            public Vector3 ForeAxis, CurlAxis, ThumbAxis, ThumbIn;
+            public Quaternion UpperBind, ForeBind, HandBind;                    // inverse of the frames the bones are modelled in
+            public Vector3 UpperAxis, ForeAxis, Along, Across, Back, CurlAxis, FanAxis; // of the hand, in bind space: to the fingertips, to the thumb, out of its back
+            public Vector3 ThumbBindNear, ThumbBindFar;
+            public readonly Vector3[] Knuckle = new Vector3[3];                 // along, across, back; from the centre of the palm
+            public readonly float[] Length = new float[3], Sag = new float[3];  // first bone of each finger, and how much it droops as modelled
             public float UpperLength, ForeLength;
-            public Vector3 Pole; public float Trigger, Grip, Spread;
+            // what is remembered from frame to frame
+            public Vector3 Pole, ThumbNear = new Vector3(0.62f, 0.74f, -0.26f), ThumbFar = new Vector3(0.78f, 0.55f, -0.30f); public float Roll, Spread;
+            public readonly float[] CurlA = new float[3], CurlB = new float[3];
+            // how the hand closes on the thing it holds, worked out once when it takes it
+            public ItemId Held; public readonly float[] WrapA = new float[3], WrapB = new float[3]; public Vector3 WrapNear, WrapFar;
         }
 
         sealed class Leg
@@ -34,6 +42,10 @@ namespace Chum.Presentation
             public Vector3 Plant, StepFrom; public int PlantRaft; public float Step = 1, Weight; public Vector3 Swing, SwingVelocity;
         }
 
+        /// <summary>The elbow turns about its outer side, like a real one, which keeps the arm as thick in the bend as it is straight.</summary>
+        const float ElbowPivot = 0.030f;
+        const float FingerRadius = 0.0125f, TipSag = 9 * Deg;
+        static readonly float[] tipLength = { 0.044f, 0.050f, 0.046f };
         const float AnkleHeight = 0.036f, JawShut = -2.2f * Deg, JawWide = 27 * Deg;
 
         readonly Rig rig;
@@ -79,8 +91,10 @@ namespace Chum.Presentation
             var point = -Vector3.UnitZ; a.UpperBind = Quaternion.Conjugate(CreatureMath.Look(u, Perp(point, Vector3.Normalize(u), point))); a.ForeBind = Quaternion.Conjugate(CreatureMath.Look(f, Perp(point, Vector3.Normalize(f), point))); a.ForeAxis = Vector3.Normalize(f);
             var fingers = Vector3.Normalize(B[a.FingerA[1]] - B[a.Hand]); // the middle finger leaves the wrist straight; a height of 4 mm is taken out below
             var back = Perp(Vector3.UnitY, fingers, Vector3.UnitZ); fingers = Vector3.Normalize(fingers - back * (0.004f / 0.105f)); back = Perp(Vector3.UnitY, fingers, Vector3.UnitZ);
-            a.HandBind = Quaternion.Conjugate(CreatureMath.Look(fingers, back)); a.CurlAxis = Vector3.Normalize(Vector3.Cross(fingers, -back));
-            var t = Vector3.Normalize(B[a.Thumb2] - B[a.Thumb1]); a.ThumbAxis = Vector3.Normalize(Vector3.Cross(t, -back)); a.ThumbIn = Vector3.Normalize(Vector3.Cross(t, fingers)); a.Pole = point; return a;
+            a.HandBind = Quaternion.Conjugate(CreatureMath.Look(fingers, back)); a.CurlAxis = Vector3.Normalize(Vector3.Cross(fingers, -back)); a.UpperAxis = Vector3.Normalize(u);
+            a.Along = fingers; a.Back = back; a.Across = Vector3.Dot(B[a.Thumb1] - B[a.Hand], a.CurlAxis) > 0 ? a.CurlAxis : -a.CurlAxis; a.FanAxis = Vector3.Normalize(Vector3.Cross(a.Along, a.Across));
+            for (int i = 0; i < 3; i++) { var k = B[a.FingerA[i]] - B[a.Hand] - fingers * ApeHands.PalmFromWrist; a.Knuckle[i] = new Vector3(Vector3.Dot(k, fingers), Vector3.Dot(k, a.Across), Vector3.Dot(k, back)); var d = B[a.FingerB[i]] - B[a.FingerA[i]]; float x = Vector3.Dot(d, fingers), y = Vector3.Dot(d, back); a.Length[i] = MathF.Sqrt(x * x + y * y); a.Sag[i] = MathF.Atan2(-y, x); }
+            var t = Vector3.Normalize(B[a.Thumb2] - B[a.Thumb1]); a.ThumbBindNear = t; a.ThumbBindFar = Rotate(About(Vector3.Normalize(Vector3.Cross(t, -back)), 6 * Deg), t); a.Pole = point; return a;
         }
 
         Leg MakeLeg(string s)
@@ -136,9 +150,9 @@ namespace Chum.Presentation
             for (int i = 0; i < 2; i++)
             {
                 var a = arms[i]; bool gone = lost(a.Left ? LimbFlags.ArmLeft : LimbFlags.ArmRight); var palm = a.Left ? pose.HandL : pose.HandR; var rot = Safe(a.Left ? pose.HandLRot : pose.HandRRot); if (float.IsNaN(palm.X + palm.Y + palm.Z)) palm = eyes + side * (a.Side * 0.4f) - Vector3.UnitY * 0.4f;
-                var outward = side * a.Side; float grip = (a.Left ? pose.GripL : pose.GripR) / 255f, trigger = (a.Left ? pose.TriggerL : pose.TriggerR) / 255f; bool holds = !(a.Left ? p.HeldL : p.HeldR).IsEmpty, touch = (pose.Flags & (a.Left ? PoseFlags.TouchLeft : PoseFlags.TouchRight)) != 0;
+                var outward = side * a.Side; float grip = (a.Left ? pose.GripL : pose.GripR) / 255f, trigger = (a.Left ? pose.TriggerL : pose.TriggerR) / 255f; var held = (a.Left ? p.HeldL : p.HeldR).IsEmpty ? ItemId.None : (a.Left ? p.HeldL : p.HeldR).Id; bool touch = (pose.Flags & (a.Left ? PoseFlags.TouchLeft : PoseFlags.TouchRight)) != 0;
                 if (dying) { var float_ = rig.At[neck] + outward * (0.50f + 0.12f * Noise(now * 1.9, seed + 11 + i)) + new Vector3(0, -0.05f + 0.25f * Noise(now * 1.6, seed + 13 + i), 0) + fwd * (0.25f * Noise(now * 2.1, seed + 15 + i)) - jerk * 1.5f; palm = Vector3.Lerp(palm, float_, limp); rot = Quaternion.Slerp(rot, Quaternion.Normalize(About(Vector3.UnitY, yaw + a.Side * 1.2f) * About(Vector3.UnitX, 0.8f + 0.6f * Noise(now * 1.5, seed + 17 + i))), limp); grip = Lerp(grip, 0.35f + 0.3f * Noise(now * 3, seed + 19 + i), limp); trigger = grip; }
-                PoseArm(a, palm, rot, trunk, outward, fwd, dt, gone); PoseFingers(a, grip, trigger, holds, touch, now, seed + i, dt); if (gone) rig.Cut(a.Fore);
+                float far = PoseArm(a, world, palm, rot, trunk, outward, fwd, dt, gone); PoseFingers(a, held, grip, trigger, touch, far, palm, rot, world, now, seed + i, dt); if (gone) rig.Cut(a.Fore);
             }
 
             // ---- legs
@@ -156,7 +170,8 @@ namespace Chum.Presentation
         /// <summary>Places a parent so that its child, already placed, sits where the bind pose says.</summary>
         void Above(int parent, int child, Quaternion turn, float scale) { rig.At[parent] = rig.At[child] - Rotate(turn, rig.Bind[child] - rig.Bind[parent]); rig.Turn[parent] = turn; rig.Scale[parent] = scale; }
 
-        void PoseArm(Arm a, Vector3 palm, Quaternion rot, Quaternion trunk, Vector3 outward, Vector3 fwd, float dt, bool gone)
+        /// <summary>Returns the distance from shoulder to wrist.</summary>
+        float PoseArm(Arm a, WorldState world, Vector3 palm, Quaternion rot, Quaternion trunk, Vector3 outward, Vector3 fwd, float dt, bool gone)
         {
             var handTurn = Quaternion.Normalize(rot * a.HandBind); var wrist = ApeHands.Wrist(palm, rot);
             // the collarbone goes with a reaching hand, and up with a raised one
@@ -164,27 +179,90 @@ namespace Chum.Presentation
             var shift = dir * (0.075f * Smooth(0.45f, 0.80f, far)) + Vector3.UnitY * (0.035f * Smooth(0.0f, 0.5f, dir.Y)); var c = rig.At[a.Clavicle]; var bone = rig.Bind[a.Upper] - rig.Bind[a.Clavicle]; var rest = Rotate(trunk, Vector3.Normalize(bone)); var aim = Norm(shoulder + shift - c, rest);
             var axis = Vector3.Cross(rest, aim); float s = axis.Length(); var clav = s > 1e-4f ? Quaternion.Normalize(About(axis / s, MathF.Asin(MathF.Min(s, 1))) * trunk) : trunk; rig.Hang(a.Clavicle, clav);
             shoulder = c + aim * ((shoulder + shift - c).Length()); // the joint slides out a little as well as turning
-            // the elbow points away from the thumb and out behind the body
-            var thumb = Rotate(rot, a.Left ? Vector3.UnitX : -Vector3.UnitX); var want = outward * 0.55f - fwd * 0.50f - Vector3.UnitY * (0.75f + 0.4f * Smooth(0.1f, 0.6f, dir.Y)) - thumb * 0.45f; a.Pole = Norm(Ease(a.Pole, Norm(want, outward), 16, dt), outward);
+            // Elbows swing out to the side: up and back over hands that are on the ground, a little down behind hands held out in front.
+            // A hand turned thumb up lets its elbow sink, one turned over lifts it.
+            var thumb = Rotate(rot, a.Left ? Vector3.UnitX : -Vector3.UnitX); float low = Smooth(0.10f, 0.75f, -dir.Y); var want = outward + Vector3.UnitY * Lerp(-0.30f, 0.45f, low) - fwd * (0.28f + 0.14f * low) - thumb * 0.22f; a.Pole = Norm(Ease(a.Pole, Norm(want, outward), 16, dt), outward);
             float upper = a.UpperLength, fore = a.ForeLength;
-            if (gone) { var d = Norm(palm - shoulder, outward); rig.Place(a.Upper, shoulder, Quaternion.Normalize(CreatureMath.Look(d, Perp(a.Pole, d, outward)) * a.UpperBind)); rig.Hang(a.Fore, rig.Turn[a.Upper]); rig.Hang(a.Hand, rig.Turn[a.Upper]); return; }
-            var elbow = Elbow(shoulder, wrist, upper, fore, a.Pole, out var bend, out _); var u = Norm(elbow - shoulder, dir); var f = Norm(wrist - elbow, dir);
-            rig.Place(a.Upper, shoulder, Quaternion.Normalize(CreatureMath.Look(u, Perp(bend, u, a.Pole)) * a.UpperBind)); var foreTurn = Quaternion.Normalize(CreatureMath.Look(f, Perp(bend, f, a.Pole)) * a.ForeBind);
-            // half of the hand's roll happens in the forearm, as in a real one
-            float roll = Twist(Quaternion.Conjugate(foreTurn) * handTurn, a.ForeAxis); foreTurn = Quaternion.Normalize(foreTurn * About(a.ForeAxis, Math.Clamp(roll, -2.6f, 2.6f) * 0.55f)); rig.Place(a.Fore, elbow, foreTurn); rig.Place(a.Hand, wrist, handTurn);
+            if (gone) { var d = Norm(palm - shoulder, outward); rig.Place(a.Upper, shoulder, Quaternion.Normalize(CreatureMath.Look(d, Perp(a.Pole, d, outward)) * a.UpperBind)); rig.Hang(a.Fore, rig.Turn[a.Upper]); rig.Hang(a.Hand, rig.Turn[a.Upper]); return far; }
+            var pole = a.Pole; Hinge(shoulder, wrist, upper, fore, ElbowPivot, pole, out var u, out var f, out var overU, out var overF, out float stretch);
+            float floor = Ground(world, (shoulder + wrist) * 0.5f + pole * 0.2f + Vector3.UnitY * 0.3f, out _) + 0.11f; // and never drag over it
+            for (int k = 0; k < 4 && shoulder.Y + u.Y * upper < floor; k++) { pole = Norm(pole + Vector3.UnitY * 0.5f, Vector3.UnitY); Hinge(shoulder, wrist, upper, fore, ElbowPivot, pole, out u, out f, out overU, out overF, out stretch); }
+            var upperTurn = Quaternion.Normalize(CreatureMath.Look(u, overU) * a.UpperBind); var foreTurn = Quaternion.Normalize(CreatureMath.Look(f, overF) * a.ForeBind);
+            // the roll of the hand is shared out along the whole arm, so no joint is wrung like a towel
+            float roll = a.Roll + Wrap(Twist(Quaternion.Conjugate(foreTurn) * handTurn, a.ForeAxis) - a.Roll); if (!(MathF.Abs(roll) < 4)) roll = Wrap(roll); a.Roll = roll; roll = Math.Clamp(roll, -2.8f, 2.8f);
+            rig.Place(a.Upper, shoulder, Quaternion.Normalize(upperTurn * About(a.UpperAxis, roll * 0.24f))); rig.Place(a.Fore, shoulder + u * (upper * stretch) + (overU - overF) * ElbowPivot, Quaternion.Normalize(foreTurn * About(a.ForeAxis, roll * 0.60f))); rig.Place(a.Hand, wrist, handTurn); return far;
         }
 
-        void PoseFingers(Arm a, float grip, float trigger, bool holds, bool touch, double now, int seed, float dt)
+        void PoseFingers(Arm a, ItemId held, float grip, float trigger, bool touch, float far, Vector3 palm, Quaternion rot, WorldState world, double now, int seed, float dt)
         {
-            // relaxed fingers curl a little and never keep quite still; a slap spreads them flat; a handle fills the fist
-            float idle = touch ? -0.03f : 0.16f + 0.03f * Noise(now * 0.7, seed + 40); float g = MathF.Max(grip, idle), t = MathF.Max(trigger, MathF.Max(idle, grip * 0.55f)); if (holds) { g = MathF.Max(g, 0.80f); t = MathF.Max(MathF.Min(t, 0.9f), 0.74f); }
-            a.Grip = Ease(a.Grip, g, 28, dt); a.Trigger = Ease(a.Trigger, t, 34, dt); a.Spread = Ease(a.Spread, touch && !holds ? 1 : 0, 18, dt);
+            bool holds = held != ItemId.None; if (held != a.Held) { a.Held = held; if (holds) CloseOn(a, ApeHands.HoldOf(held)); }
+            // Open and a little spread unless it has something to do. It spreads wide to slap or to reach for somebody.
+            float open = holds ? 0 : 1 - Smooth(0.05f, 0.5f, grip); a.Spread = Ease(a.Spread, open * (touch ? 1 : 0.50f + 0.50f * Smooth(0.58f, 0.76f, far)), 16, dt); float wide = a.Spread;
+            Vector3 along = Rotate(rot, Vector3.UnitZ), back = Rotate(rot, Vector3.UnitY), across = Rotate(rot, a.Left ? Vector3.UnitX : -Vector3.UnitX); float slope = 0, lift = 0; Vector3 on = palm, normal = back; bool rests = touch && !holds && Rests(world, palm, along, back, out on, out normal, out slope);
             for (int i = 0; i < 3; i++)
             {
-                float c = i == 0 ? a.Trigger : a.Grip * (i == 2 ? 1.04f : 1); var fan = About(Vector3.Normalize(Vector3.Cross(a.CurlAxis, rig.Bind[a.FingerB[1]] - rig.Bind[a.FingerA[1]])), (i - 1) * 0.10f * a.Spread * (a.Left ? 1 : -1) - (i - 1) * 0.16f * Clamp01(c) * (a.Left ? 1 : -1));
-                rig.Bend(a.FingerA[i], Quaternion.Normalize(About(a.CurlAxis, 1.32f * c) * fan)); rig.Bend(a.FingerB[i], About(a.CurlAxis, 1.62f * c));
+                float near, tip, shut;
+                if (holds) { near = a.WrapA[i]; tip = a.WrapB[i]; shut = Clamp01(near + 0.2f); }
+                else
+                {
+                    // each finger hangs a little lower than the one before it, and none keeps quite still
+                    float idle = 0.03f * Noise(now * 0.7, seed + 40 + i * 7); near = Lerp(0.08f + 0.07f * i + idle, -0.05f, wide); tip = Lerp(0.24f + 0.08f * i + idle, 0.04f, wide);
+                    if (rests)
+                    {
+                        // fingertips on the ground: the first bone takes most of the way down, the second lies down on it
+                        var k = a.Knuckle[i]; float d = Vector3.Dot(palm + along * k.X + across * k.Y + back * k.Z - on, normal) - FingerRadius; lift = d; float x = slope + MathF.Asin(Math.Clamp(d * 0.62f / a.Length[i], -0.95f, 0.95f)), y = slope + MathF.Asin(Math.Clamp(d * 0.38f / tipLength[i], -0.95f, 0.95f));
+                        near = Math.Clamp(x - a.Sag[i], -0.5f, 1.1f); tip = Math.Clamp(y - x - TipSag, -0.25f, 1.0f);
+                    }
+                    // the trigger finger is its own master: a full grip without it points
+                    float pull = Clamp01((trigger - 0.20f) / 0.75f); shut = i == 0 ? (touch ? MathF.Max(pull, grip * 0.85f) : pull) : grip; near = Lerp(near, 1.24f, shut); tip = Lerp(tip, 1.70f, shut);
+                }
+                a.CurlA[i] = Ease(a.CurlA[i], near, 26, dt); a.CurlB[i] = Ease(a.CurlB[i], tip, 26, dt);
+                float fan = i == 0 ? 0.10f * wide - 0.13f * shut : i == 1 ? 0.01f * wide - 0.03f * shut : -0.10f * wide + 0.15f * shut;
+                rig.Bend(a.FingerA[i], Quaternion.Normalize(About(a.CurlAxis, a.CurlA[i]) * About(a.FanAxis, fan))); rig.Bend(a.FingerB[i], About(a.CurlAxis, a.CurlB[i]));
             }
-            float th = MathF.Max(a.Grip, a.Trigger * 0.6f); rig.Bend(a.Thumb1, Quaternion.Normalize(About(a.ThumbAxis, 0.75f * th) * About(a.ThumbIn, 0.35f * th))); rig.Bend(a.Thumb2, About(a.ThumbAxis, 0.95f * th));
+            // the thumb: directions of its two bones, as along, across, back
+            Vector3 tn, tf; if (holds) { tn = a.WrapNear; tf = a.WrapFar; }
+            else
+            {
+                tn = Vector3.Lerp(new Vector3(0.64f, 0.70f, -0.30f), new Vector3(0.46f, 0.88f, -0.08f), wide); tf = Vector3.Lerp(new Vector3(0.80f, 0.50f, -0.33f), new Vector3(0.58f, 0.80f, -0.12f), wide);
+                if (rests) { float dip = Math.Clamp(lift / 0.085f, -0.2f, 0.7f) + 0.08f; tn.Z = -dip; tf.Z = -dip * 0.7f; }
+                float fist = Clamp01(MathF.Max(grip, trigger * 0.5f)); tn = Vector3.Lerp(tn, new Vector3(0.66f, 0.20f, -0.72f), fist); tf = Vector3.Lerp(tf, new Vector3(0.74f, -0.52f, -0.42f), fist);
+            }
+            a.ThumbNear = Ease(a.ThumbNear, tn, 24, dt); a.ThumbFar = Ease(a.ThumbFar, tf, 24, dt); Vector3 n = InHand(a, a.ThumbNear), e = InHand(a, a.ThumbFar);
+            var first = FromTo(a.ThumbBindNear, n); rig.Bend(a.Thumb1, first); rig.Bend(a.Thumb2, FromTo(a.ThumbBindFar, Rotate(Quaternion.Conjugate(first), e)));
+        }
+
+        static Vector3 InHand(Arm a, Vector3 d) => Norm(a.Along * d.X + a.Across * d.Y + a.Back * d.Z, a.Along);
+
+        /// <summary>The ground under a hand that lies on it: a point, its normal and how far it falls away from the hand along the fingers.</summary>
+        static bool Rests(WorldState world, Vector3 palm, Vector3 along, Vector3 back, out Vector3 on, out Vector3 normal, out float slope)
+        {
+            on = palm; normal = back; slope = 0; var flat = new Vector3(along.X, 0, along.Z); float l = flat.Length(); if (back.Y < 0.4f || l < 0.3f) return false; flat /= l;
+            float here = Ground(world, palm + Vector3.UnitY * 0.10f, out _), ahead = Ground(world, palm + flat * 0.11f + Vector3.UnitY * 0.15f, out _), h = palm.Y - here; if (h < -0.06f || h > 0.13f || MathF.Abs(ahead - here) > 0.10f) return false;
+            on.Y = here; var d = Vector3.Normalize(flat * 0.11f + Vector3.UnitY * (ahead - here)); normal = Norm(Vector3.UnitY - d * d.Y, Vector3.UnitY); slope = MathF.Atan2(-Vector3.Dot(d, back), Vector3.Dot(d, along)); return true;
+        }
+
+        /// <summary>Closes the fingers on a thing until they lie on its surface.</summary>
+        static void CloseOn(Arm a, in ApeHands.Hold h)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                float x = a.Knuckle[i].X, y = a.Knuckle[i].Z + h.Drop, near = Close(x, y, a.Length[i], -0.35f, 1.50f, h), tip = Close(x + MathF.Cos(near) * a.Length[i], y - MathF.Sin(near) * a.Length[i], tipLength[i], near - 0.10f, near + 1.85f, h);
+                a.WrapA[i] = near - a.Sag[i]; a.WrapB[i] = tip - near - TipSag;
+            }
+            float big = Smooth(0.024f, 0.065f, h.Height); a.WrapNear = Vector3.Lerp(new Vector3(0.52f, 0.40f, -0.75f), new Vector3(0.35f, 0.62f, -0.70f), big); a.WrapFar = Vector3.Lerp(new Vector3(0.70f, 0.02f, -0.71f), new Vector3(0.45f, 0.30f, -0.84f), big);
+        }
+
+        /// <summary>The angle at which a finger bone swinging down from (x, y) first touches the thing at the origin.</summary>
+        static float Close(float x, float y, float length, float from, float to, in ApeHands.Hold h)
+        {
+            for (float a = from; a < to; a += 0.03f)
+                for (int k = 1; k <= 4; k++)
+                {
+                    float l = length * k / 4, px = MathF.Abs(x + MathF.Cos(a) * l) - h.Length + h.Edge, py = MathF.Abs(y - MathF.Sin(a) * l) - h.Height + h.Edge, ox = MathF.Max(px, 0), oy = MathF.Max(py, 0);
+                    if (MathF.Sqrt(ox * ox + oy * oy) + MathF.Min(MathF.Max(px, py), 0) - h.Edge < FingerRadius) return a;
+                }
+            return to;
         }
 
         void PoseLeg(Leg l, Leg other, WorldState world, Quaternion hips, Vector3 up, Vector3 fwd, Vector3 side, Vector3 v, float speed, int i, float dt, float slack, bool panic)

@@ -122,6 +122,22 @@ def log(pts, r0, r1=None, n=5, sides=9, skin=DRIFT, cap=END, lump=0.06, bevel=0.
     return sweep(P, circle(1, seg(sides, 5), lump), skin, cap, up, r, 0, 0, ends) if not bevel or far() else _bev(P, r, sides, skin, cap, lump, bevel, ends, up)
 
 
+def unweld(m, by=None):
+    """Gives every texture (or every group in by) its own corners, shaded as before, so that a tint on one does not bleed into its neighbour."""
+    m.N = np.where(np.isnan(m.N), corner_normals(m), m.N); u, i = np.unique(m.F.ravel() * 32 + np.repeat(m.L if by is None else np.asarray(by, int), 3), return_inverse=True); v = u // 32; m.V, m.C, m.W = m.V[v], m.C[v], m.W[v]; m.F = i.reshape(-1, 3); return m
+
+
+BROWNS = ("#977A5B", "#876C50", "#A38360")
+def barked(m, colour=None): """A bare log() with its bark on: the grain runs along it, the sawn ends stay pale."""; return unweld(m).tint(dye(DRIFT, colour or pick(*BROWNS)), DRIFT)
+def knots(pts, r0, r1, count, colour=None):
+    """Where branches were: a swollen collar round a dark sawn stub."""
+    P = bez(pts, 17); o = []
+    for i in range(0 if far() else count):
+        t = (i + rnd(.1, .9)) / count * .84 + .08; x = int(t * 16); d = unit(P[x + 1] - P[x]); a = rnd(0, 2 * np.pi); u = unit(np.cross(d, [.31, .9, .17])); out = np.cos(a) * u + np.sin(a) * np.cross(d, u); r = r0 + (r1 - r0) * t; q = r * rnd(.17, .32)
+        o.append(barked(lathe([(q * 2.1, -q * .75), (q * 1.3, q * .22), (q * .85, q * .42)], 7, DRIFT, 75, ends=(0, 1)), colour).tint(rnd(.62, .82), DRIFT).tint(rnd(.35, .6), END).stand(P[x] + (P[x + 1] - P[x]) * (t * 16 - x) + out * r * .955, unit(out + d * rnd(-.35, .35)), d))
+    return o
+
+
 def _bev(P, r, sides, skin, cap, lump, bevel, ends, up): q = r.mean(); return sweep(P, circle(q, seg(sides, 5), lump), skin, cap, up, r / q, 0, bevel * q, ends, 60)
 
 
@@ -271,6 +287,17 @@ def _ico(sub):
 
 
 _sphere = _ico(4)
+
+
+def outward(m, above=True, views=110, n=120):
+    """Thinning can leave a corner folded over with its back outside. The game draws no backs, so that is a pinhole: such faces are turned round."""
+    V, F = m.V.astype("f4"), m.F.astype("i4"); T = BVH(V, F); nf = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); c = (V.max(0) + V.min(0)) / 2; r = np.linalg.norm(V - c, axis=1).max(); seen = np.zeros(len(F)); g = np.linspace(-r, r, n); a, b = [q.reshape(-1, 1) for q in np.meshgrid(g, g)]
+    for d in unit(np.random.default_rng(1).normal(size=(views, 3))):
+        if above: d[1] = abs(d[1])
+        u = unit(np.cross(d, [.2, 1, .1])); o = (c + d * 2 * r + a * u + b * np.cross(d, u)).astype("f4"); k = T.cast(o, np.broadcast_to((-d).astype("f4"), o.shape))[1]; k = k[k >= 0]; np.add.at(seen, k, np.sign(nf[k] @ d))
+    q = seen < 0
+    if q.any(): m.F, m.U, N = m.F.copy(), m.U.copy(), m.N.copy(); m.F[q], m.U[q], N[q] = m.F[q][:, ::-1], m.U[q][:, ::-1], N[q][:, ::-1]; N[q] *= np.where((N[q] * -nf[q][:, None]).sum(-1, keepdims=True) < 0, -1, 1); m.N = N
+    return m
 
 
 def settle(V, F, tris, skin, crease=38, soft=0.5, far_k=None, uv=None):

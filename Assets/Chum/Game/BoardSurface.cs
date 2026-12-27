@@ -11,7 +11,7 @@ namespace Chum.Game
     /// <summary>Draws one board: its list as a single mesh with a single material, and small models for the things in its pockets.</summary>
     public sealed class BoardSurface : MonoBehaviour
     {
-        struct Piece { public string Name; public Transform At; }
+        struct Piece { public string Name; public Transform At, Model; }
         static readonly VertexAttributeDescriptor[] layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
@@ -48,12 +48,19 @@ namespace Chum.Game
                 var e = all[i]; if (e.Kind != UiKind.Model) continue;
                 string name = e.Item != ItemId.None ? ItemTable.Get(e.Item)?.Model : e.ModelName; if (string.IsNullOrEmpty(name)) continue;
                 if (n == pieces.Count) pieces.Add(default);
-                var p = pieces[n]; if (p.Name != name || p.At == null) { if (p.At != null) Destroy(p.At.gameObject); p = new Piece { Name = name, At = Look.Spawn(name, transform, Layers.Board).transform }; pieces[n] = p; }
-                n++; var size = Look.Size(name, p.At.gameObject); var box = size.size; float widest = Mathf.Max(0.01f, Mathf.Max(box.x, Mathf.Max(box.y, box.z))), fit = Mathf.Min(e.W, e.H) / widest;
-                // Long things lie across their pocket, which shows twice as much of them.
-                bool tall = box.y > 1.7f * Mathf.Max(box.x, box.z); if (tall) fit *= 1.22f;
-                var turn = Quaternion.Euler(tall ? 0 : -18, 0, tall ? -45 : 0) * Quaternion.AngleAxis(e.Spin * Mathf.Rad2Deg + (tall ? 0 : 28), Vector3.up);
-                p.At.localRotation = turn; p.At.localScale = Vector3.one * fit; p.At.localPosition = new Vector3(e.X, e.Y, -e.Depth - Mathf.Min(e.W, e.H) * 0.3f) - turn * (size.center * fit); if (!p.At.gameObject.activeSelf) p.At.gameObject.SetActive(true);
+                var p = pieces[n];
+                if (p.Name != name || p.At == null)
+                {
+                    if (p.At != null) Destroy(p.At.gameObject);
+                    var frame = new GameObject("Piece") { layer = Layers.Board }; frame.transform.SetParent(transform, false); pieces[n] = p = new Piece { Name = name, At = frame.transform, Model = Look.Spawn(name, frame.transform, Layers.Board).transform };
+                    p.Model.localPosition = Vector3.zero; p.Model.localScale = Vector3.one;
+                }
+                n++; if (!p.At.gameObject.activeSelf) p.At.gameObject.SetActive(true);
+                // ItemFit turns the model and then presses it flat; a transform does it the other way round, so the frame presses and the model in it turns.
+                var box = Look.Size(name, p.Model.gameObject); var m = ItemFit.OnBoard(e, box.min.ToNumerics(), box.max.ToNumerics());
+                var x = new Vector3(m.M11, m.M21, m.M31); var y = new Vector3(m.M12, m.M22, m.M32); var z = new Vector3(m.M13, m.M23, m.M33); float sx = x.magnitude, sy = y.magnitude, sz = z.magnitude;
+                m.M11 /= sx; m.M21 /= sx; m.M31 /= sx; m.M12 /= sy; m.M22 /= sy; m.M32 /= sy; m.M13 /= sz; m.M23 /= sz; m.M33 /= sz;
+                p.At.localPosition = new Vector3(m.M41, m.M42, m.M43); p.At.localScale = new Vector3(sx, sy, sz); p.Model.localRotation = System.Numerics.Quaternion.CreateFromRotationMatrix(m).ToUnity();
             }
             for (; n < pieces.Count; n++) if (pieces[n].At != null && pieces[n].At.gameObject.activeSelf) pieces[n].At.gameObject.SetActive(false);
         }
