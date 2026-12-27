@@ -106,7 +106,8 @@ namespace Chum.Core
                 m.StageUntil = Now + 3;
             }
             var off = SimMath.Flat(m.S.Position - centre); float dist = off.Length(), ring = reach + 19; var outward = SimMath.SafeNormalize(off, Vector3.UnitX); var along = new Vector3(outward.Z, 0, -outward.X) * m.Spin;
-            if (dist > ring * 1.7f) { var to = centre - m.S.Position; to.Y = MathF.Max(-14, -dist * 0.3f) - m.S.Position.Y; Swim(m, to, m.Def.CruiseSpeed * 2.4f); return; }
+            // Nobody is struck by something they have not seen coming: on its way it always has the whole round, back out of the water, still before it.
+            if (dist > ring * 1.7f) { m.StageUntil = Math.Max(m.StageUntil, Now + SimTuning.LeviathanShows); var to = centre - m.S.Position; to.Y = MathF.Max(-14, -dist * 0.3f) - m.S.Position.Y; Swim(m, to, m.Def.CruiseSpeed * 2.4f); return; }
             var ahead = m.S.Position + along * 12;
             if (water.Depth(ahead.X, ahead.Z) < m.Need + 1 && Now > m.ThinkAt) { m.Spin = -m.Spin; m.ThinkAt = Now + 5; }
             m.FinDepth = m.Radius * 0.8f; SetAction(m, MonsterAction.Circle);

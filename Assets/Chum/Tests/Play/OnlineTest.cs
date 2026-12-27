@@ -38,7 +38,7 @@ namespace Chum.Tests
             Say($"guest is {bob.Status} after {Clock:0.0} s, {bob.StatusText}"); Assert.AreEqual(SessionStatus.InGame, bob.Status, bob.StatusText); Assert.AreEqual(2, ann.World.Players.Count); Assert.AreEqual(2, bob.World.Players.Count);
 
             // Bob walks three metres and says a hundred little packets.
-            int heard = 0; ann.VoiceReceived += (speaker, sequence, opus, loudness) => { if (speaker == bob.LocalPlayerId) heard++; };
+            int heard = 0; byte guest = bob.LocalPlayerId; ann.VoiceReceived += (speaker, sequence, opus, loudness) => { if (speaker == guest) heard++; };
             var pose = bob.LocalPlayer.Pose; var first = pose; var sound = new byte[60]; float from = Time.realtimeSinceStartup, next = from; int said = 0;
             while (said < 100)
             {
@@ -50,7 +50,7 @@ namespace Chum.Tests
             float off = Num.Vector3.Distance(ann.World.Players[bob.LocalPlayerId].Pose.Head, pose.Head);
             Say($"ping {bob.PingMs} ms, {heard} of {said} voice packets heard, the host sees the guest {off:0.00} m from where it is"); Assert.Less(off, 0.5f, "The host does not see the guest walk."); Assert.GreaterOrEqual(heard, 80, "Too much of the voice got lost.");
 
-            int guest = bob.LocalPlayerId; bob.Dispose(); bob = null; yield return Until(() => !ann.World.Players.ContainsKey((byte)guest), 20); Say(ann.World.Players.Count == 1 ? "the host sees the guest leave" : "the host still sees a guest who left");
+            bob.Dispose(); bob = null; yield return Until(() => !ann.World.Players.ContainsKey(guest), 20); Say(ann.World.Players.Count == 1 ? "the host sees the guest leave" : "the host still sees a guest who left");
         }
 
         [UnityTearDown]

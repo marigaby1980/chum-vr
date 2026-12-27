@@ -3,8 +3,8 @@
 
     python3 -I pictures.py build.json folder
 
-Give it the build's own report (GET .../buildtargets/<target>/builds/<number>), its test results (play_mode_tests.xml) or an Editor log. The log
-the service shows is no use by itself: it cuts lines at about 2,500 characters.
+Give it the build's own report (GET .../buildtargets/<target>/builds/<number>), its test results (play_mode_tests.xml), an Editor log or the log the
+service shows. That one cuts lines at about 2,450 characters, so the photographs come in shorter ones. It is all there is when Unity falls over.
 """
 import base64, collections, html, pathlib, re, sys
 

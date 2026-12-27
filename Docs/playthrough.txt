@@ -48,12 +48,12 @@ Building, loading, aiming, shooting, cutting up, climbing and lighting the beaco
 00:07  A raft of fifteen squares, 28 m of water under it.
 00:07  Bobo, Kiki and Momo each build a ballista and take their places.
 00:07  Something 42 m long comes up out of the deep.
-00:16  It comes for the raft, jaws open.
-00:26  The Leviathan has 43% of its health left after 3 hits. The raft has lost 0 squares.
-00:30  The Leviathan has 22% of its health left after 7 hits. The raft has lost 0 squares.
-00:36  It comes for the raft, jaws open.
-00:38  The Leviathan is dead: 15 bolts shot, 12 hits, 31 s of fighting, 0 squares of raft lost.
-01:16  Kiki cuts it open: 6 scales, 2 fangs and the heart, still beating.
-01:16  Back on the beach (this is where the voyage home was skipped).
-01:44  Climbs to the idol on the peak, 31 m up, in 28 s.
-01:45  Puts the heart into the idol. The beacon burns. The game is won.
+00:31  The Leviathan has 74% of its health left after 5 hits. The raft has lost 0 squares.
+00:33  It winds itself around the raft and squeezes.
+00:34  The Leviathan has 48% of its health left after 8 hits. The raft has lost 0 squares.
+00:43  The Leviathan has 23% of its health left after 13 hits. The raft has lost 0 squares.
+00:50  The Leviathan is dead: 21 bolts shot, 19 hits, 43 s of fighting, 0 squares of raft lost.
+01:18  Kiki cuts it open: 6 scales, 2 fangs and the heart, still beating.
+01:18  Back on the beach (this is where the voyage home was skipped).
+01:45  Climbs to the idol on the peak, 31 m up, in 28 s.
+01:46  Puts the heart into the idol. The beacon burns. The game is won.

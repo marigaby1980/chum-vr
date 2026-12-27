@@ -12,7 +12,7 @@ namespace Chum.Tests
     [DefaultExecutionOrder(32000)]
     public sealed class Photographer : MonoBehaviour
     {
-        const int Width = 1200, Height = 750, Line = 3000;
+        const int Width = 1200, Height = 750, Line = 2200;
         public Camera Eye; public bool Free; public Vector3 At, To; public float View = 80; public string Want; public int Taken;
 
         void Update()
