@@ -43,7 +43,7 @@ float3 PropPosition(Attributes i, out float water)
     float3 P = TransformObjectToWorld(i.positionOS.xyz), root = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
     water = abs(P.y) < 6 || P.y < 0 ? ChumWaterHeight(P.xz) : 0;
     // Models shrunk into a pocket on a board hang still: even a small sway would swing them out of it.
-    float sway = i.color.a * _Surface.y * smoothstep(0.5, 1, length(UNITY_MATRIX_M._m00_m10_m20));    // a model shrunk into a pack slot sways less
+    float sway = i.color.a * _Surface.y * smoothstep(0.5, 1, length(UNITY_MATRIX_M._m00_m10_m20));
     return sway > 0.001 ? ChumSway(P, root, sway, water) : P;
 }
 

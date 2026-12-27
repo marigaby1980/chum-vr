@@ -40,13 +40,21 @@ namespace Chum.Game
             Pieces();
         }
 
+        /// <summary>Long thin things have a second model just for boards, with the head large enough to tell them apart.</summary>
+        static string OnBoard(string name)
+        {
+            if (!drawn.TryGetValue(name, out var use)) drawn[name] = use = Resources.Load<GameObject>("Chum/Models/" + name + "_icon") != null ? name + "_icon" : name;
+            return use;
+        }
+        static readonly System.Collections.Generic.Dictionary<string, string> drawn = new System.Collections.Generic.Dictionary<string, string>();
+
         void Pieces()
         {
             int n = 0; var all = Board.List.Elements;
             for (int i = 0; i < all.Count; i++)
             {
                 var e = all[i]; if (e.Kind != UiKind.Model) continue;
-                string name = e.Item != ItemId.None ? ItemTable.Get(e.Item)?.Model : e.ModelName; if (string.IsNullOrEmpty(name)) continue;
+                string name = e.Item != ItemId.None ? ItemTable.Get(e.Item)?.Model : e.ModelName; if (string.IsNullOrEmpty(name)) continue; name = OnBoard(name);
                 if (n == pieces.Count) pieces.Add(default);
                 var p = pieces[n];
                 if (p.Name != name || p.At == null)

@@ -301,7 +301,7 @@ namespace ShotDump
             Out.Draw(Materials.Find("Ui"), mesh, new[] { place }, 0, ui.IndexCount, new Dictionary<string, object> { ["centre"] = new[] { at.X, at.Y, at.Z } });
             foreach (var e in list.Elements)
             {
-                if (e.Kind != UiKind.Model) continue; string name = e.Item != ItemId.None ? ItemTable.Get(e.Item).Model : e.ModelName; var model = Model(name); if (model == null) continue;
+                if (e.Kind != UiKind.Model) continue; string name = e.Item != ItemId.None ? ItemTable.Get(e.Item).Model : e.ModelName; if (System.IO.File.Exists(System.IO.Path.Combine(Out.Resources, "Models", name + "_icon.glb"))) name += "_icon"; var model = Model(name); if (model == null) continue;
                 model.Bounds(out var lo, out var hi); Rigid(name, ItemFit.OnBoard(e, lo, hi) * place);
             }
         });
