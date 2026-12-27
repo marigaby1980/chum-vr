@@ -43,3 +43,12 @@ Layers not listed (wood_endgrain, rope, obsidian, cloth, leaf, flesh, coconut_hu
 | File | What it is | Licence |
 |---|---|---|
 | `Tools/dotnet/Net.Tests/Data/speech.wav` | Computer voice (Flite, voice "slt") reading a line written for this project; used by the voice tests only, not in the game | Flite is under a BSD-style licence |
+
+## Code
+
+| What | Used for | Licence | Origin |
+|---|---|---|---|
+| Gorilla Locomotion, (c) Another Axiom | Walking, climbing and jumping with the hands. Changed; every change is marked `CHUM:`, the originals are in `Original~/` | MIT, text in `Assets/ThirdParty/GorillaLocomotion/LICENSE.txt` | https://github.com/Another-Axiom/GorillaLocomotion |
+| LiteNetLib, (c) Ruslan Pyrch | Games on the local network and on a server of your own | MIT, text in `Assets/ThirdParty/LiteNetLib/LICENSE.txt` | https://github.com/RevenantX/LiteNetLib |
+| Concentus, a C# port of Opus | Packing voices | BSD-style, text and names in `Assets/ThirdParty/Concentus/LICENSE.txt` | https://github.com/lostromb/concentus |
+| Unity packages | Rendering, headsets, input, online rooms | Unity Companion License and the Unity Terms of Service | `Packages/manifest.json` |
