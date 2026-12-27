@@ -109,7 +109,7 @@ namespace Chum.Core
     }
 
     [Flags]
-    public enum LimbFlags : byte { None = 0, LegLeft = 1, LegRight = 2, ArmLeft = 4, ArmRight = 8, Head = 16, Torn = 32 /* torso ripped open */ }
+    public enum LimbFlags : byte { None = 0, LegLeft = 1, LegRight = 2, ArmLeft = 4, ArmRight = 8, Head = 16, Torn = 32 /* torso ripped open */, Burst = 64 /* all at once: nothing of the body is left to draw */, Halved = 128 /* ripped in two: the halves are loose pieces now */ }
 
     public enum DeathCause : byte { Unknown, Ripjaws, Hookmaw, Leviathan, Drowned, Starved, Thirst, BledOut, Explosion, FellOffTheMap, GaveUp }
 

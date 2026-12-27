@@ -6,7 +6,7 @@ namespace Chum.Core
     public static class Tuning
     {
         // Session
-        public const int ProtocolVersion = 2;      // raise it whenever the island, the rules or the messages change: only equals can meet
+        public const int ProtocolVersion = 3;      // raise it whenever the island, the rules or the messages change: only equals can meet
         public const int MaxPlayers = 8;
         public const int DefaultPort = 27850;
         public const float ServerTickRate = 30f;

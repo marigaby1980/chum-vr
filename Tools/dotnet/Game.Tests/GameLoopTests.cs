@@ -178,6 +178,27 @@ public sealed class GameLoopTests : IDisposable
         Assert.Equal(0, VisorView.Fade); Assert.False(game.Rig.Frozen); Assert.InRange(Height, 0.4f, 1.2f); Assert.True(N.Vector3.Distance(Me.Pose.Head, game.Body.Head) < 1.5f, "The server and the player disagree about where the player is."); Assert.True(Play.Cards.Showing);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dying_in_the_sea_you_watch_your_body_torn_apart_from_just_under_the_water(bool headset)
+    {
+        if (headset) pad.Do = f => { f.HeadTracked = true; f.Head = new N.Vector3(0, 1.2f, 0); f.HeadRotation = N.Quaternion.Identity; for (int i = 0; i < 2; i++) { f.Hands[i].Tracked = true; f.Hands[i].Position = f.Head + new N.Vector3(i == 0 ? -0.28f : 0.28f, -0.5f, 0.22f); f.Hands[i].Rotation = N.Quaternion.Identity; } };
+        Begin(headset); var deep = new N.Vector3(game.Body.Head.X, 0.4f, game.Body.Head.Z); while (WorldGen.Depth(deep.X, deep.Z) < 5) deep.Z -= 2; Play.Do(ClientCommand.DebugTeleport(deep)); game.Rig.MoveHead(deep.ToUnity()); Run(1.2f);
+        var bites = new List<GameEvent>(); Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CorpseBitten && e.A == Me.Id) bites.Add(e); };
+        Play.Do(ClientCommand.GiveUp()); Until(() => Me.Life != LifeState.Alive, 3, "dying"); Run(2.5f);
+
+        var eye = game.Body.Head; var body = Me.Pose.Head - N.Vector3.UnitY * SimTuning.BodyBelowHead; var away = body - eye; float flat = MathF.Sqrt(away.X * away.X + away.Z * away.Z);
+        float sea = OceanWaves.Height(eye.X, eye.Z, Play.Session.RenderTime, World.Storm01), off = MathF.Acos(N.Vector3.Dot(N.Vector3.Transform(N.Vector3.UnitZ, game.Body.HeadRotation), N.Vector3.Normalize(away))) * 180 / MathF.PI;
+        output.WriteLine($"eye {sea - eye.Y:0.00} m under, {flat:0.0} m from the body, which is {off:0} degrees off the middle of the view, {sea - body.Y:0.00} m down; {bites.Count} bites so far");
+        Assert.True(eye.Y < sea - 0.1f, "The view should be under the water.");
+        Assert.InRange(flat, 1.2f, 3); Assert.True(off < 30, "The body should be in view.");
+        Assert.True(bites.Count > 0, "Nothing bit the body.");
+
+        Until(() => Me.Life == LifeState.Alive, Tuning.DyingSeconds + Tuning.RespawnSeconds + 4, "the next life"); Run(1.8f);
+        Assert.Equal(0, VisorView.Fade); Assert.False(game.Rig.Frozen); Assert.InRange(Height, 0.3f, 1.2f); Assert.Equal(LimbFlags.None, Me.LostLimbs);
+    }
+
     [Fact]
     public void A_game_that_does_not_answer_brings_you_home_with_a_reason()
     {

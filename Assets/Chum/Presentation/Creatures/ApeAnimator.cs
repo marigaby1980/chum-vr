@@ -111,7 +111,7 @@ namespace Chum.Presentation
             dt = float.IsNaN(dt) ? 0 : Math.Clamp(dt, 0, 0.1f); var pose = p.Pose; var headRot = Safe(pose.HeadRot); var eyes = pose.Head; if (float.IsNaN(eyes.X + eyes.Y + eyes.Z)) return;
             bool lost(LimbFlags f) => (p.LostLimbs & f) != 0; bool dying = p.Life == LifeState.Dying, dead = p.Life == LifeState.Dead; float dyingFor = dying ? (float)Math.Max(0, now - p.LifeChangedAt) : 0;
             const LimbFlags everything = LimbFlags.LegLeft | LimbFlags.LegRight | LimbFlags.ArmLeft | LimbFlags.ArmRight | LimbFlags.Head | LimbFlags.Torn;
-            rootScale = dead || (p.LostLimbs & everything) == everything ? 0 : 1; // nothing left to draw: the gore has all of it
+            rootScale = dead || (p.LostLimbs & (LimbFlags.Burst | LimbFlags.Halved)) != 0 || (p.LostLimbs & everything) == everything ? 0 : 1; // nothing left to draw: the gore has all of it
 
             // ---- which way the body faces: with the head, pulled round a little by the hands
             var hz = Rotate(headRot, Vector3.UnitZ); var hy = Rotate(headRot, Vector3.UnitY); var flat = hz - hy * hz.Y; flat.Y = 0; if (flat.LengthSquared() < 1e-6f) flat = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw));

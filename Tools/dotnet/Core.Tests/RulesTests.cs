@@ -239,7 +239,7 @@ public class RulesTests
             int caught = 0, freed = 0, eaten = 0;
             for (uint seed = 1; seed <= 6; seed++)
             {
-                var g = new Game(true, true, seed); var a = g.Join("Ape"); var at = Game.Sea(9); a.Teleport(at with { Y = 40 }); g.Run(1); a.Do(ClientCommand.DebugSpawn(MonsterKind.Hookmaw, at + new Vector3(18, -4, 0))); a.Teleport(at, true); bool held = false; g.On += e => { held |= e.Type == EventType.PlayerGrabbed; if (e.Type == EventType.PlayerReleased && a.Alive) freed++; if (e.Type == EventType.PlayerDied && e.C == (int)DeathCause.Hookmaw) eaten++; };
+                var g = new Game(true, true, seed); var a = g.Join("Ape"); var at = Game.Sea(9); a.Teleport(at with { Y = 40 }); g.Run(1); a.Do(ClientCommand.DebugSpawn(MonsterKind.Hookmaw, at + new Vector3(18, -4, 0))); a.Teleport(at, true); bool held = false; g.On += e => { held |= e.Type == EventType.PlayerGrabbed; if (e.Type == EventType.PlayerReleased && a.Alive) freed++; if (e.Type == EventType.PlayerDied && e.Cause == DeathCause.Hookmaw) eaten++; };
                 g.Until(() => a.S.GrabbedBy != 0 || !a.Alive, 40); if (a.S.GrabbedBy == 0) continue; caught++; g.Until(() => { if (fights) a.Do(ClientCommand.ShakeFree(1)); return a.S.GrabbedBy == 0; }, 12);
             }
             log.WriteLine($"Hookmaw, {(fights ? "fighting back" : "limp")}: caught {caught} of 6, freed {freed}, eaten {eaten}"); Assert.True(caught >= 4); if (fights) Assert.True(freed >= caught - 1); else Assert.True(eaten >= caught - 1);

@@ -50,7 +50,7 @@ public class Playthrough
                 if (e.B == (int)HuntPhase.Noticed) Say($"{e.Time - wetAt:0.0} s in the water: noticed. Shapes come up from the dark."); else if (e.B == (int)HuntPhase.Closing) Say($"{e.Time - wetAt:0.0} s: {fins} fins are circling."); else if (e.B == (int)HuntPhase.Swarm) Say($"{e.Time - wetAt:0.0} s: the safe time is over.");
             }
             if (e.Type == EventType.PlayerBitten) Say($"{e.Time - wetAt:0.0} s: bitten for {e.F:0}{(e.C != 0 ? ", and that was " + Limb((LimbFlags)e.C) : "")}. Health {MathF.Max(0, a.S.Health):0}.");
-            if (e.Type == EventType.PlayerDied) Say($"Eaten by {(DeathCause)e.C switch { DeathCause.Ripjaws => "Ripjaws", DeathCause.Hookmaw => "a Hookmaw", _ => ((DeathCause)e.C).ToString() }} after a life of {e.F / 60:0.0} minutes. Everything it carried is floating in a bag.");
+            if (e.Type == EventType.PlayerDied) Say($"Eaten by {e.Cause switch { DeathCause.Ripjaws => "Ripjaws", DeathCause.Hookmaw => "a Hookmaw", _ => ((DeathCause)e.C).ToString() }} after a life of {e.F / 60:0.0} minutes. Everything it carried is floating in a bag.");
         };
 
         Say($"Bobo wakes up on the beach at {Clock} with empty hands.");
@@ -119,7 +119,7 @@ public class Playthrough
         g.On += e =>
         {
             if (e.Type == EventType.CellDestroyed) lost++; if (e.Type == EventType.MonsterHit && e.A == beast) { hits++; dealt += e.F; } if (e.Type == EventType.MonsterDied && e.A == beast) dead = true; if (e.Type == EventType.BeaconLit) lit = true;
-            if (e.Type == EventType.PlayerDied) Say($"{g.State.Players[(byte)e.A].Name} is gone ({((DeathCause)e.C == DeathCause.Leviathan ? "the Leviathan" : ((DeathCause)e.C).ToString())})."); if (e.Type == EventType.RaftSplit) Say("The raft breaks in two.");
+            if (e.Type == EventType.PlayerDied) Say($"{g.State.Players[(byte)e.A].Name} is gone ({(e.Cause == DeathCause.Leviathan ? "the Leviathan" : ((DeathCause)e.C).ToString())})."); if (e.Type == EventType.RaftSplit) Say("The raft breaks in two.");
         };
         g.Every = () =>
         {

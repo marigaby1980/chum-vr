@@ -15,11 +15,30 @@ namespace ShotDump
         };
 
         /// <summary>For looking round while building: the camera and the weather come from the command line.</summary>
-        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party,
+        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party, ["dying"] = Dying, ["icon"] = Icon,
 #if UI
             ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep, ["dark"] = Dark,
 #endif
         };
+
+        /// <summary>The picture behind the app's icon (Tools/art/icon.py): a ripjaw coming out of the sea, seen from the side.</summary>
+        static void Icon(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 17.6f); s.World.WindSpeed = 3; s.World.WindHeading = 0.4f; s.World.Storm01 = 0;
+            var from = new Vector3(60, 0, -380);
+            // It heads across the picture (turn to the right) and a little towards the camera, climbing.
+            var along = Vector3.Normalize(new Vector3(s.Get("turn", 1), s.Get("rise", 0.75f), -s.Get("toward", 0.25f)));
+            var m = s.Monster(MonsterKind.Ripjaw, from + new Vector3(0, s.Get("up", -0.35f), 0), Swim(along, s.Get("lean", 0.12f)), s.Get("big", 1.35f), MonsterAction.Breach);
+            void Aim()
+            {
+                // The camera goes by the head, wherever the animation has put it: far ahead of it, so high above the sea, looking a little past it.
+                var head = s.PartOf(m, MonsterPart.Head);
+                s.Camera(new Vector3(head.X + s.Get("side", 0), s.Get("eye", 0.55f), head.Z - s.Get("far", 2.3f)), head + new Vector3(s.Get("lookx", 0), s.Get("look", 0), 0), s.Get("fov", 42));
+            }
+            Aim();
+            s.Run(1.6f, t => { m.ActionStart = s.Now - s.Get("gape", 0.45f); m.Velocity = Vector3.UnitY * 0.4f; if (s.Get("blood", 0) > 0 && (int)((t + 5) * 60) % 30 == 0) s.Happens(EventType.PlayerBitten, 1, m.Id, 0, 20, s.PartOf(m, MonsterPart.Jaw), new Vector3(0.6f, 1, -0.2f), 4); });
+            Aim();
+        }
 
         static void Free(Stage s)
         {
@@ -71,16 +90,7 @@ namespace ShotDump
         }
 
 #if UI
-        static bool Mast(Stage s, out Vector3 at, out Quaternion facing)
-        {
-            foreach (var p in WorldGen.Props)
-            {
-                if (p.Model != "camp_mast") continue;
-                var m = s.Model("camp_mast"); var local = new Vector3(0, 1.55f, -0.12f); if (m != null) { int n = m.Find("board"); if (n >= 0) local = m.Nodes[n].ToModel.Translation; }
-                facing = p.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI); at = p.Position + Vector3.Transform(local * p.Scale, p.Rotation) - Vector3.Transform(Vector3.UnitZ, facing) * 0.05f; return true;
-            }
-            at = default; facing = Quaternion.Identity; return false;
-        }
+        static bool Mast(Stage s, out Vector3 at, out Quaternion facing) => Chum.Presentation.CampBoard.Find(out at, out facing);
 
         static Chum.Presentation.SessionView Crew(string[] names, uint[] furs)
         {
@@ -342,6 +352,72 @@ namespace ShotDump
             for (int i = 0; i < loot.Length; i++) s.Item(loot[i], new Vector3(0.5f + 1.5f * (float)rnd.NextDouble(), 0.05f, 0.1f + 1.7f * (float)rnd.NextDouble()), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 6 * (float)rnd.NextDouble()), r);
             var end = fish.Position; int cuts = 0; Sail(s, r, yaw, Vector3.Zero, 6, t => { if (t > -5.6f + cuts * 0.62f && cuts < 8) { cuts++; s.Happens(EventType.ButcherCut, fish.Id, 1, 1 + cuts / 4, 0, new Vector3(0.1f, -0.1f, -0.2f - 0.2f * cuts), Vector3.Zero, (uint)(30 + cuts)); s.Happens(EventType.PlayerBitten, 1, fish.Id, 0, 26, r.ToWorld(new Vector3(1.9f, 0.55f, -0.95f + 0.31f * cuts)), Vector3.Transform(new Vector3(-1, 0.35f, 0.3f * MathF.Sin(cuts * 2)), r.Rotation), (uint)(60 + cuts)); } fish.Position = new Vector3(end.X, OceanWaves.Height(end.X, end.Z, s.Now + t, s.World.Storm01) - 0.02f, end.Z); });
             s.Camera(me.Pose.Head, r.ToWorld(new Vector3(2.45f, -0.05f, 0.62f)), 74);
+        }
+
+        /// <summary>Your own death in deep water, played by the real server and watched from where the game puts you. after = seconds since it happened.</summary>
+        static void Dying(Stage s)
+        {
+            const float Tick = 1 / 30f, Before = 2.5f; float after = s.Get("after", 2), hour = s.Get("hour", 11.2f); uint seed = (uint)s.Get("seed", 7); bool alone = s.Get("alone", 0) > 0;
+            var at = new Vector3(0, 0, -80); while (WorldGen.Depth(at.X, at.Z) < s.Get("sea", 8)) at.Z -= 0.25f;
+            ServerWorld server = null; byte me = 0; uint poses = 0, asked = 0; var events = new List<GameEvent>(); bool died = false; GameEvent death = default;
+
+            // The same swim every time: in, and then floating until something ends it.
+            void Start()
+            {
+                server = new ServerWorld(new WorldConfig { Seed = seed, AllowDebug = true, StartHour = hour, FreezeTime = true, Quiet = alone }); me = server.AddPlayer("Mango", Cocoa); poses = 0; asked = 0; died = false;
+                Ask(ClientCommand.DebugTeleport(at));
+            }
+            void Ask(ClientCommand c) { c.Seq = ++asked; server.SubmitCommand(me, c); }
+            void Step(bool gaveUp)
+            {
+                var p = server.State.Players[me];
+                if (p.Life == LifeState.Alive && p.GrabbedBy == 0)
+                {
+                    var head = at; head.Y = OceanWaves.Height(at.X, at.Z, server.State.Time, server.State.Storm01) + 0.08f; var side = new Vector3(0.22f, 0, 0); var reach = new Vector3(0, -0.3f, 0.4f);
+                    server.SubmitPose(me, new PlayerPose { Seq = ++poses, Head = head, HeadRot = Quaternion.Identity, HandL = head + reach - side, HandR = head + reach + side, HandLRot = Quaternion.Identity, HandRRot = Quaternion.Identity, Flags = PoseFlags.Swimming });
+                }
+                if (gaveUp) Ask(ClientCommand.GiveUp());
+                server.Tick(Tick); server.DrainEvents(events);
+                foreach (var e in events) if (e.Type == EventType.PlayerDied && e.A == me) { died = true; death = e; }
+            }
+
+            // First to find out when it happens, then again, watched.
+            Start(); double when = -1; bool give = s.Get("giveup", 0) > 0;
+            for (int i = 0; i < 30 * 90 && when < 0; i++) { events.Clear(); Step(give && i == 45); if (died) when = death.Time; }
+            if (when < 0) throw new InvalidOperationException("Nothing killed them in ninety seconds.");
+            Start(); events.Clear(); s.Now = when + after; int ticks = 0; while (server.State.Time < when - Before - Tick / 2) { events.Clear(); Step(give && ++ticks == 45); }
+
+            Vector3 sunkFrom = default, eye = default, look = default; float surface = 0, floor = 0; bool watching = false; GameEvent pair = default;
+            s.World.WindSpeed = server.State.WindSpeed; s.World.WindHeading = server.State.WindHeading; s.World.Storm01 = server.State.Storm01; s.World.Hour = server.State.Hour; s.Self = me;
+            s.Run(Before + after, t =>
+            {
+                double now = when + after + t;
+                while (server.State.Time < now - Tick / 2)
+                {
+                    events.Clear(); Step(give && ++ticks == 45);
+                    s.World.Players[me] = server.State.Players[me]; s.World.Monsters.Clear(); foreach (var kv in server.State.Monsters) s.World.Monsters[kv.Key] = kv.Value;
+                    if (s.Get("clear", 0) > 0 && (server.State.Players[me].LostLimbs & LimbFlags.Halved) != 0) s.World.Monsters.Clear();   // to see the halves by themselves
+                    foreach (var e in events)
+                    {
+                        if (e.Type != EventType.PlayerBitten && e.Type != EventType.Swallowed && e.Type != EventType.PlayerDied && e.Type != EventType.CorpseBitten && e.Type != EventType.CorpseHalved && e.Type != EventType.MonsterHit) continue;
+                        s.Happens(e.Type, e.A, e.B, e.C, e.F, e.P, e.V, e.Seed);
+                        if (e.A == me && e.Type == EventType.CorpseHalved) pair = e; if (e.A == me && e.Type == EventType.CorpseHalved) Console.WriteLine($"  ripped {e.Time - when:0.00} s after death, {(e.F > 0 ? "down the middle" : "at the waist")}");
+                        if (e.A == me && e.Type == EventType.CorpseBitten && e.C != 0) s.Visor.Blood(0.35f);
+                        if (e.A == me && e.Type == EventType.PlayerBitten) s.Visor.Blood(Math.Clamp(0.3f + e.F / 40, 0, 1));
+                        if (e.A == me && e.Type == EventType.PlayerDied) { watching = true; var pose = server.State.Players[me].Pose; sunkFrom = e.P; floor = WorldGen.Height(sunkFrom.X, sunkFrom.Z) + Remains.OffFloor; surface = OceanWaves.Height(sunkFrom.X, sunkFrom.Z, server.State.Time, server.State.Storm01); Console.WriteLine($"  died of {e.Cause} at {when:0.0} s, sea {(e.C & GameEvent.Sea) != 0}, fed {(e.C & GameEvent.Fed) != 0}"); }
+                    }
+                }
+                var player = server.State.Players[me];
+                if (!watching) { eye = player.Pose.Head; look = eye + new Vector3(0, -0.4f, 1); return; }
+                // Exactly what GameLoop.Watch does.
+                var body = Remains.At(sunkFrom, surface, floor, (float)(now - when));
+                eye = body + Vector3.Transform(new Vector3(0, 0, -1.6f), Quaternion.Identity); float sea = OceanWaves.Height(eye.X, eye.Z, now, server.State.Storm01);
+                eye.Y = MathF.Max(WorldGen.Height(eye.X, eye.Z) + 0.35f, MathF.Min(body.Y + 0.35f, sea - 0.4f)); look = body;
+            });
+            s.Camera(eye, look, 90);
+            if (s.Get("print", 0) > 0 && pair.B + pair.C > 0) foreach (var id in new[] { pair.B, pair.C }) if (server.State.Monsters.TryGetValue(id, out var mm)) Console.WriteLine($"  jaws {id}: {s.PartOf(mm, MonsterPart.MouthInside) - look} from the body, doing {mm.Action}");
+            if (s.Get("print", 0) + s.Get("clear", 0) > 0) for (int i = 0; i < s.gore.ChunkCount; i++) { var c = s.gore.Chunks[i]; var n = Chum.Presentation.GoreMeshes.Names[c.Mesh]; if (n.Length > 11 && (n.EndsWith("upper") || n.EndsWith("lower") || n.EndsWith("left") || n.EndsWith("right"))) Console.WriteLine($"  {n} at {c.Position - look} from the body"); }
+            var last = server.State.Players[me]; Console.WriteLine($"  {after:0.0} s after: lost {last.LostLimbs}, {server.State.Monsters.Count} monsters");
         }
 
         static void GoreDeath(Stage s)

@@ -258,7 +258,7 @@ namespace ShotDump
 
         // ------------------------------------------------------------------ gore
 #if GORE
-        GoreSim gore; GoreWorld ground;
+        internal GoreSim gore; GoreWorld ground;
 
         /// <summary>Something bloody happens, exactly as the server would announce it.</summary>
         public void Happens(EventType type, int a, int b, int c, float f, Vector3 p, Vector3 v, uint seed)
@@ -281,7 +281,8 @@ namespace ShotDump
             var on = GoreDraw.NewSplats(gore.Splats.Length); GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, on); Quads("Splat", on);
             if (gore.GutCount + gore.SinewCount > 0) { var g = GoreDraw.NewGuts(gore); GoreDraw.Guts(gore, g); Quads("Guts", g); }
             if (gore.Ink.StrandCount > 0) { q.Clear(); gore.Ink.Build(q); Quads("Ink", q.Mesh); }
-            foreach (var set in gore.Chunks.Take(gore.ChunkCount).GroupBy(c => c.Mesh))
+            var pieces = new int[GoreMeshes.MostPieces];
+            foreach (var set in gore.Chunks.Take(gore.ChunkCount).SelectMany(c => Enumerable.Range(0, GoreMeshes.Pieces(c, pieces)).Select(i => (Mesh: pieces[i], c)).ToList()).GroupBy(x => x.Mesh, x => x.c))
                 Rigid(GoreMeshes.Names[set.Key], set.Select(c => GoreDraw.Place(c)).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(c => GoreDraw.Look(c)).ToArray() } });
             Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds, {gore.Ink.StrandCount} strands, {gore.SinewCount} sinews");
         }

@@ -57,6 +57,7 @@ namespace Chum.Presentation
         // Looked up once; Index searches by name.
         static readonly int MeatA = GoreMeshes.Index("gib_meat_a"), BoneA = GoreMeshes.Index("gib_bone_a"), BoneB = GoreMeshes.Index("gib_bone_b"), Rib = GoreMeshes.Index("gib_rib"), Skull = GoreMeshes.Index("gib_skull_shard"),
             Head = GoreMeshes.Index("gib_ape_head"), Arm = GoreMeshes.Index("gib_ape_arm"), HandGib = GoreMeshes.Index("gib_ape_hand"), Leg = GoreMeshes.Index("gib_ape_leg"), Foot = GoreMeshes.Index("gib_ape_foot"),
+            Upper = GoreMeshes.Index("gib_ape_upper"), Lower = GoreMeshes.Index("gib_ape_lower"), LeftSide = GoreMeshes.Index("gib_ape_left"), RightSide = GoreMeshes.Index("gib_ape_right"),
             Torso = GoreMeshes.Index("gib_ape_torso"), Pelvis = GoreMeshes.Index("gib_ape_pelvis"), Heart = GoreMeshes.Index("gib_heart"), EyeGib = GoreMeshes.Index("gib_eye"), Liver = GoreMeshes.Index("gib_liver"),
             RipTail = GoreMeshes.Index("gib_ripjaw_tail"), RipFin = GoreMeshes.Index("gib_ripjaw_fin"), Fin = GoreMeshes.Index("gib_monster_fin"), Tooth = GoreMeshes.Index("gib_monster_tooth"), Fur = GoreMeshes.Index("gib_fur_scrap");
 
@@ -94,6 +95,8 @@ namespace Chum.Presentation
                 case EventType.PlayerBitten: Bitten(ref r, e, state); break;
                 case EventType.Swallowed: swallowed = (byte)e.A; swallowedAt = e.Time; break;
                 case EventType.PlayerDied: Died(ref r, e, state); break;
+                case EventType.CorpseBitten: CorpseBitten(ref r, e, state); break;
+                case EventType.CorpseHalved: CorpseHalved(ref r, e, state); break;
                 case EventType.PlayerRespawned: case EventType.LimbRegrown: for (int i = spurtCount - 1; i >= 0; i--) if (spurts[i].Player == e.A) spurts[i] = spurts[--spurtCount]; break;
                 case EventType.MonsterHit: MonsterHit(ref r, e, state); break;
                 case EventType.MonsterPartLost: PartLost(ref r, e, state); break;
@@ -121,7 +124,16 @@ namespace Chum.Presentation
         {
             if (Vector3.DistanceSquared(e.P, Eye) < 0.9f * 0.9f) dyingHere = 9; // it is me, or somebody in my arms
             for (int i = spurtCount - 1; i >= 0; i--) if (spurts[i].Player == e.A) spurts[i] = spurts[--spurtCount];
-            var cause = (DeathCause)e.C; bool torn = cause >= DeathCause.Ripjaws && cause <= DeathCause.Leviathan || cause == DeathCause.Explosion;
+            var cause = e.Cause; bool torn = cause >= DeathCause.Ripjaws && cause <= DeathCause.Leviathan || cause == DeathCause.Explosion;
+            if ((e.C & GameEvent.Fed) != 0)
+            {
+                // The body is still in one piece: what comes off it comes off bite by bite.
+                state.Players.TryGetValue((byte)e.A, out var whole); bool wet = Under(e.P);
+                Spray(ref r, e.P, Vector3.UnitY * 0.5f + Unit(Limit(e.V, 6), Vector3.UnitY) * 0.4f, 1.2f, 180, 1, 5, 0.022f, wet); Cloud(e.P, 1.8f, 0.7f);
+                for (int i = 0; i < 3; i++) Fling(ref r, MeatA + r.Range(0, 4), e.P + Any(ref r) * 0.1f, Any(ref r) * 1.4f + Vector3.UnitY, r.Range(0.3f, 0.55f), whole?.FurColor ?? 0, 1, 40);
+                return;
+            }
+            if ((e.C & GameEvent.Halved) != 0) { HalvedThereAndThen(ref r, e, state); return; }
             if (!torn) { if (cause == DeathCause.BledOut) { if (Under(e.P)) Cloud(e.P, 3, 0.8f); else Spray(ref r, e.P, Vector3.UnitY, 1, 60, 0.5f, 2, 0.022f, false); } return; }
             state.Players.TryGetValue((byte)e.A, out var p); uint fur = p?.FurColor ?? 0; var lost = p?.LostLimbs ?? LimbFlags.None; bool under = Under(e.P);
             if (swallowed == e.A && Math.Abs(e.Time - swallowedAt) < 1)
@@ -164,6 +176,95 @@ namespace Chum.Presentation
             String(ref r, e.P, torso, pelvis, 0, default, 0.95f, 0.016f, 80); String(ref r, e.P, torso, -1, 0, default, 0.6f, 0.013f, 60);
             Spray(ref r, e.P, up * 0.7f + Unit(push, Vector3.Zero) * 0.5f, 1.1f, 500, 1.5f, 8.5f, 0.024f, under);
             Cloud(e.P, 2.8f, 1);
+        }
+
+        /// <summary>Two mouths pulled from either end until it gave.</summary>
+        void CorpseHalved(ref Rng r, in GameEvent e, WorldState state)
+        {
+            state.Players.TryGetValue((byte)e.A, out var p); float yaw = p == null ? 0 : SimMath.YawOf(p.Pose.HeadRot);
+            InTwo(ref r, e.P, Unit(e.V, Vector3.UnitX), e.F > 0.5f, p?.FurColor ?? 0, p?.LostLimbs ?? LimbFlags.None, yaw, 2.2f, state, e.B, e.C);
+        }
+
+        /// <summary>Ripped in two on a deck or a beach, in one go: the halves fly apart.</summary>
+        void HalvedThereAndThen(ref Rng r, in GameEvent e, WorldState state)
+        {
+            state.Players.TryGetValue((byte)e.A, out var p); float yaw = p == null ? 0 : SimMath.YawOf(p.Pose.HeadRot); bool lengthwise = (e.C & GameEvent.Lengthwise) != 0;
+            var right = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)); int jaws = 0; float near = 3 * 3;
+            foreach (var kv in state.Monsters) { float d = Vector3.DistanceSquared(kv.Value.Position, e.P); if (kv.Value.Action < MonsterAction.Dying && d < near) { near = d; jaws = kv.Key; } }
+            InTwo(ref r, e.P, lengthwise ? -right : right, lengthwise, p?.FurColor ?? 0, p?.LostLimbs ?? LimbFlags.None, yaw, 3.8f, state, jaws, 0);
+        }
+
+        /// <summary>
+        /// The body in two halves, each where it was and standing as it stood, then hauled apart with everything that was inside stretched
+        /// between them. The way: where the upper half, or the left one, goes; the other half goes the other way.
+        /// </summary>
+        void InTwo(ref Rng r, Vector3 at, Vector3 way, bool lengthwise, uint fur, LimbFlags gone, float yaw, float force, WorldState state, int jaws, int otherJaws)
+        {
+            bool under = Under(at); var up = Vector3.UnitY; var right = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)); var stood = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+            int Half(ref Rng q, int mesh, Vector3 from, Vector3 v)
+            {
+                int id = Fling(ref q, mesh, from, v, 1, fur, under ? 0.45f : 0.8f, 90); int i = IndexOf(id);
+                if (i >= 0) { Chunks[i].Rotation = stood; chunkMind[i].Spin *= 0.15f; Chunks[i].Gone = gone; }
+                return id;
+            }
+            var lift = new Vector3(0, under ? 0.3f : 2.4f, 0);
+            int a = Half(ref r, lengthwise ? LeftSide : Upper, at + (lengthwise ? -right * 0.08f + up * 0.08f : up * 0.12f), way * force + lift);
+            int b = Half(ref r, lengthwise ? RightSide : Lower, at + (lengthwise ? right * 0.08f + up * 0.08f : -up * 0.13f), -way * force + lift);
+            if (jaws != 0) Bite(state, a, jaws, r.Range(2.5f, 4f)); if (otherJaws != 0) Bite(state, b, otherJaws, r.Range(2.5f, 4f));
+            // Sinew that gives last, and the guts that do not give at all.
+            for (int i = 0; i < 6; i++)
+            {
+                float t = i / 5f; var onA = lengthwise ? new Vector3(0.07f, 0.22f - 0.34f * t, 0.05f * ((i & 1) * 2 - 1)) : new Vector3(0.09f * (t - 0.5f), -0.13f, 0.06f * ((i & 1) * 2 - 1));
+                var onB = lengthwise ? new Vector3(-0.07f, onA.Y, onA.Z) : new Vector3(onA.X, 0.11f, onA.Z);
+                Join(a, b, onA, onB, 0.14f, r.Range(0.55f, 1.2f), r.Range(0.012f, 0.028f), r.Range(1.6f, 4f), (int)r.Next());
+            }
+            String(ref r, at, a, b, 0, default, 1.25f, 0.018f, 90); String(ref r, at + up * 0.05f, a, b, 0, default, 0.95f, 0.014f, 90);
+            String(ref r, at, a, -1, 0, default, 0.7f, 0.013f, 60); String(ref r, at, b, -1, 0, default, 0.55f, 0.013f, 60);
+            Fling(ref r, Heart, at, Any(ref r) * 1.4f + up, 1, 0, 1, 70); Fling(ref r, Liver, at, Any(ref r) + up * 0.6f, 0.9f, 0, 1, 60);
+            for (int i = 0; i < 4; i++) Fling(ref r, Rib, at + Any(ref r) * 0.08f, Any(ref r) * 2 + up, 1, 0, 0.8f, 60);
+            for (int i = 0; i < 10; i++) Fling(ref r, MeatA + r.Range(0, 4), at + Any(ref r) * 0.1f, Any(ref r) * 2.2f + up * (under ? 0.2f : 1.8f), r.Range(0.5f, 1), fur, 1, 45);
+            if (lengthwise) for (int i = 0; i < 3; i++) Fling(ref r, Skull, at + up * 0.3f, Any(ref r) * 1.6f + up, 0.8f, 0, 0.8f, 60);
+            for (int side = -1; side <= 1; side += 2) Spray(ref r, at, way * side + up * 0.35f, 0.7f, 260, 1.5f, 7, 0.026f, under);
+            Spray(ref r, at, up, 1.2f, 260, 1, 6, 0.022f, under); Cloud(at, 3.2f, 1);
+        }
+
+        /// <summary>One bite out of a body that the sea has: blood and shreds, and every so often a piece comes off and goes with the jaws.</summary>
+        void CorpseBitten(ref Rng r, in GameEvent e, WorldState state)
+        {
+            state.Players.TryGetValue((byte)e.A, out var p); uint fur = p?.FurColor ?? 0; var at = e.P; bool under = Under(at); var pull = Unit(e.V, Vector3.UnitY); var up = Vector3.UnitY;
+            Spray(ref r, at + Any(ref r) * 0.15f, pull + up * 0.3f, 0.8f, 90, 1.2f, 5, 0.022f, under); if (under) Cloud(at, 1.3f, 0.45f);
+            if (r.Chance(0.55f)) Fling(ref r, MeatA + r.Range(0, 4), at + Any(ref r) * 0.15f, pull * r.Range(0.8f, 2) + Any(ref r), r.Range(0.35f, 0.65f), fur, 1, 40);
+            if (r.Chance(0.3f)) Fling(ref r, Fur, at + Any(ref r) * 0.2f, pull + Any(ref r), r.Range(0.6f, 1.1f), fur, 0.7f, 30);
+            var bits = (LimbFlags)e.C;
+            if (bits == LimbFlags.None)
+            {
+                // Now and then a loose piece is snatched up instead.
+                if (e.B != 0 && r.Chance(0.35f)) for (int i = 0; i < ChunkCount; i++) if (chunkMind[i].Jaws == 0 && !chunkMind[i].Resting && Vector3.DistanceSquared(Chunks[i].Position, at) < 1.2f * 1.2f) { Bite(state, chunkMind[i].Id, e.B, r.Range(1f, 2.5f)); break; }
+                return;
+            }
+            float yaw = p == null ? 0 : SimMath.YawOf(p.Pose.HeadRot); var right = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)); int first = 0;
+            int Off(ref Rng q, int mesh, Vector3 from, float blood) { int id = Fling(ref q, mesh, from, pull * q.Range(1.2f, 2.6f) + Any(ref q) * 0.6f + new Vector3(0, q.Range(0.2f, 1), 0), 1, fur, blood, 80); if (first <= 0) first = id; return id; }
+            void Stump(LimbFlags limb) { if (spurtCount < spurts.Length) spurts[spurtCount++] = new Spurt { Player = (byte)(p?.Id ?? 0), Limb = limb }; }
+            if ((bits & LimbFlags.LegLeft) != 0) { Off(ref r, Leg, at - right * 0.08f - up * 0.2f, 0.5f); Stump(LimbFlags.LegLeft); }
+            if ((bits & LimbFlags.LegRight) != 0) { Off(ref r, Leg, at + right * 0.08f - up * 0.2f, 0.5f); Stump(LimbFlags.LegRight); }
+            if ((bits & LimbFlags.ArmLeft) != 0) { Off(ref r, Arm, at - right * 0.17f + up * 0.12f, 0.5f); Stump(LimbFlags.ArmLeft); }
+            if ((bits & LimbFlags.ArmRight) != 0) { Off(ref r, Arm, at + right * 0.17f + up * 0.12f, 0.5f); Stump(LimbFlags.ArmRight); }
+            if ((bits & LimbFlags.Head) != 0) { Off(ref r, Head, at + up * 0.33f, 0.45f); Stump(LimbFlags.Head); Spray(ref r, at + up * 0.2f, up, 0.6f, 120, 1.5f, 5, 0.022f, under); }
+            if ((bits & LimbFlags.Torn) != 0)
+            {
+                // The trunk goes last, and it comes apart in the middle with everything that was in it.
+                int torso = Off(ref r, Torso, at + up * 0.06f, under ? 0.42f : 0.75f), pelvis = Off(ref r, Pelvis, at - up * 0.12f, under ? 0.42f : 0.8f);
+                for (int i = 0; i < 4; i++) Join(torso, pelvis, new Vector3(0.05f * (i - 1.5f), -0.19f, 0.04f * ((i & 1) * 2 - 1)), new Vector3(0.045f * (i - 1.5f), 0.10f, 0.03f * ((i & 1) * 2 - 1)), 0.16f, r.Range(0.8f, 1.3f), r.Range(0.014f, 0.030f), r.Range(1.4f, 4f), (int)r.Next());
+                for (int i = 0; i < 4; i++) Fling(ref r, Rib, at + Any(ref r) * 0.08f, pull * r.Range(0.5f, 2) + Any(ref r), 1, 0, 0.8f, 60);
+                for (int i = 0; i < 6; i++) Fling(ref r, MeatA + r.Range(0, 4), at + Any(ref r) * 0.1f, pull * r.Range(0.5f, 2) + Any(ref r) * 1.2f, r.Range(0.5f, 1), fur, 1, 45);
+                Fling(ref r, Heart, at, Any(ref r) * 1.5f, 1, 0, 1, 70); Fling(ref r, Liver, at, Any(ref r), 0.9f, 0, 1, 60);
+                String(ref r, at, torso, pelvis, 0, default, 0.95f, 0.016f, 80); String(ref r, at, torso, -1, 0, default, 0.6f, 0.013f, 60);
+                Spray(ref r, at, up * 0.4f + pull, 1.2f, 300, 1.5f, 6.5f, 0.024f, under); Cloud(at, 2.2f, 0.8f);
+                // Another mouth has the other half.
+                int other = 0; float near = 3 * 3; foreach (var kv in state.Monsters) { float d = Vector3.DistanceSquared(kv.Value.Position, at); if (kv.Key != e.B && kv.Value.Action < MonsterAction.Dying && d < near) { near = d; other = kv.Key; } }
+                if (other != 0) Bite(state, pelvis, other, r.Range(1.5f, 3.5f));
+            }
+            if (e.B != 0 && first > 0) Bite(state, first, e.B, r.Range(1.5f, 3f));
         }
 
         void MonsterHit(ref Rng r, in GameEvent e, WorldState state)
@@ -250,12 +351,12 @@ namespace Chum.Presentation
         int Fling(ref Rng r, int mesh, Vector3 at, Vector3 v, float scale, uint tint, float blood, float life)
         {
             var spin = Any(ref r) * r.Range(3f, 14f); var turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Any(ref r), r.Range(0f, 3f)));
-            if (settings.Amount < 1 && r.Next01() > settings.Amount && mesh != Torso && mesh != Pelvis) return -1;
+            if (settings.Amount < 1 && r.Next01() > settings.Amount && mesh != Torso && mesh != Pelvis && mesh != Upper && mesh != Lower && mesh != LeftSide && mesh != RightSide) return -1;
             int i = ChunkCount;
             if (i < Chunks.Length) ChunkCount++;
             else { float old = -1; for (int k = 0; k < ChunkCount; k++) { float a = chunkMind[k].Age / chunkMind[k].Life + (chunkMind[k].Resting ? 0.5f : 0); if (a > old) { old = a; i = k; } } }
             bool bone = mesh == BoneA || mesh == BoneB || mesh == Rib || mesh == Skull || mesh == Tooth;
-            float radius = (mesh == Torso || mesh == Head ? 0.13f : mesh == Pelvis ? 0.1f : mesh == Arm || mesh == Leg ? 0.06f : mesh == RipTail || mesh == Fin ? 0.16f : bone || mesh == EyeGib ? 0.03f : 0.055f) * scale;
+            float radius = (mesh == Upper || mesh == LeftSide || mesh == RightSide ? 0.16f : mesh == Lower ? 0.12f : mesh == Torso || mesh == Head ? 0.13f : mesh == Pelvis ? 0.1f : mesh == Arm || mesh == Leg ? 0.06f : mesh == RipTail || mesh == Fin ? 0.16f : bone || mesh == EyeGib ? 0.03f : 0.055f) * scale;
             Chunks[i] = new Chunk { Mesh = mesh, Position = at, Rotation = turn, Scale = scale, Blood = bone ? blood * 0.45f : blood, Tint = tint };
             chunkMind[i] = new ChunkMind { Id = nextChunk++, Velocity = Under(at) ? v * 0.5f : v, Spin = spin, Life = life, Radius = radius, Size = scale, Floats = !bone, Afloat = r.Range(15f, 45f) };
             if (Under(at) && !bone && radius > 0.058f && blood > 0.4f && scale > 0.9f) Trail(i);
@@ -338,12 +439,12 @@ namespace Chum.Presentation
             for (int i = spurtCount - 1; i >= 0; i--)
             {
                 ref var s = ref spurts[i]; s.Age += dt;
-                if (s.Age > SpurtSeconds || !state.Players.TryGetValue(s.Player, out var p) || p.Life != LifeState.Alive) { spurts[i] = spurts[--spurtCount]; continue; }
+                if (s.Age > SpurtSeconds || !state.Players.TryGetValue(s.Player, out var p) || p.Life == LifeState.Dead) { spurts[i] = spurts[--spurtCount]; continue; }
                 float left = 1 - s.Age / SpurtSeconds; s.Beat += dt * (1 + 1.4f * left); float beat = s.Beat - MathF.Floor(s.Beat);
                 if (beat > 0.22f) continue;
                 float yaw = SimMath.YawOf(p.Pose.HeadRot); var right = new Vector3(MathF.Cos(yaw), 0, -MathF.Sin(yaw)); bool leftSide = (s.Limb & (LimbFlags.ArmLeft | LimbFlags.LegLeft)) != 0, arm = (s.Limb & (LimbFlags.ArmLeft | LimbFlags.ArmRight)) != 0;
-                var side = leftSide ? -right : right; var at = p.Pose.Head + side * (arm ? 0.17f : 0.08f) - new Vector3(0, arm ? 0.22f : 0.52f, 0); bool under = Under(at);
-                float n = 190 * left * dt * settings.Amount; int count = (int)n + (idle.Chance(n - (int)n) ? 1 : 0); var dir = arm ? side + new Vector3(0, 0.5f, 0) : side * 0.4f - new Vector3(0, 0.6f, 0);
+                bool neck = s.Limb == LimbFlags.Head; var side = neck ? Vector3.Zero : leftSide ? -right : right; var at = p.Pose.Head + side * (arm ? 0.17f : 0.08f) - new Vector3(0, neck ? 0.12f : arm ? 0.22f : 0.52f, 0); bool under = Under(at);
+                float n = 190 * left * dt * settings.Amount; int count = (int)n + (idle.Chance(n - (int)n) ? 1 : 0); var dir = neck ? Vector3.UnitY : arm ? side + new Vector3(0, 0.5f, 0) : side * 0.4f - new Vector3(0, 0.6f, 0);
                 for (int k = 0; k < count; k++) AddDrop(at, Unit(dir + Any(ref idle) * 0.25f, dir) * (1 + 3 * left * idle.Next01()) + p.Pose.Velocity * 0.5f, 0.012f + 0.014f * idle.Next01(), 0.15f, under ? 0.9f : 4, under);
                 if (under && beat < dt * 2.4f) Cloud(at, 0.9f, 0.35f);
             }
@@ -384,7 +485,7 @@ namespace Chum.Presentation
                     {
                         // The snapping jaws suck it in, and the teeth hold it from where they meet it: a piece never jumps across the water.
                         var mouth = On(by, m.Grip); var way = mouth - c.Position; float far = way.Length(); m.Held |= far < 0.12f;
-                        var held = c.Position + (m.Held ? way * (1 - MathF.Exp(-22 * dt)) : way * (MathF.Min(far, (0.7f + 2.2f * m.Age) * dt) / far)); m.Velocity = Limit((held - c.Position) / dt, 6); c.Position = held;
+                        var held = c.Position + (m.Held ? way * (1 - MathF.Exp(-22 * dt)) : way * (MathF.Min(far, (m.Radius > 0.1f ? 3f + 6f * m.Age : 0.7f + 2.2f * m.Age) * dt) / far)); m.Velocity = Limit((held - c.Position) / dt, 6); c.Position = held;
                         c.Rotation = Quaternion.Slerp(c.Rotation, Quaternion.Normalize(by.Rotation * m.Turn), 1 - MathF.Exp(-14 * dt)); m.Wet = true; if (m.Held) c.Crush += (1 - c.Crush) * (1 - MathF.Exp(-12 * dt)); continue;
                     }
                     m.Jaws = 0;
@@ -450,7 +551,7 @@ namespace Chum.Presentation
             {
                 ref var t = ref ties[i]; t.Age += dt; int a = IndexOf(t.A), b = IndexOf(t.B); if (a < 0 || b < 0) { ties[i] = ties[--tieCount]; continue; }
                 ref var ca = ref Chunks[a]; ref var cb = ref Chunks[b]; var pa = ca.Position + Vector3.Transform(t.OnA * ca.Scale, ca.Rotation); var pb = cb.Position + Vector3.Transform(t.OnB * cb.Scale, cb.Rotation);
-                var d = pb - pa; float l = d.Length(); bool fixA = chunkMind[a].Held && chunkMind[a].Jaws != 0 || chunkMind[a].Resting, fixB = chunkMind[b].Held && chunkMind[b].Jaws != 0 || chunkMind[b].Resting;
+                var d = pb - pa; float l = d.Length(); bool fixA = chunkMind[a].Jaws != 0 || chunkMind[a].Resting, fixB = chunkMind[b].Jaws != 0 || chunkMind[b].Resting;   // jaws are stronger than sinew
                 if (l > t.Max || t.Age > t.Life) { if (Under(pa)) Ink.Burst((pa + pb) * 0.5f, l > 1e-4f ? d / l : Vector3.UnitY, 0.5f, 3, 0.4f, t.Radius * 0.7f, 0.5f, 3); ties[i] = ties[--tieCount]; continue; }
                 if (l > t.Rest && !(fixA && fixB))
                 {

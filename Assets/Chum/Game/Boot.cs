@@ -41,6 +41,8 @@ namespace Chum.Game
             var paper = Resources.Load<Material>("Chum/Materials/Ui"); if (paper == null) { var shader = Shader.Find("Chum/Ui"); if (shader == null) throw new FileNotFoundException("The shader Chum/Ui is missing from the build. In Unity, choose Chum > Set up project, then build again."); paper = new Material(shader); }
             paper.mainTexture = picture;
             var devices = Devices != null ? Devices() : headset ? new XrControls() : (IControls)new DesktopControls();
+            // At a desk the screen sets the pace, and the keys are on screen until the mouse is taken.
+            if (Devices == null && devices is DesktopControls desk) { QualitySettings.vSyncCount = 1; DesktopHelp.Create(transform, desk); }
             Game = GameLoop.Create(transform, devices, Entrance != null ? Entrance() : new Doors(), new UiFontAtlas(metrics.bytes), paper, Path.Combine(Folder, "player.txt"));
             Game.Boards.View.Version = Application.version; if (headset) FrameGuard.Create(transform, Game.Boards.View);
         }

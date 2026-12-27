@@ -28,7 +28,7 @@ V3 = lambda *a: np.array(a, float)
 X, Y, Z = np.eye(3)
 
 # How much of the picture each piece gets. Real size would give it all to the Hookmaw's fin.
-SHARE = dict(gib_ape_head=9, gib_ape_arm=8, gib_ape_hand=5, gib_ape_leg=5, gib_ape_foot=3.5, gib_ape_torso=9, gib_ape_pelvis=7, stump_neck=1.6, stump_arm_l=1.4, stump_leg_l=1.4, stump_torso=2.4, gib_ripjaw_head=11, gib_ripjaw_tail=6,
+SHARE = dict(gib_ape_head=9, gib_ape_arm=8, gib_ape_hand=5, gib_ape_leg=5, gib_ape_foot=3.5, gib_ape_torso=9, gib_ape_pelvis=7, gib_ape_upper=11, gib_ape_lower=6, gib_ape_left=10, gib_ape_upper_arm_l=4, gib_ape_upper_end_l=0.8, gib_ape_lower_leg_l=3, gib_ape_lower_end_l=0.8, gib_ape_left_arm=3, gib_ape_left_leg=2, gib_ape_left_arm_end=0.6, gib_ape_left_leg_end=0.6, stump_neck=1.6, stump_arm_l=1.4, stump_leg_l=1.4, stump_torso=2.4, gib_ripjaw_head=11, gib_ripjaw_tail=6,
              gib_ripjaw_fin=2.5, gib_monster_fin=5, gib_monster_tooth=1.8, gib_meat_a=2, gib_meat_b=1.6, gib_meat_c=2.2, gib_meat_d=1.4, gib_bone_a=1.5, gib_bone_b=1.2, gib_rib=1.1, gib_skull_shard=1.3, gib_heart=1.8, gib_eye=1.1,
              gib_liver=1.8, gib_fur_scrap=1.8, bonevert=1.6, boneriblong=2, meatrag=1, boneskull=4)
 CUTS = {} # group name -> [(piece, centre, normal, radius, mirrored)] of every torn end, so that the skin round it can be soaked
@@ -94,6 +94,38 @@ def fibres(V, axis, cell, seed):
 def outline(L, n):
     """The open edge of a cut as centre, two axes in its plane and the radius over the angle."""
     n = unit(np.asarray(n, float)); e = unit(np.cross(Y if abs(n[1]) < .9 else Z, n)); g = np.cross(n, e); c = (L.min(0) + L.max(0)) / 2; x, y = (L - c) @ e, (L - c) @ g; a = np.arctan2(y, x); o = np.argsort(a); r = np.interp(np.arange(24) * TAU / 24, a[o], np.hypot(x, y)[o], period=TAU); return c, e, g, periodic(r)
+
+
+def outer(L, n, bins=30):
+    """Like outline, but of a cut with holes in it (a head has a mouth): the farthest edge in every direction."""
+    n = unit(np.asarray(n, float)); e = unit(np.cross(Y if abs(n[1]) < .9 else Z, n)); g = np.cross(n, e); c = (L.min(0) + L.max(0)) / 2; x, y = (L - c) @ e, (L - c) @ g
+    a, d = np.arctan2(y, x) % TAU, np.hypot(x, y); k = (a / TAU * bins).astype(int) % bins; far = np.zeros(bins); np.maximum.at(far, k, d); at = (np.arange(bins) + .5) * TAU / bins; full = far > 0
+    r = np.interp(np.arange(24) * TAU / 24, at[full], far[full], period=TAU); return c, e, g, periodic(r)
+
+
+def coil(G, node, key, P, seed, r=.0135, tone=2):
+    """A loop of gut hanging out of an opening."""
+    limb(G, "organ", node, key, P, [(s, r * w, 0, 0) for s, w in ((0, 1), (.14, 1.05), (.28, .95), (.42, 1.05), (.56, 1), (.70, 1), (.84, .95), (.95, .85), (1, .12))], 6, "spine", seed, tone=tone, density=.8)
+
+
+def hanging(V, W):
+    """Half a body does not hold its arms out as the whole one was modelled: they hang, a little bent."""
+    out = V.astype(float).copy(); names = ape.NAMES
+    for side, tag in ((1, "_l"), (-1, "_r")):
+        def share(*starts): return W[:, [i for i, n in enumerate(names) if n.endswith(tag) and n.startswith(starts)]].sum(1)[:, None]
+        pivot = ape.SH * [side, 1, 1]; a = np.radians(-42 * side); R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+        out += ((out - pivot) @ R.T + pivot - out) * share("upperarm", "forearm", "hand", "thumb", "finger")
+        elbow = pivot + R @ (ape.EL * [side, 1, 1] - pivot); b = np.radians(-28); S = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+        out += ((out - elbow) @ S.T + elbow - out) * share("forearm", "hand", "thumb", "finger")
+    return out.astype(f)
+
+
+HANGING = ("gib_ape_upper", "gib_ape_upper_arm_l", "gib_ape_upper_end_l", "gib_ape_left", "gib_ape_left_arm", "gib_ape_left_arm_end")
+# The pieces that go with a half are stored about the same point as it, and every piece of the right half, and of the right side, is a mirror image.
+ABOUT = dict(gib_ape_upper_arm_l="gib_ape_upper", gib_ape_upper_end_l="gib_ape_upper", gib_ape_lower_leg_l="gib_ape_lower", gib_ape_lower_end_l="gib_ape_lower",
+             gib_ape_left_arm="gib_ape_left", gib_ape_left_leg="gib_ape_left", gib_ape_left_arm_end="gib_ape_left", gib_ape_left_leg_end="gib_ape_left")
+MIRRORED = dict(gib_ape_upper_arm_l="gib_ape_upper_arm_r", gib_ape_upper_end_l="gib_ape_upper_end_r", gib_ape_lower_leg_l="gib_ape_lower_leg_r", gib_ape_lower_end_l="gib_ape_lower_end_r", gib_ape_left="gib_ape_right",
+                gib_ape_left_arm="gib_ape_right_arm", gib_ape_left_leg="gib_ape_right_leg", gib_ape_left_arm_end="gib_ape_right_arm_end", gib_ape_left_leg_end="gib_ape_right_leg_end")
 
 
 def oval(c, n, rx, ry): n = unit(np.asarray(n, float)); e = unit(np.cross(Y if abs(n[1]) < .9 else Z, n)); a = np.arange(24) * TAU / 24; return np.asarray(c, float), e, np.cross(n, e), periodic(1 / np.hypot(np.cos(a) / rx, np.sin(a) / ry))
@@ -172,6 +204,41 @@ def ape_pieces(h):
     for i, P in enumerate(([[.03, .29, .03], [.045, .225, .055], [.0, .19, .06], [-.045, .215, .045], [-.05, .16, .035], [-.02, .125, .03]], [[-.045, .29, .0], [-.06, .22, -.01], [-.02, .185, -.015], [.03, .165, .0], [.05, .11, .01]])): limb(G, "organ", "gib_ape_torso", "A", P, [(s, .0135 * w, 0, 0) for s, w in ((0, 1), (.14, 1.05), (.28, .95), (.42, 1.05), (.56, 1), (.70, 1), (.84, .95), (.95, .85), (1, .12))], 6, "spine", 30 + i, tone=2, density=.8)
     L = take(G, A, ("torso", "hem"), "gib_ape_pelvis", [(V3(0, .262, 0), Y)]); take(G, A, ("belt", "ropeend0", "ropeend1"), "gib_ape_pelvis"); end(G, "gib_ape_pelvis", "B", L[0], Y, "pelvis", [(0, .40, .018, .060)], 4, 9, 18, depth=.45); o = hip + t1 * l1 * .60
     L = take(G, A, ("leg",), "gib_ape_pelvis", [(o, t1)], mirror=True); end(G, "gib_ape_pelvis", "C", L[0], t1, "thigh_l", [(.05, 0, .0150, .034)], 2, 10, 12, mirror=True)
+    # ------------------------------ ripped in two, across the waist or down the middle. Arms end at the elbow and legs at the knee, as the stumps
+    # do: what lies beyond is a piece of its own, drawn with its half when the ape still had it, and a torn end in its place when not.
+    arms = ("arm",) + hand; elbow, knee = S + d1 * .392, hip + t1 * l1 * .955
+    def rim(name, o, n): p = next(p for p in A.parts if p.name == name); return cut(p.V, p.F, p.uv, p.charts, p.W, np.broadcast_to(np.asarray(p.cage, f), len(p.V)), o, n)[-1]
+    def beyond(arm_node, leg_node):
+        if arm_node: take(G, A, arms, arm_node, [(elbow, -d1)], mirror=False)
+        if leg_node: take(G, A, ("leg", "foot"), leg_node, [(knee, -t1)], mirror=False)
+    def torn_off(arm_end, leg_end, seed):
+        for node, part, o, n, bone, bones in ((arm_end, "arm", elbow, d1, "upperarm_l", [(.08, 0, .0125, .040)]), (leg_end, "leg", knee, t1, "thigh_l", [(.05, 0, .0145, .032)])):
+            if not node: continue
+            end(G, node, "A", rim(part, o, n), n, bone, bones, 2, seed, 9, thin=5); seed += 1
+    L = take(G, A, ("torso",), "gib_ape_upper", [(V3(0, .268, 0), -Y)]); take(G, A, ("head", "eye", "lid", "teethup", "teethlow", "tongue", "tuftape_head", "scarfband", "scarfflap"), "gib_ape_upper")
+    take(G, A, ("arm",), "gib_ape_upper", [(elbow, d1)])
+    end(G, "gib_ape_upper", "A", L[0], -Y, "spine", [(0, .42, .020, .085)], 3, 16, 18, depth=.45)
+    for i, P in enumerate(([[.03, .29, .03], [.05, .22, .06], [.01, .17, .065], [-.05, .20, .045], [-.06, .14, .035], [-.02, .09, .03]], [[-.045, .29, .0], [-.07, .21, -.01], [-.02, .17, -.015], [.035, .15, .0], [.05, .08, .01]],
+                           [[.05, .29, -.02], [.075, .235, .02], [.045, .20, .04], [.02, .215, .02]])): coil(G, "gib_ape_upper", "A", P, 70 + i)
+    beyond("gib_ape_upper_arm_l", None); torn_off("gib_ape_upper_end_l", None, 110)
+    L = take(G, A, ("torso", "hem"), "gib_ape_lower", [(V3(0, .262, 0), Y)]); take(G, A, ("belt", "ropeend0", "ropeend1"), "gib_ape_lower"); take(G, A, ("leg",), "gib_ape_lower", [(knee, t1)])
+    end(G, "gib_ape_lower", "B", L[0], Y, "pelvis", [(0, .40, .020, .085)], 4, 19, 18, depth=.45)
+    for i, P in enumerate(([[.02, .24, .01], [.05, .31, .035], [.095, .30, .065], [.115, .23, .09], [.10, .17, .10]], [[-.03, .24, -.01], [-.06, .295, .02], [-.10, .27, .03], [-.105, .19, .05]])): coil(G, "gib_ape_lower", "B", P, 80 + i)
+    beyond(None, "gib_ape_lower_leg_l"); torn_off(None, "gib_ape_lower_end_l", 112)
+    # ------------------------------ down the middle: one half is built, the other is its mirror image (see write)
+    middle = (V3(0, 0, 0), -X); first = len(G.parts)
+    headL = take(G, A, ("head",), "gib_ape_left", [middle], mirror=False)[0]; bodyL = take(G, A, ("torso", "hem"), "gib_ape_left", [middle], mirror=False)[0]
+    take(G, A, ("eye", "lid", "teethup", "teethlow", "tongue", "tuftape_head", "scarfband", "scarfflap", "belt", "ropeend0", "ropeend1"), "gib_ape_left", [middle], mirror=False)
+    take(G, A, ("arm",), "gib_ape_left", [middle, (elbow, d1)], mirror=False); take(G, A, ("leg",), "gib_ape_left", [middle, (knee, t1)], mirror=False)
+    for q in G.parts[first:]:
+        if q.copies: q.copies = [c for c in q.copies if np.asarray(c[0])[:, 0].mean() >= 0]
+    end(G, "gib_ape_left", "A", None, None, "head", [], 2, 40, 18, o=outer(headL, -X), depth=.22)
+    end(G, "gib_ape_left", "B", None, None, "spine", [], 3, 41, 22, o=outer(bodyL, -X), depth=.22, ribs=(.015, .042, .069, .096))
+    limb(G, "bone", "gib_ape_left", "B", [[-.004, .17, -.045], [-.005, .25, -.062], [-.005, .34, -.070], [-.004, .43, -.055]], [(0, .010, 0, 0), (.1, .016, 0, 0), (.2, .011, 0, 0), (.33, .017, 0, 0), (.46, .012, 0, 0), (.6, .017, 0, 0), (.74, .012, 0, 0), (.88, .016, 0, 0), (1, .008, 0, 0)], 7, "spine", 91, flat=.7)
+    t = np.linspace(-2.4, 2.1, 12); limb(G, "bone", "gib_ape_left", "A", np.stack([np.full(12, -.004), .575 + .083 * np.cos(t), -.015 + .092 * np.sin(t)], 1), [(0, .004, 0, 0), (.1, .0075, 0, 0), (.9, .0075, 0, 0), (1, .004, 0, 0)], 6, "head", 92, flat=.6)
+    limb(G, "organ", "gib_ape_left", "A", [[-.006, .575, -.075], [-.007, .625, -.045], [-.006, .585, -.020], [-.007, .635, .005], [-.006, .590, .025], [-.007, .615, .050], [-.006, .575, .045]], [(0, .011, 0, 0), (.2, .016, 0, 0), (.5, .014, 0, 0), (.8, .016, 0, 0), (1, .010, 0, 0)], 6, "head", 93, tone=2, density=.9)
+    for i, P in enumerate(([[-.004, .33, .03], [-.02, .27, .07], [-.012, .21, .045], [-.025, .17, .075], [-.012, .12, .05], [-.02, .07, .055]], [[-.004, .29, -.02], [-.028, .23, .0], [-.012, .19, -.025], [-.025, .15, .01], [-.008, .16, .05]])): coil(G, "gib_ape_left", "B", P, 94 + i)
+    beyond("gib_ape_left_arm", "gib_ape_left_leg"); torn_off("gib_ape_left_arm_end", "gib_ape_left_leg_end", 114)
     # a scrap of hide off the back: the fur outside, the wet side made from the same faces
     r = np.random.default_rng(4); c = V3(.015, .345, -.12); L = take(G, A, ("torso",), "gib_fur_scrap", [(V3(0, 0, -.06), Z)] + [(c + (X * np.cos(a) + Y * np.sin(a)) * r.uniform(.036, .078), X * np.cos(a + q) + Y * np.sin(a + q)) for a, q in zip(np.arange(9) * TAU / 9, r.uniform(-.35, .35, 9))]); p = G.parts[-1]; N = mesh.normals(p.V, p.F); e = np.sort(np.concatenate([p.F[:, [0, 1]], p.F[:, [1, 2]], p.F[:, [2, 0]]]), 1); e, k = np.unique(e, axis=0, return_counts=True); rim = np.zeros(len(p.V), bool); rim[e[k == 1].ravel()] = True
     hv, hf_ = p.hi[0]["V"], p.hi[0]["F"]; q = np.linalg.norm(hv[hf_[:, 0]] - c, axis=1) < .13; hv, hf_ = mesh.compact(hv, hf_[q]); hn = mesh.fast_normals(hv, hf_); b, i = fibres(hv, unit(V3(.5, 1, 0)), .011, 5); hv = hv - hn * (.0042 + .0016 * b + .0016 * fbm(hv, 60, 3, 6))[:, None]; q = p.V - N * np.where(rim, .0004, .0042)[:, None]
@@ -307,14 +374,21 @@ def write(groups):
     files["carcass_ribs_ripjaw"] += [(G["gore_ripjaw"], "gib_ripjaw_head"), (G["gore_ripjaw"], "gib_ripjaw_tail")]; stumps = []; total = 0
     def made(name, src, lod, W, at, mir=None):
         ps = [q for g, node in src for q in g._placed(lod, node)]; o, V, F, U, N, w = 0, [], [], [], [], []
-        for v, t, u, x, vn, fn in ps: V.append(v - at); F.append(np.asarray(t) + o); U.append(u); N.append(mesh.normals(vn, fn)); w.append(x); o += len(v)
+        for v, t, u, x, vn, fn in ps:
+            if src[0][1] in HANGING: v, vn = hanging(v, x), hanging(vn, x)
+            V.append(v - at); F.append(np.asarray(t) + o); U.append(u); N.append(mesh.normals(vn, fn)); w.append(x); o += len(v)
         V, F, U, N = np.concatenate(V).astype(f), np.concatenate(F), np.concatenate(U), np.concatenate(N); w = np.concatenate(w) if W else None
-        if mir: V, N, F, U, w = V * f([-1, 1, 1]), N * f([-1, 1, 1]), F[:, ::-1], U[:, ::-1], w[:, mir]
+        if mir is not None: V, N, F, U, w = V * f([-1, 1, 1]), N * f([-1, 1, 1]), F[:, ::-1], U[:, ::-1], w[:, mir] if W else None
         m = glb.explode(V, F, U, N, None, w); m.update(name=name + ("_LOD1" if lod else ""), material="Gore"); uv = m["UV"]; m["C"] = np.concatenate([np.ones((len(uv), 3), f), fur[np.clip((uv[:, 1] * size).astype(int), 0, size - 1), np.clip((uv[:, 0] * size).astype(int), 0, size - 1)][:, None]], 1).astype(f); return m
+    centres = {}
     for name, src in files.items():
         if name.startswith("stump"): stumps.append(made(name, src, 0, True, 0)); stumps += [made(name[:-1] + "r", src, 0, True, 0, src[0][0].swap)] if name.endswith("_l") else []; continue
         ps = [q for g, node in src for q in g._placed(0, node)]; V = np.concatenate([q[0][q[1]].mean(1) for q in ps]); A = np.concatenate([np.linalg.norm(np.cross(q[0][q[1][:, 1]] - q[0][q[1][:, 0]], q[0][q[1][:, 2]] - q[0][q[1][:, 0]]), axis=1) for q in ps]); at = (V * A[:, None]).sum(0) / A.sum() if name.startswith("gib") else np.zeros(3) # loose pieces tumble round their middle, a carcass lies in the bind pose
+        if name in ("gib_ape_upper", "gib_ape_lower"): at[0] = 0   # the two sides of the waist halves must mirror exactly
+        centres[name] = at; at = centres[ABOUT.get(name, name)]
         ms = [made(name, src, 0, False, at.astype(f))]; ms += [made(name, src, 1, False, at.astype(f))] if len(ms[0]["F"]) > 700 else []; glb.write(MODELS / f"{name}.glb", ms); total += len(ms[0]["F"]); print("  " + name, " / ".join(str(len(m["F"])) for m in ms), "triangles")
+        if name in MIRRORED:   # the same picture, turned over
+            twin = MIRRORED[name]; other = [made(twin, src, lod, False, at.astype(f), mir=slice(None)) for lod in range(len(ms))]; glb.write(MODELS / f"{twin}.glb", other); total += len(other[0]["F"]); print("  " + twin, len(other[0]["F"]), "triangles")
     glb.write(MODELS / "ape_stumps.glb", stumps, ape.BONES); print("  ape_stumps", ", ".join(f"{m['name']} {len(m['F'])}" for m in stumps), "=", sum(len(m["F"]) for m in stumps), "\n  total", total)
 
 

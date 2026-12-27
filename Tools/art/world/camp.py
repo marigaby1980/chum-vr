@@ -68,7 +68,7 @@ def buoy(R=.27, r=.072):
 
 @model("camp_mast", "camp", lod=.35, ao=.6)
 def _():
-    ax = lambda y: np.array([.012 * y * y, y, -.020 * y]); rad = lambda y: .165 - .0095 * y; B, zf = np.array([.03, 1.55, .245]), .245
+    ax = lambda y: np.array([.012 * y * y, y, -.020 * y]); rad = lambda y: .165 - .0095 * y; B, zf = np.array([.03, .86, .245]), .245     # B: the screen's frame, low enough for an ape to read and poke
     m = splinter(log([ax(-.5), ax(1.2), ax(3.0), ax(4.95)], rad(0), rad(4.95), 8, 11, DRIFT, lump=.03, bevel=0), Y, .62); top = ax(4.75); o = [m]
     o += [tooth([top + [x * .8, -.55, z * .8], top + [x * 1.1, h * .4, z], top + [x * 1.25, h, z * 1.2]], .034, sides=4, n=2, skin=PLANK).tint(.9) for x, z, h in ((.05, .03, .52), (-.04, -.05, .40), (-.03, .06, .27), (.02, -.02, .60))]
     o += [lathe([(rad(y) + .002, -w), (rad(y) + .014, -w + .008), (rad(y) + .014, w - .008), (rad(y) + .002, w)], 11, RUST, 40).stand(ax(y), ax(y + .1) - ax(y)) for y, w in ((2.50, .045), (3.16, .035), (4.70, .05))]
@@ -100,7 +100,7 @@ def _():
         q = bez(P, 60); o += [pennant(q[int(k * 59)], e - a, .30, .21, (CORAL, CREAM, TEAL, GOLD)[i % 4]) for i, k in enumerate(np.linspace(.12, .68, nf))]
     o += [wrap([m], ax(4.60), Y, .014, 3, .3, 11), rope([a + [.10, -.05, .10], a + [.20, -.45, .16], a + [.17, -.95, .15], a + [.24, -1.15, .18]], .011, 6, 4)]
     # her name board, prised off the bridge
-    nb = join(splinter(plank((-.70, 0, 0), (.66, 0, 0), .215, .036, up=Z, worn=.6, n=1, skin=DRIFT).dye(TEAL), X, .10), None if far() else paint(lettering("MARIGOLD", .128), flat(-.05, .002, .0195), CREAM), None if far() else [nail((x, y, .019), Z, .012) for x in (-.62, .56) for y in (-.05, .05)]).rot(0, 0, -3.5).move(.05, 2.42, .165); o.append(nb)
+    nb = join(splinter(plank((-.70, 0, 0), (.66, 0, 0), .215, .036, up=Z, worn=.6, n=1, skin=DRIFT).dye(TEAL), X, .10), None if far() else paint(lettering("MARIGOLD", .128), flat(-.05, .002, .0195), CREAM), None if far() else [nail((x, y, .019), Z, .012) for x in (-.62, .56) for y in (-.05, .05)]).rot(0, 0, -3.5).move(.05, B[1] + .87, .165); o.append(nb)
     # the board itself: hull planks on two battens in a lashed frame that stands proud of the face
     W, Hh = .85, .525; b = []; y = -.585
     for i, w in enumerate((.25, .225, .24, .22, .235)): p = plank((-.92 + j(.02), y + w / 2, -.02), (.92 + j(.02), y + w / 2, -.02), w - .008, .038, up=Z, worn=.5, skin=DRIFT if i in (1, 4) else PLANK).tint(aged(.68, .95)); y += w; b.append(p.dye(TEAL).tint(.85) if i == 1 else p)

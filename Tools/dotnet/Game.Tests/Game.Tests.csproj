@@ -11,7 +11,7 @@
     <ProjectReference Include="../Core/Chum.Core.csproj" /><ProjectReference Include="../Net/Chum.Net.csproj" /><ProjectReference Include="../Presentation/Chum.Presentation.csproj" />
     <Compile Include="$(Assets)ThirdParty/GorillaLocomotion/*.cs" LinkBase="GorillaLocomotion" />
     <!-- Everything in Chum.Game except the files that only talk to devices, Unity's services or the scene. -->
-    <Compile Include="$(Assets)Chum/Game/**/*.cs" Exclude="$(Assets)Chum/Game/XrControls.cs;$(Assets)Chum/Game/DesktopControls.cs;$(Assets)Chum/Game/Doors.cs;$(Assets)Chum/Game/Boot.cs;$(Assets)Chum/Game/FrameGuard.cs" LinkBase="Game" />
+    <Compile Include="$(Assets)Chum/Game/**/*.cs" Exclude="$(Assets)Chum/Game/XrControls.cs;$(Assets)Chum/Game/DesktopControls.cs;$(Assets)Chum/Game/Doors.cs;$(Assets)Chum/Game/Boot.cs;$(Assets)Chum/Game/FrameGuard.cs;$(Assets)Chum/Game/DesktopHelp.cs" LinkBase="Game" />
     <Compile Include="$(Assets)Chum/Rendering/Layers.cs" LinkBase="Game" />
   </ItemGroup>
   <!-- The untouched original, in its own namespace, so the two can race each other over the same ground. -->

@@ -103,7 +103,7 @@ namespace Chum.Core
         PlayerBitten = 12,      // A player, B monster, C LimbFlags lost by this bite, F damage, P world point, V direction
         PlayerGrabbed = 13,     // A player, B monster
         PlayerReleased = 14,    // A player, B monster
-        PlayerDied = 15,        // A player, B monster or 0, C DeathCause, P world point, V impulse, Seed. The big gore moment.
+        PlayerDied = 15,        // A player, B monster or 0, C DeathCause (plus GameEvent.Fed), P world point, V impulse, Seed. The big gore moment.
         PlayerRespawned = 16,   // A player, P where
         PlayerHealed = 17,      // A player, F amount
         LimbRegrown = 18,       // A player, C LimbFlags
@@ -115,6 +115,8 @@ namespace Chum.Core
         MonsterBurst = 25,      // A monster: blown apart from the inside, nothing left but chunks. P, Seed
         ButcherCut = 26,        // A monster, B player, C new stage, P point in root space, Seed
         Swallowed = 27,         // A player, B monster: gone in one bite
+        CorpseBitten = 28,      // A dead player, B monster, C the LimbFlags torn off by this bite or 0, P the body, V pull, Seed
+        CorpseHalved = 29,      // A dead player, ripped in two: B monster with the upper (or left) half or 0, C monster with the other or 0, F 1 down the middle 0 at the waist, P the body, V the way the first half goes, Seed
         NodeHit = 30,           // A node, B player, F damage, P point
         NodeDepleted = 31,      // A node, V fall direction
         NodeRegrown = 32,       // A node
@@ -141,6 +143,17 @@ namespace Chum.Core
 
     public struct GameEvent
     {
+        /// <summary>Added to the C of PlayerDied when the sea takes the body: it stays in one piece for now and is torn apart bite by bite.</summary>
+        public const int Fed = 0x100;
+        /// <summary>Added to the C of PlayerDied when the body is in deep water: it sinks, and whatever is near feeds on it.</summary>
+        public const int Sea = 0x200;
+        /// <summary>Added to the C of PlayerDied when they are ripped in two there and then, on a deck or a beach.</summary>
+        public const int Halved = 0x400;
+        /// <summary>With Halved: down the middle, not across the waist.</summary>
+        public const int Lengthwise = 0x800;
+        /// <summary>Of PlayerDied: what did it.</summary>
+        public readonly DeathCause Cause => (DeathCause)(C & 0xFF);
+
         public EventType Type;
         public Audience Audience;
         public byte Only;           // player id when Audience is Only

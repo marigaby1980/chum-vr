@@ -31,13 +31,14 @@ def texture(rel):
     stem = Path(rel).stem
     normal, mask = stem.endswith("_N"), stem.endswith("_M")
     ui, icon, creature = "/Textures/Ui/" in rel, "/Textures/Icons/" in rel, "/Textures/Creatures/" in rel
+    app = "/Chum/Icon/" in rel           # the app's own icon: resized by the build, so it goes in untouched
     # Our shaders unpack normals as rgb * 2 - 1 and the props are packed into texture arrays, so normal maps stay plain
     # linear textures: Unity's NormalMap type would swizzle the channels on some platforms.
     linear = normal or mask or ui or "/Materials/Fx/" in rel
-    wrap = 1 if ui or icon or creature else 0
+    wrap = 1 if ui or icon or creature or app else 0
     kind = 10 if ui else 0
     size = 1024 if "/Textures/Props/" in rel or "/Textures/Terrain/" in rel else 2048
-    if ui: plats = platform("DefaultTexturePlatform", compression=0)
+    if ui or app: plats = platform("DefaultTexturePlatform", compression=0)
     elif rel.endswith("/Fx/noise.png"):
         # Four noises that have nothing to do with each other: no block format can hold that, and blood on the glass, which blows it up, shows every block.
         plats = platform("DefaultTexturePlatform", compression=0) + platform("Standalone", RGBA32, 0, 1) + platform("Android", RGBA32, 0, 1)
@@ -50,7 +51,7 @@ def texture(rel):
   serializedVersion: 13
   mipmaps:
     mipMapMode: 0
-    enableMipMap: 1
+    enableMipMap: {0 if app else 1}
     sRGBTexture: {0 if linear else 1}
     linearTexture: 0
     fadeOut: 0
@@ -96,7 +97,7 @@ def texture(rel):
   spriteBorder: {{x: 0, y: 0, z: 0, w: 0}}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
-  alphaIsTransparency: {1 if icon else 0}
+  alphaIsTransparency: {1 if icon or app else 0}
   spriteTessellationDetail: -1
   textureType: {kind}
   textureShape: 1

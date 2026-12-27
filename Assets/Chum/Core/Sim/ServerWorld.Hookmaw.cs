@@ -37,7 +37,7 @@ namespace Chum.Core
             if (Hurt(p, m.Def.HoldDamage * (1 - BiteArmour(p)) * dt, DeathCause.Hookmaw, m.S.Id, m.Dir * 5)) return;
             if (t < m.Def.SwallowSeconds) return;
             Emit(new GameEvent { Type = EventType.Swallowed, A = p.Id, B = m.S.Id });
-            Die(p, DeathCause.Hookmaw, m.S.Id, m.Dir * 5);
+            Die(p, DeathCause.Hookmaw, m.S.Id, m.Dir * 5, true);
         }
 
         /// <summary>The body goes where the jaws go.</summary>

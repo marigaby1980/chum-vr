@@ -37,7 +37,9 @@ A card on your wrist takes you through it: walk on your hands, help yourself to 
 | Leap out of the water | Slap both hands down on the surface |
 | Play together, name, fur, comfort, gore, microphone | Poke the keys on the big board in the camp |
 
-On a PC the game also runs without a headset: W A S D and the mouse, clicks to grab, X to knock things together, Tab for the pack, C for crafting.
+## On a PC
+
+There is a Windows version too, played with keyboard and mouse, and it joins the same games as the headsets: W A S D and the mouse, clicks to grab, X to knock things together, Tab for the pack, C for crafting. Unzip it and start `chum.exe`. Windows may warn that the publisher is unknown (**More info**, then **Run anyway**) and may ask whether the game can use the network (allow it on private networks).
 
 ## Getting it onto a Quest
 

@@ -52,6 +52,7 @@ namespace Chum.Core
             public Vector3 Air;                     // velocity while out of the water
             public float Horizon = 1000;            // no point in feeling for obstacles beyond what it is about to bite
             public int FoodItem, FoodBody;          // bait or carcass it is feeding on
+            public byte Corpse;                     // the dead ape it is tearing at
 
             public Monster(MonsterDef def, int id, Vector3 at, Vector3 dir, float scale)
             {

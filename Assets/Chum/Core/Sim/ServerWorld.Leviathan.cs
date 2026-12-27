@@ -157,7 +157,7 @@ namespace Chum.Core
                     var v = active[i];
                     if (!Exposed(v) || v.S.HuntMeter < 1 || Vector3.Distance(m.Jaws, v.Body) > m.Def.BiteReach) continue;
                     Emit(new GameEvent { Type = EventType.Swallowed, A = v.Id, B = m.S.Id });
-                    Die(v, DeathCause.Leviathan, m.S.Id, m.Dir * 8);
+                    Die(v, DeathCause.Leviathan, m.S.Id, m.Dir * 8, true);
                 }
             }
             if (t >= m.Def.BiteSeconds) { m.Boarding = false; Rest(m, 7); }

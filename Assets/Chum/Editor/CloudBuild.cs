@@ -19,7 +19,7 @@ namespace Chum.Editor
             Debug.Log("CHUM: setting the project up.");
             // A headset, and Meta's upload page, only take a build that is numbered higher than the one before: the minutes since 2026 began.
             PlayerSettings.Android.bundleVersionCode = (int)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes; Debug.Log("CHUM: this is build " + PlayerSettings.Android.bundleVersionCode + ".");
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Link(); Check();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Link(); Check(EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android);
             Debug.Log("CHUM: everything the build needs is in place.");
         }
 
@@ -45,9 +45,9 @@ namespace Chum.Editor
             bool known = !string.IsNullOrEmpty(Application.cloudProjectId); Debug.Log(known ? "CHUM: this build knows its Unity project, room codes can work." : "CHUM: this build does not know its Unity project yet; without it room codes will not work."); return known;
         }
 
-        public static void Check()
+        public static void Check(bool quest)
         {
-            var wrong = ProjectSetup.Problems(); if (wrong.Count > 0) throw new BuildFailedException("CHUM cannot be built yet:\n- " + string.Join("\n- ", wrong));
+            var wrong = ProjectSetup.Problems(quest); if (wrong.Count > 0) throw new BuildFailedException("CHUM cannot be built yet:\n- " + string.Join("\n- ", wrong));
         }
     }
 
@@ -59,7 +59,7 @@ namespace Chum.Editor
         {
             if (report.summary.platform != BuildTarget.Android && BuildPipeline.GetBuildTargetGroup(report.summary.platform) != BuildTargetGroup.Standalone) return;
             // Half an hour of a build machine for a game in which nobody can meet anybody would be a waste.
-            CloudBuild.Check(); if (!CloudBuild.Link() && Directory.Exists("Assets/__UnityCloud__")) throw new BuildFailedException("CHUM: the build service did not say which Unity project this game belongs to, so room codes could not work.");
+            CloudBuild.Check(report.summary.platform == BuildTarget.Android); if (!CloudBuild.Link() && Directory.Exists("Assets/__UnityCloud__")) throw new BuildFailedException("CHUM: the build service did not say which Unity project this game belongs to, so room codes could not work.");
         }
     }
 

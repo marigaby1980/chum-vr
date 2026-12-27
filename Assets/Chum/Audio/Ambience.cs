@@ -29,7 +29,7 @@ namespace Chum.Audio
             public void Go(float target, float dt, bool under, float from = -1)
             {
                 if (Source.clip == null) return;
-                level = Mathf.MoveTowards(level, Mathf.Clamp01(target), dt * speed); Source.volume = level * SoundBank.MasterVolume;
+                level = Mathf.MoveTowards(level, Mathf.Clamp01(target), dt * speed); Source.volume = level * SoundBank.Gain;
                 if (dull != null && dull.enabled != under) dull.enabled = under;
                 if (level > .001f && !Source.isPlaying) { Source.time = from >= 0 ? from % Source.clip.length : Random.value * Source.clip.length * .98f; Source.Play(); }
                 else if (level <= .001f && Source.isPlaying) Source.Stop();

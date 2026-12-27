@@ -38,7 +38,18 @@ namespace Chum.Audio
                 }
                 case EventType.PlayerGrabbed: Gore("bite_crunch", Head(world, e.A, at), me, 1, .75f); SoundBank.Play("hookmaw_groan", Monster(world, e.B, at), .8f); break;
                 case EventType.PlayerReleased: Gore("flesh_tear", Head(world, e.A, at), me, .6f); break;
-                case EventType.PlayerDied: Death((DeathCause)e.C, at, me); break;
+                case EventType.PlayerDied: Death(e.Cause, at, me, (e.C & GameEvent.Fed) != 0); break;
+                case EventType.CorpseBitten:
+                {
+                    Gore("bite_crunch", at, me, me ? 1 : .8f, .9f + .2f * (e.Seed & 15) / 15f);
+                    if (e.C != 0) { Gore("flesh_tear", at, me, 1, .9f); Gore("bone_snap", at, me, .9f); if (((LimbFlags)e.C & LimbFlags.Torn) != 0) Gore("gib_splat", at, me); }
+                    break;
+                }
+                case EventType.CorpseHalved:
+                {
+                    Gore("flesh_tear", at, me, 1, .7f); Gore("flesh_tear", at, me, .9f, 1.15f); Gore("bone_snap", at, me, 1, .75f); Gore("gib_splat", at, me); Gore("blood_spray", at, me);
+                    break;
+                }
                 case EventType.Swallowed:
                 {
                     var throat = Monster(world, e.B, Head(world, e.A, at));
@@ -98,14 +109,15 @@ namespace Chum.Audio
             }
         }
 
-        static void Death(DeathCause cause, Vector3 at, bool me)
+        static void Death(DeathCause cause, Vector3 at, bool me, bool whole)
         {
             switch (cause)
             {
                 case DeathCause.FellOffTheMap: case DeathCause.GaveUp: break;
                 case DeathCause.Drowned: case DeathCause.Starved: case DeathCause.Thirst: case DeathCause.BledOut: Gore("gurgle_death", at, me, .8f); break;
                 default:
-                    Gore("gib_splat", at, me); Gore("flesh_tear", at, me, 1, .85f); Gore("bone_snap", at, me); Gore("blood_spray", at, me);
+                    if (!whole) Gore("gib_splat", at, me);   // a body still in one piece comes apart later, bite by bite
+                    Gore("flesh_tear", at, me, 1, .85f); Gore("bone_snap", at, me); Gore("blood_spray", at, me);
                     if (cause != DeathCause.Explosion && cause != DeathCause.Leviathan) Gore("gurgle_death", at, me, .9f); break;
             }
         }

@@ -49,6 +49,13 @@ namespace Chum.Core
             public readonly WaterPaths Paths = new WaterPaths();
             public double NextShake, HeldSince;
 
+            // The body, once the sea has it.
+            public bool Sunk;                       // dead in the sea: the body sinks and is torn at
+            public Vector3 RemainsFrom; public float RemainsSurface, RemainsFloor;
+            public double DiedAt, NextTear;
+            public double HalveAt = double.MaxValue, RipBy, HalvedAt;    // when the two halves part company
+            public bool Pulling, Lengthwise; public Vector3 PullWay; public Monster First, Second;
+
             public Player(byte id) { Id = id; S = new PlayerState { Id = id }; }
 
             public bool Alive => S.Life == LifeState.Alive;
@@ -116,9 +123,11 @@ namespace Chum.Core
                 switch (p.S.Life)
                 {
                     case LifeState.Dying:
+                        if (p.Sunk) { SinkRemains(p); RipInTwo(p); if (Now - p.DiedAt >= SimTuning.TearBy) TearTheRest(p); }
                         if (Now - p.S.LifeChangedAt >= Tuning.DyingSeconds) { p.S.Life = LifeState.Dead; p.S.LifeChangedAt = Now; }
                         break;
                     case LifeState.Dead:
+                        if (p.Sunk) SinkRemains(p);
                         if (Now - p.S.LifeChangedAt >= Tuning.RespawnSeconds) Respawn(p);
                         break;
                     default:
@@ -254,20 +263,29 @@ namespace Chum.Core
 
         // ------------------------------------------------------------------ dying and coming back
 
-        void Die(Player p, DeathCause cause, int monster, Vector3 impulse)
+        void Die(Player p, DeathCause cause, int monster, Vector3 impulse, bool swallowed = false)
         {
             if (!p.Alive) return;
             var s = p.S; bool eaten = cause >= DeathCause.Ripjaws && cause <= DeathCause.Leviathan;
             var at = p.Body;
             LetGoOf(p);
             s.Health = 0; s.Bleeding = 0; s.Life = LifeState.Dying; s.LifeChangedAt = Now; s.Deaths++;
-            if (eaten || cause == DeathCause.Explosion) s.LostLimbs |= LimbFlags.Torn;
+            bool sea = InTheSea(p, cause), fed = Frenzy(p, sea) > 0 && !swallowed;
+            // Teeth and blasts leave nothing whole. What the fish have in the sea comes apart under their bites instead, one piece at a time.
+            // Sometimes they rip it in two: in the sea by pulling from either end, on a deck or a beach all at once.
+            int halved = 0; p.HalveAt = double.MaxValue;
+            if (cause == DeathCause.Explosion || swallowed) s.LostLimbs |= LimbFlags.Torn | LimbFlags.Burst;
+            else if (eaten && !fed)
+            {
+                if (rng.Chance(0.5f)) { s.LostLimbs |= LimbFlags.Halved; halved = GameEvent.Halved | (rng.Chance(0.5f) ? GameEvent.Lengthwise : 0); }
+                else s.LostLimbs |= LimbFlags.Torn | LimbFlags.Burst;
+            }
+            else if (fed && rng.Chance(SimTuning.HalveChance)) { p.HalveAt = Now + rng.Range(1.1f, 1.7f); p.Lengthwise = rng.Chance(0.5f); p.Pulling = false; }
             SetPhase(p, HuntPhase.Safe); s.HuntMeter = 0;
             // F is not in the contract's note for this event: seconds this life lasted, for the wrist card.
-            Emit(new GameEvent { Type = EventType.PlayerDied, A = p.Id, B = monster, C = (int)cause, F = (float)(Now - p.AliveSince), P = at, V = impulse, Seed = NewSeed() });
+            Emit(new GameEvent { Type = EventType.PlayerDied, A = p.Id, B = monster, C = (int)cause | (fed && cause != DeathCause.Explosion ? GameEvent.Fed : 0) | (sea ? GameEvent.Sea : 0) | halved, F = (float)(Now - p.AliveSince), P = at, V = impulse, Seed = NewSeed() });
             DropEverything(p, at);
             if (p.Wet) SpillBlood(at, 25);
-            MournedBySwarm(p, at);
         }
 
         /// <summary>Empties the pockets into a chum bag. No bag if there was nothing in them.</summary>
@@ -288,7 +306,7 @@ namespace Chum.Core
         void Respawn(Player p)
         {
             var s = p.S;
-            s.Life = LifeState.Alive; s.LifeChangedAt = Now; s.Health = 100; s.Hunger = 60; s.Thirst = 60; s.Bleeding = 0; s.LostLimbs = LimbFlags.None;
+            s.Life = LifeState.Alive; s.LifeChangedAt = Now; s.Health = 100; s.Hunger = 60; s.Thirst = 60; s.Bleeding = 0; s.LostLimbs = LimbFlags.None; p.Sunk = false;
             s.Wounds.Clear(); s.GrabbedBy = 0; s.HuntMeter = 0; s.Hunt = HuntPhase.Safe;
             p.Breath = SimTuning.BreathSeconds; p.AliveSince = Now; p.Wet = p.Reachable = false; p.FullAt = -1; p.BitesTaken = 0; p.HurtBy = DeathCause.Unknown;
             PutAshore(p);

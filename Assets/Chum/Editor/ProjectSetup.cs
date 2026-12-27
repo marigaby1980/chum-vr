@@ -17,7 +17,7 @@ using UnityEngine.XR.OpenXR.Features;
 namespace Chum.Editor
 {
     /// <summary>
-    /// Puts the whole project in order without a single click: headset support for PC and Quest, graphics, build settings, scene list. Runs
+    /// Puts the whole project in order without a single click: headset support for the Quest, graphics, build settings, scene list. Runs
     /// by itself when the project loads, before every build, and from the menu. Running it again changes nothing.
     /// </summary>
     public static class ProjectSetup
@@ -28,7 +28,6 @@ namespace Chum.Editor
         /// <summary>What Meta takes for headset games: Android 12L at least (every Quest since the second has it), made for Android 14.</summary>
         const int OldestAndroid = 32, MetaAndroid = 34;
         static readonly string[] questControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.metaquestplus", "com.unity.openxr.feature.input.metaquestpro" };
-        static readonly string[] pcControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.valveindex", "com.unity.openxr.feature.input.htcvive", "com.unity.openxr.feature.input.microsoftmotioncontroller", "com.unity.openxr.feature.input.hpreverb", "com.unity.openxr.feature.input.khrsimpleprofile" };
 
         [InitializeOnLoadMethod]
         static void OnLoad()
@@ -58,7 +57,8 @@ namespace Chum.Editor
 
         public static void Apply()
         {
-            Player(); global::Chum.Editor.Pipeline.PipelineSetup.EnsureAll(); Headsets(BuildTargetGroup.Standalone, pcControllers, false); Headsets(BuildTargetGroup.Android, questControllers, true); Shaders(); Scenes();
+            // Only the Quest gets headset support. The PC version is played with keyboard and mouse, and must not start anybody's headset software.
+            Player(); Icons(); global::Chum.Editor.Pipeline.PipelineSetup.EnsureAll(); Headsets(BuildTargetGroup.Android, questControllers); Shaders(); Scenes();
             AssetDatabase.SaveAssets();
         }
 
@@ -74,6 +74,25 @@ namespace Chum.Editor
             var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android); if (apis.Length != 1 || apis[0] != GraphicsDeviceType.Vulkan) PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             if (string.IsNullOrEmpty(PlayerSettings.GetApplicationIdentifier(android)) || PlayerSettings.GetApplicationIdentifier(android).StartsWith("com.DefaultCompany")) PlayerSettings.SetApplicationIdentifier(android, "com.chum.survival");
             EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+            // Plain Mono for the PC: Unity's build machines can make it for Windows from a Mac or Linux, which IL2CPP cannot.
+            if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone) != ScriptingImplementation.Mono2x) PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.resizableWindow = true;
+        }
+
+        /// <summary>The app's own icon (Tools/art/icon.py draws it): one picture for everything, and Android's two layers and round one besides.</summary>
+        static void Icons()
+        {
+            Texture2D Picture(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Chum/Icon/" + name + ".png");
+            Texture2D art = Picture("icon"), round = Picture("icon_round"), back = Picture("icon_back"), front = Picture("icon_front");
+            if (art == null || round == null || back == null || front == null) return;
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { art }, IconKind.Any);
+            var android = NamedBuildTarget.Android;
+            foreach (var kind in PlayerSettings.GetSupportedIconKinds(android))   // none where the editor cannot build for Android
+            {
+                var icons = PlayerSettings.GetPlatformIcons(android, kind);
+                foreach (var icon in icons) if (icon.maxLayerCount > 1) icon.SetTextures(back, front); else icon.SetTexture(kind.ToString().Contains("Round") ? round : art);
+                PlayerSettings.SetPlatformIcons(android, kind, icons);
+            }
         }
 
         static XRGeneralSettingsPerBuildTarget Everything(bool create)
@@ -85,7 +104,7 @@ namespace Chum.Editor
             return all;
         }
 
-        static void Headsets(BuildTargetGroup group, string[] controllers, bool quest)
+        static void Headsets(BuildTargetGroup group, string[] controllers)
         {
             var all = Everything(true); if (!all.HasSettingsForBuildTarget(group)) all.CreateDefaultSettingsForBuildTarget(group); if (!all.HasManagerSettingsForBuildTarget(group)) all.CreateDefaultManagerSettingsForBuildTarget(group);
             var general = all.SettingsForBuildTarget(group); var manager = all.ManagerSettingsForBuildTarget(group); if (!general.InitManagerOnStart) { general.InitManagerOnStart = true; EditorUtility.SetDirty(general); }
@@ -99,10 +118,10 @@ namespace Chum.Editor
             }
             EditorUtility.SetDirty(manager); EditorUtility.SetDirty(all);
 
-            FeatureHelpers.RefreshFeatures(group); foreach (string id in quest ? controllers.Concat(new[] { Quest, Foveation, Speed }) : controllers) { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, id); if (f == null || f.enabled) continue; f.enabled = true; EditorUtility.SetDirty(f); }
-            var open = OpenXRSettings.GetSettingsForBuildTargetGroup(group); if (open != null) { open.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced; if (quest) open.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None; EditorUtility.SetDirty(open); }
+            FeatureHelpers.RefreshFeatures(group); foreach (string id in controllers.Concat(new[] { Quest, Foveation, Speed })) { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, id); if (f == null || f.enabled) continue; f.enabled = true; EditorUtility.SetDirty(f); }
+            var open = OpenXRSettings.GetSettingsForBuildTargetGroup(group); if (open != null) { open.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced; open.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None; EditorUtility.SetDirty(open); }
             // Without this the game would ask every owner of a Quest Pro whether it may watch their eyes.
-            var lens = quest ? FeatureHelpers.GetFeatureWithIdForBuildTarget(group, Foveation) : null; if (lens != null) { var so = new SerializedObject(lens); var eyes = so.FindProperty("useEyeTracking"); if (eyes != null && eyes.boolValue) { eyes.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(lens); } }
+            var lens = FeatureHelpers.GetFeatureWithIdForBuildTarget(group, Foveation); if (lens != null) { var so = new SerializedObject(lens); var eyes = so.FindProperty("useEyeTracking"); if (eyes != null && eyes.boolValue) { eyes.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(lens); } }
             // Whatever else this version of the package wants and can put right by itself.
             foreach (var rule in Issues(group)) if (rule.error && rule.fixIt != null && rule.fixItAutomatic) try { rule.fixIt(); } catch (Exception e) { Debug.LogWarning("Could not put this right: " + rule.message + " " + e.Message); }
         }
@@ -128,27 +147,30 @@ namespace Chum.Editor
 
         // ------------------------------------------------------------------ the check
 
-        /// <summary>What still stands between this project and a working Quest build, in plain words. Empty when nothing does.</summary>
-        public static List<string> Problems()
+        /// <summary>What still stands between this project and a working build, in plain words. Empty when nothing does. quest: a build for the headset.</summary>
+        public static List<string> Problems(bool quest = true)
         {
             var bad = new List<string>(); void Need(bool ok, string otherwise) { if (!ok) bad.Add(otherwise); }
             Need(AssetDatabase.LoadAssetAtPath<SceneAsset>(Scene) != null, "The scene " + Scene + " is missing or could not be imported."); Need(SceneListed(), Scene + " is not the first scene in the build.");
             bad.AddRange(global::Chum.Editor.Pipeline.PipelineSetup.Problems());
             Need(PlayerSettings.colorSpace == ColorSpace.Linear, "The colour space is not Linear.");
-            Need(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "The scripting backend for Android is not IL2CPP."); Need(PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "The Android build is not ARM64 only.");
-            Need((int)PlayerSettings.Android.minSdkVersion == OldestAndroid && (int)PlayerSettings.Android.targetSdkVersion == MetaAndroid && PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
-                "Meta's store takes headset games only with minimum API level " + OldestAndroid + ", target API level " + MetaAndroid + " and install location Automatic."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");
-            Need(PlayerSettings.GetGraphicsAPIs(BuildTarget.Android).FirstOrDefault() == GraphicsDeviceType.Vulkan, "Vulkan is not the graphics interface for Android.");
 #if !ENABLE_INPUT_SYSTEM
             bad.Add("The Input System is switched off: Player settings, Active Input Handling should say Input System Package.");
 #endif
             foreach (var layer in new Dictionary<int, string> { { 6, "Locomotion" }, { 7, "Grabbable" }, { 8, "PlayerBody" }, { 9, "Creature" }, { 10, "Gore" }, { 11, "Board" }, { 12, "OwnHead" } }) Need(LayerMask.LayerToName(layer.Key) == layer.Value, "Layer " + layer.Key + " should be called " + layer.Value + ".");
             foreach (string file in new[] { "Chum/Textures/Ui/ui_atlas", "Chum/Textures/Ui/ui_metrics" }) Need(Resources.Load(file) != null, "Assets/Chum/Resources/" + file + " is missing.");
             foreach (string path in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath)) { var shader = AssetDatabase.LoadAssetAtPath<Shader>(path); Need(shader != null && !ShaderUtil.ShaderHasError(shader), "The shader " + path + " does not compile."); }
-            Headset(BuildTargetGroup.Android, "Android", bad); Headset(BuildTargetGroup.Standalone, "PC", bad);
-            var quest = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, Quest); Need(quest != null && quest.enabled, "The OpenXR feature 'Meta Quest Support' is not switched on for Android.");
-            Need(questControllers.Any(id => { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, id); return f != null && f.enabled; }), "No Quest controller profile is switched on for Android.");
-            foreach (var rule in Issues(BuildTargetGroup.Android)) if (rule.error) bad.Add("OpenXR says: " + rule.message);
+            if (quest)
+            {
+                Need(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "The scripting backend for Android is not IL2CPP."); Need(PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "The Android build is not ARM64 only.");
+                Need((int)PlayerSettings.Android.minSdkVersion == OldestAndroid && (int)PlayerSettings.Android.targetSdkVersion == MetaAndroid && PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
+                    "Meta's store takes headset games only with minimum API level " + OldestAndroid + ", target API level " + MetaAndroid + " and install location Automatic."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");
+                Need(PlayerSettings.GetGraphicsAPIs(BuildTarget.Android).FirstOrDefault() == GraphicsDeviceType.Vulkan, "Vulkan is not the graphics interface for Android.");
+                Headset(BuildTargetGroup.Android, "Android", bad);
+                var meta = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, Quest); Need(meta != null && meta.enabled, "The OpenXR feature 'Meta Quest Support' is not switched on for Android.");
+                Need(questControllers.Any(id => { var f = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, id); return f != null && f.enabled; }), "No Quest controller profile is switched on for Android.");
+                foreach (var rule in Issues(BuildTargetGroup.Android)) if (rule.error) bad.Add("OpenXR says: " + rule.message);
+            }
             return bad;
         }
 

@@ -148,8 +148,8 @@ namespace Chum.Tests
             if (Me.Me.GrabbedBy != 0) yield return Photo("14_caught");
             for (float t = 0; Me.Alive && t < 30 && !Late; t += Time.deltaTime) { at = Game.Body.Head; yield return null; }
             if (Me.Alive) { missed.Add("death: nothing ate the player"); yield break; }
-            // First as the one who dies, who has only five seconds of it, then as the others see it.
-            yield return Wait(0.35f); yield return Photo("15_eaten"); yield return Photo("16_eaten_seen_by_others", at + new Num.Vector3(2.4f, 0.1f, 2.0f), at, 64); yield return Alive();
+            // First as the one who dies, who has only five seconds of it, then as the others see it. By now the view has sunk in beside the body.
+            yield return Wait(2.2f); yield return Photo("15_eaten"); yield return Photo("16_eaten_seen_by_others", at + new Num.Vector3(2.4f, 0.1f, 2.0f), at, 64); yield return Alive();
         }
 
         IEnumerator Leviathan()

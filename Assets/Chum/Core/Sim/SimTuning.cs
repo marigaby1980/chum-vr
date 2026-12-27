@@ -37,6 +37,10 @@ namespace Chum.Core
         public const float BloodRadius = 6f;
         public const float ReinforceSeconds = 7f;       // before a fresh animal replaces one that was killed out of a pack at work
         public const float MournSeconds = 10f;          // the pack fighting over what is left of somebody
+        public const int FeastFish = 4;                 // how many Ripjaws tear at a body in the sea, more when more were hunting
+        public const float FeastReach = 28f;            // any this near comes to it; if too few do, more come out of the gloom
+        public const float TearBy = 4.2f;               // by now, counted from the death, the body is in pieces whatever happens
+        public const float HalveChance = 0.65f;         // how often the sea rips a body in two rather than taking it apart piece by piece
         public const float VoiceShore = 12f, VoiceEarshot = 45f;
 
         // Animals in general

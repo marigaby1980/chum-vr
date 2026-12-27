@@ -25,7 +25,7 @@ namespace Chum.Presentation
         /// <summary>The body and both hands. Call it with the pose that is drawn.</summary>
         public void Ape(WorldState w, PlayerState p, Vector3 eye)
         {
-            if (Vector3.DistanceSquared(p.Pose.Head, eye) > Far * Far) return;
+            if ((p.LostLimbs & (LimbFlags.Burst | LimbFlags.Halved)) != 0 || Vector3.DistanceSquared(p.Pose.Head, eye) > Far * Far) return;
             Under(w, p.Pose.Head - Vector3.UnitY * 0.50f, eye, 0.46f, 0.80f, 0.56f);
             if ((p.LostLimbs & LimbFlags.ArmLeft) == 0) Under(w, p.Pose.HandL, eye, 0.16f, 0.38f, 0.62f);
             if ((p.LostLimbs & LimbFlags.ArmRight) == 0) Under(w, p.Pose.HandR, eye, 0.16f, 0.38f, 0.62f);

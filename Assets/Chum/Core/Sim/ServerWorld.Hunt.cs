@@ -126,19 +126,6 @@ namespace Chum.Core
         void Attend(Monster m, Vector3 at, float seconds)
         { m.Point = at; m.Until = Now + seconds + Vector3.Distance(m.S.Position, at) / 5; SetAction(m, MonsterAction.Investigate); }
 
-        /// <summary>The pack fights over the pieces for a while.</summary>
-        void MournedBySwarm(Player p, Vector3 at)
-        {
-            for (int i = 0; i < monsters.Count; i++)
-            {
-                var m = monsters[i];
-                if (m.Prey != p.Id || m.Dead) continue;
-                bool alive = m.S.Action != MonsterAction.Stagger && m.S.Action != MonsterAction.Flee && !m.Airborne;
-                Dismiss(m);
-                if (alive && p.Wet) { m.Point = at; m.Until = Now + SimTuning.MournSeconds * rng.Range(0.8f, 1.2f); SetAction(m, MonsterAction.Feed); }
-            }
-        }
-
         // ------------------------------------------------------------------ the director
 
         void Direct(Player p)
@@ -250,14 +237,16 @@ namespace Chum.Core
         /// Nobody close enough: a few come in at the edge of sight, somewhere with a way through to the swimmer. Animals nobody
         /// can see give up their place for them, so the sea does not fill up.
         /// </summary>
-        void FromTheDark(Player p, int count, float left)
+        void FromTheDark(Player p, int count, float left) => FromTheDark(p, count, 10, Math.Clamp(8 + left * SimTuning.ArriveSpeedMax * 0.7f, 26, 35), m => Enlist(m, p));
+
+        void FromTheDark(Player p, int count, float least, float far, Action<Monster> join)
         {
             FindWays(p);
-            float far = Math.Clamp(8 + left * SimTuning.ArriveSpeedMax * 0.7f, 26, 35), best = float.MinValue; int spot = -1;
+            float best = float.MinValue; int spot = -1;
             for (int i = 0; i < WaterPaths.Cells; i++)
             {
                 float way = p.Paths.LengthAt(i);
-                if (way > far || way < 10) continue;
+                if (way > far || way < least) continue;
                 var at = p.Paths.PointAt(i);
                 float score = MathF.Min(NearestPlayer(at), SimTuning.Unseen + 1) * 3 + MathF.Min(water.Depth(at.X, at.Z), 14) * 0.6f + rng.Next01() * 9;
                 if (score > best && !NearHull(at, 2)) { best = score; spot = i; }
@@ -277,13 +266,13 @@ namespace Chum.Core
                 at.Y = -MathF.Max(0.4f, MathF.Min(depth - 0.6f, rng.Range(4f, 9f)));
                 var m = SpawnMonster(MonsterKind.Ripjaw, at, SimMath.SafeNormalize(SimMath.Flat(p.Body - at), Vector3.UnitZ), rng.Range(0.88f, 1.12f));
                 m.Pack = pack; m.Speed = 6;
-                Enlist(m, p);
+                join(m);
             }
         }
 
         void Enlist(Monster m, Player p)
         {
-            m.Prey = p.Id; m.S.TargetPlayer = p.Id; m.Attacking = false; m.BoredAt = 0; m.ReadyAt = Now; m.Until = 0; m.RaftTarget = 0; m.S.TargetRaft = 0;
+            m.Prey = p.Id; m.S.TargetPlayer = p.Id; m.Attacking = false; m.BoredAt = 0; m.ReadyAt = Now; m.Until = 0; m.RaftTarget = 0; m.S.TargetRaft = 0; m.Corpse = 0;
             int slot = 0; for (int i = 0; i < monsters.Count; i++) if (monsters[i] != m && monsters[i].Prey == p.Id) slot++;
             m.Slot = slot; m.Spin = (p.Id + p.S.Deaths & 1) == 0 ? 1 : -1;
             // They fan out on the way in, so that they turn up on all sides: straight on, then one to each hand, further round each time.
@@ -294,7 +283,7 @@ namespace Chum.Core
         /// <summary>Sends an animal back to its own business.</summary>
         void Dismiss(Monster m)
         {
-            m.Prey = 0; m.S.TargetPlayer = 0; m.Attacking = false; m.BoredAt = 0; m.Boarding = false; m.FinDepth = m.Radius * 1.4f; m.Until = 0;
+            m.Prey = 0; m.S.TargetPlayer = 0; m.Attacking = false; m.BoredAt = 0; m.Boarding = false; m.FinDepth = m.Radius * 1.4f; m.Until = 0; m.Corpse = 0;
             if (m.S.Action != MonsterAction.Stagger && m.S.Action != MonsterAction.Flee && !m.Dead && !m.Airborne) SetAction(m, MonsterAction.Cruise);
         }
 

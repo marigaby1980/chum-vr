@@ -1,6 +1,6 @@
 <Project>
   <!-- Builds one frame of the game's world and writes it down for ../chumgl to draw. Compiles the game's own source files
-       directly, leaving the server simulation out, so that a half-finished file elsewhere does not stop the pictures. -->
+       directly. The server simulation is in too, so that a picture can show a moment exactly as it plays out. -->
   <PropertyGroup><ChumOut Condition="'$(ChumOut)' == ''">/tmp/chum-gfx</ChumOut></PropertyGroup>
   <Import Project="../../dotnet/Directory.Build.props" />
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
@@ -14,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <Compile Include="$(Src)Core/**/*.cs" Exclude="$(Src)Core/Sim/ServerWorld*.cs;$(Src)Core/Sim/SimTuning.cs;$(Src)Core/Sim/WaterMap.cs" />
+    <Compile Include="$(Src)Core/**/*.cs" />
     <Compile Include="$(Src)Presentation/**/*.cs" Exclude="$(Src)Presentation/Creatures/**;$(Src)Presentation/Gore/**;$(Src)Presentation/Ui/**" />
     <Compile Include="$(Src)Presentation/Creatures/**/*.cs" Condition="$(DefineConstants.Contains('CREATURES'))" />
     <Compile Include="$(Src)Presentation/Gore/GoreDraw.cs" />

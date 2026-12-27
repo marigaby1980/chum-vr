@@ -37,6 +37,11 @@ namespace Chum.Audio
         /// <summary>0..1, applied to everything except voices.</summary>
         public static float MasterVolume { get; set; } = 1;
 
+        /// <summary>What "Full" means: the whole game sits this far under the voices. The sounds are made close to full scale, which in a headset was far too loud.</summary>
+        public const float Mix = 0.35f;
+        /// <summary>What every sound that is not a voice is multiplied by.</summary>
+        internal static float Gain => MasterVolume * Mix;
+
         /// <summary>True while the wearer's ears are under water: everything played gets a low-pass and carries further. Set it every frame, before Ambience.Tick.</summary>
         public static bool ListenerUnderwater { get; set; }
 
@@ -135,7 +140,7 @@ namespace Chum.Audio
         {
             if (v.Follow != null) v.Source.transform.position = v.Follow.position;
             v.Source.maxDistance = v.Reach * Mathf.Lerp(1, 1.6f, depth);
-            v.Source.volume = Mathf.Clamp01(v.Volume * MasterVolume * (v.Inside ? 1 : Water(v.Source.transform.position.y, v.Muffle)));
+            v.Source.volume = Mathf.Clamp01(v.Volume * Gain * (v.Inside ? 1 : Water(v.Source.transform.position.y, v.Muffle)));
             if (v.Inside && v.Muffle.enabled) v.Muffle.enabled = false;
         }
 
@@ -161,7 +166,7 @@ namespace Chum.Audio
             {
                 depth = Mathf.MoveTowards(depth, ListenerUnderwater ? 1 : 0, Time.unscaledDeltaTime * 9); float now = Time.unscaledTime;
                 foreach (var v in voices) if (now <= v.Until) Place(v);
-                bool louder = loopCurveFor != MasterVolume; if (louder) { loopCurve = Falloff(loopCurveFor = MasterVolume); }
+                bool louder = loopCurveFor != Gain; if (louder) { loopCurve = Falloff(loopCurveFor = Gain); }
                 for (int i = loops.Count - 1; i >= 0; i--)
                 {
                     var l = loops[i]; if (l.Source == null) { loops.RemoveAt(i); continue; }

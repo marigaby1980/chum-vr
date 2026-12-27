@@ -11,7 +11,7 @@ namespace Chum.Rendering
 
         sealed class Kind { public Stamp Stamp; public int Count; public readonly Matrix4x4[] At = new Matrix4x4[ChunksPerMesh]; public readonly Vector4[] Look = new Vector4[ChunksPerMesh]; public readonly MaterialPropertyBlock Block = new MaterialPropertyBlock(); }
 
-        Kind[] kinds; Quads quads; MeshData guts, stains; MeshFeed blood, splats, ropes, ink; GoreWorld ground;
+        readonly int[] pieces = new int[GoreMeshes.MostPieces]; Kind[] kinds; Quads quads; MeshData guts, stains; MeshFeed blood, splats, ropes, ink; GoreWorld ground;
 
         public static GoreView Create(Transform parent) { var g = new GameObject("Gore"); g.transform.SetParent(parent, false); return g.AddComponent<GoreView>(); }
 
@@ -52,8 +52,12 @@ namespace Chum.Rendering
             for (int i = 0; i < sim.ChunkCount; i++)
             {
                 ref readonly var c = ref sim.Chunks[i]; if ((uint)c.Mesh >= (uint)kinds.Length) continue;
-                var k = kinds[c.Mesh]; if (k.Stamp == null || k.Count == ChunksPerMesh) continue;
-                k.At[k.Count] = GoreDraw.Place(c).ToUnity(); k.Look[k.Count++] = GoreDraw.Look(c).ToUnity4();
+                var at = GoreDraw.Place(c).ToUnity(); var look = GoreDraw.Look(c).ToUnity4();
+                for (int p = 0, n = GoreMeshes.Pieces(c, pieces); p < n; p++)
+                {
+                    var k = kinds[pieces[p]]; if (k.Stamp == null || k.Count == ChunksPerMesh) continue;
+                    k.At[k.Count] = at; k.Look[k.Count++] = look;
+                }
             }
             foreach (var k in kinds)
             {

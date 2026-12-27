@@ -10,6 +10,10 @@ namespace Chum.Game
     {
         readonly StringBuilder typed = new StringBuilder(); Keyboard listening; bool caught;
         public bool Headset => false;
+        /// <summary>The mouse belongs to the game: it looks around and clicks are hands.</summary>
+        public bool Caught => caught;
+        /// <summary>A click in here (screen pixels, from the bottom left) is meant for a button and leaves the mouse free.</summary>
+        public Rect Keep;
 #pragma warning disable 67
         public event Action<System.Numerics.Vector3, System.Numerics.Quaternion> HeadMoved;
 #pragma warning restore 67
@@ -21,7 +25,7 @@ namespace Chum.Game
             var k = Keyboard.current; var m = Mouse.current; f.HeadTracked = true; f.Keys = default; f.Typed = ""; f.Erase = f.Enter = false;
             if (k != listening) { if (listening != null) listening.onTextInput -= Text; listening = k; if (k != null) k.onTextInput += Text; }
             if (k == null || m == null) return;
-            bool clicked = m.leftButton.wasPressedThisFrame;
+            bool clicked = m.leftButton.wasPressedThisFrame && !Keep.Contains(m.position.ReadValue());
             if (k.escapeKey.wasPressedThisFrame || !Application.isFocused) { caught = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             else if (clicked && !caught) { caught = true; Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; typed.Clear(); return; }
             f.Typed = typed.ToString(); typed.Clear(); f.Erase = k.backspaceKey.wasPressedThisFrame; f.Enter = k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame;

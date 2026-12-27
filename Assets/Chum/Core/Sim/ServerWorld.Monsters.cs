@@ -207,6 +207,7 @@ namespace Chum.Core
             if (m.S.Kind == MonsterKind.Leviathan) { ThinkLeviathan(m); return; }
             if (m.Victim != 0) { Hold(m); return; }
             if (m.S.Action == MonsterAction.Flee || m.SendingOff) { RunAway(m); return; }
+            if (m.Corpse != 0) { Feast(m); return; }
             if (m.Prey != 0) { Hunt(m); return; }
             if (m.RaftTarget != 0) { Raid(m); return; }
             if (m.S.Kind == MonsterKind.Hookmaw && LooksForRaft(m)) { Raid(m); return; }
