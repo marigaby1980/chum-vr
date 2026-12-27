@@ -5,7 +5,7 @@ undoing the skinning, so when the animator drops the jaw again it lands exactly 
 """
 import sys
 import numpy as np
-from lib import mesh, parts, sdf
+from lib import mesh, native, parts, sdf
 from lib.bake import blend_normals, lerp, smoothstep, srgb, write_set
 from lib.build import TEXTURES, Model, chain, rigid
 from lib.detail import barnacles, displace, gash, pits, warp, warts, wrinkles
@@ -178,7 +178,7 @@ def build(h=.016):
     m = Model("hookmaw", "Hookmaw", BONES); n = NAMES; V, F = hide(h); V = mesh.relax(V, F, 3); V = warp(V, .035, .8, 5); V, F = mesh.biggest(V, F); W = skin_weights(V, F, h); r = np.random.default_rng(6); spine = lambda V: chain(-V[:, 2], [0] + [-z for z in SPINE] + [6.0], ["head"] + [f"spine{i + 1}" for i in range(7)] + ["tail"], n, .9)
     H, A = hide_detail(V, F, W); x, y, z = V.T; q = np.stack([np.abs(x), y, z], 1); eye = np.exp(-(np.linalg.norm(q - POS["eye_l"], axis=1) / .32) ** 2); lipz = lip_curve(LX, LY, np.linspace(.15, 2.2, 40)) @ DROP[0].T + DROP[1]; up = lip_curve(UX, UY, np.linspace(.15, 1.93, 40)); lip = np.exp(-(np.minimum(polyline(q, lipz)[0], polyline(q, up)[0]) / .16) ** 2)
     imp = (.75 + 1.1 * smoothstep(-1.0, .4, z) + 1.0 * smoothstep(-.5, -1.0, y) * smoothstep(-1.6, -.6, z) + 2.2 * lip + 2.4 * eye) * (1 - .55 * A["mouth"]); lv, lt, _ = decimate(V, F, 9300, imp); N = mesh.face_normals(lv, lt); c = lv[lt].mean(1); inside = np.minimum.reduce([s[0](*c.T) for s, _ in caverns()] + [tongue_shape()[0](*c.T) + .02]) < .035; side = np.where(np.abs(N[:, 1]) > .82, 2 + (N[:, 1] > 0), (N[:, 0] > 0).astype(int)); side = np.where((np.abs(N[:, 2]) > .8) & (c[:, 2] > .9), 8, side); lab = np.where(inside, 4 + (N[:, 1] > 0), side)
-    spots_ = [((.80, 1.02, .30), .30, 26), ((-.55, 1.10, .62), .26, 22), ((-1.02, .25, -.55), .34, 24), ((.55, 1.15, -1.5), .40, 26), ((-.80, .75, -2.4), .40, 20), ((.2, -.95, 1.35), .28, 14), ((-.2, 1.2, -2.6), .35, 14)]; bv, bt, ba = barnacles(H, F, spots_, np.random.default_rng(14), (.030, .075)); Wl = W[F[BVH(V, F).nearest(lv)[1]][:, 0]]
+    spots_ = [((.80, 1.02, .30), .30, 26), ((-.55, 1.10, .62), .26, 22), ((-1.02, .25, -.55), .34, 24), ((.55, 1.15, -1.5), .40, 26), ((-.80, .75, -2.4), .40, 20), ((.2, -.95, 1.35), .28, 14), ((-.2, 1.2, -2.6), .35, 14)]; bv, bt, ba = barnacles(H, F, spots_, np.random.default_rng(14), (.030, .075)); k_, b_, _ = BVH(V, F).nearest(lv); Wl = native.interp(W, F, k_, b_); Wl = Wl / Wl.sum(1, keepdims=True)
     p = m.add("hide", lv, lt, Wl, charts=lab, cage=.075, hi=[dict(V=H, F=F, attr=A), dict(V=bv, F=bt, attr=dict(barn=ba + .01))], lod=.20, density=1.0, ao_dist=.55, importance=1 + 2 * np.exp(-(np.minimum(polyline(np.abs(lv) * f([1, 0, 0]) + lv * f([0, 1, 1]), lipz)[0], polyline(np.abs(lv) * f([1, 0, 0]) + lv * f([0, 1, 1]), up)[0]) / .2) ** 2)); p.posed = close(lv, Wl)
     # ------------------------------ hauling flippers with real claws
     (P, Q), T, K = flipper(h * .8); P = mesh.relax(P, Q, 2); hv = displace(P, Q, .020 * fbm(P, 5, 4, 21) + .020 * warts(P, .10, 22, .4) - .016 * wrinkles(P, P[:, 0] - P[:, 2] * .6, .11, 23) * smoothstep(1.9, 1.3, P[:, 0])); lv, lt, _ = decimate(P, Q, 620); d0 = unit(POS["fin_l2"] - POS["fin_l1"]); s = (lv - POS["fin_l1"]) @ d0; L0 = np.linalg.norm(POS["fin_l2"] - POS["fin_l1"]); t = smoothstep(L0 - .22, L0 + .22, s); root = smoothstep(.22, -.22, s)

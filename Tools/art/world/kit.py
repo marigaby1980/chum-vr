@@ -86,6 +86,7 @@ def join(*a):
 
 def circle(r, n, rough=0.0): a = np.arange(n) * 2 * np.pi / n; q = r * (1 + rough * np.array([State.rng.uniform(-1, 1) for _ in range(24)])[(np.arange(n) * 24 // n)]) if np.ndim(rough) == 0 else r; return np.stack([np.cos(a) * q, np.sin(a) * q], 1)
 def oblong(w, h, c): x, y = w / 2, h / 2; return np.array([(x, -y + c), (x, y - c), (x - c, y), (-x + c, y), (-x, y - c), (-x, -y + c), (-x + c, -y), (x - c, -y)])
+def hollow(p): a, b = p - np.roll(p, 1, 0), np.roll(p, -1, 0) - p; return bool((a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < -1e-9).any())
 def shrink(p, d): e = np.roll(p, -1, 0) - p; n = unit(np.stack([e[:, 1], -e[:, 0]], 1)); m = np.roll(n, 1, 0) + n; return p - m * (d / np.maximum((m * n).sum(1), 0.5))[:, None]
 
 
@@ -108,7 +109,7 @@ def sweep(P, sec, skin=DRIFT, cap=END, up=Y, scale=1.0, twist=0.0, bevel=0.0, en
     if cap is not None:
         k = np.where(np.concatenate([rim, rim]))[0]; U[k] = flat(F[k])
         for on, base, fl in ((ends[0], 0, 1), (ends[1], (nr - 1) * m, 0)):
-            if on: t = (ears(sec) if (np.cross(sec - np.roll(sec, 1, 0), np.roll(sec, -1, 0) - sec) < -1e-9).any() else np.stack([np.zeros(m - 2, int), np.arange(1, m - 1), np.arange(2, m)], 1)) + base; t = t[:, ::-1] if fl else t; F = np.concatenate([F, t]); U = np.concatenate([U, flat(t)]); L = np.concatenate([L, np.full(m - 2, cap)])
+            if on: t = (ears(sec) if hollow(sec) else np.stack([np.zeros(m - 2, int), np.arange(1, m - 1), np.arange(2, m)], 1)) + base; t = t[:, ::-1] if fl else t; F = np.concatenate([F, t]); U = np.concatenate([U, flat(t)]); L = np.concatenate([L, np.full(m - 2, cap)])
     return M(V, F, U, L, crease)
 
 
@@ -252,6 +253,13 @@ def boxmap(V, F, N=None):
     return U
 
 
+def scramble(m, sharp=.86):
+    """Gives every flat patch its own piece of the texture: breaks up the tiling, and the seams fall on hard edges."""
+    from scipy import sparse; from scipy.sparse import csgraph
+    n = unit(np.cross(m.V[m.F[:, 1]] - m.V[m.F[:, 0]], m.V[m.F[:, 2]] - m.V[m.F[:, 0]])); e = np.sort(np.concatenate([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1); f = np.tile(np.arange(len(m.F)), 3); o = np.lexsort(e.T); e, f = e[o], f[o]; s = (e[1:] == e[:-1]).all(1); a, b = f[:-1][s], f[1:][s]; ax = np.abs(n).argmax(1); k = ((n[a] * n[b]).sum(1) > sharp) & (ax[a] == ax[b])
+    c = csgraph.connected_components(sparse.coo_matrix((np.ones(k.sum()), (a[k], b[k])), (len(m.F),) * 2), False)[1]; g = State.rng.uniform(0, 1, (c.max() + 1, 2)); fl = State.rng.integers(0, 2, (c.max() + 1, 1)) * 2 - 1; m.U = m.U * np.concatenate([fl[c], np.ones((len(c), 1))], 1)[:, None] + g[c][:, None]; return m
+
+
 def _ico(sub):
     import skimage; t = (1 + 5 ** .5) / 2; V = unit(np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)], float)); F = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
     for _ in range(sub): e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); u, i = np.unique(e, axis=0, return_inverse=True); i = i.ravel().reshape(3, -1) + len(V); V = np.concatenate([V, unit(V[u].mean(1))]); a, b, c = i; F = np.concatenate([np.stack([F[:, 0], a, c], 1), np.stack([F[:, 1], b, a], 1), np.stack([F[:, 2], c, b], 1), np.stack([a, b, c], 1)])
@@ -264,8 +272,8 @@ _sphere = _ico(4)
 def settle(V, F, tris, skin, crease=38, soft=0.5, far_k=None, uv=None):
     """High resolution shape to a light mesh that keeps some of the lost shading in its normals."""
     from lib.mesh import normals
-    t = max(12, int(tris * (State.d if far_k is None or not far() else far_k))); N = normals(V, F); v, f, _ = decimate(V, F, t); v = v.astype(float); m = M(v, f, boxmap(v, f) if uv is None else uv(v, f), skin, crease)
-    if soft: k, b, _ = BVH(V, F).nearest(v); n = unit(N[F[k]].mean(1)); c = corner_normals(m); m.N = unit(c * (1 - soft) + n[f] * soft)
+    t = max(12, int(tris * (State.d if far_k is None or not far() else far_k))); N = normals(V, F); v, f, _ = decimate(V, F, t); v = v.astype(float); B = BVH(V, F); k = B.nearest(v[f].mean(1))[0]; back = (np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * N[F[k]].mean(1)).sum(1) < 0; f[back] = f[back][:, ::-1]; m = M(v, f, boxmap(v, f) if uv is None else uv(v, f), skin, crease)
+    if soft: k, b, _ = B.nearest(v); n = unit(N[F[k]].mean(1)); c = corner_normals(m); m.N = unit(c * (1 - soft) + n[f] * soft)
     return m
 
 

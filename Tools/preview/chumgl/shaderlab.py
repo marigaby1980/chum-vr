@@ -164,7 +164,7 @@ _STATE_WORDS = {"blend", "cull", "zwrite", "ztest", "colormask", "blendop", "alp
 
 def _keywords(src, instancing=True):
     sets = []
-    for m in re.finditer(r"^\s*#pragma\s+(\w+)\s*(.*)$", src, re.M):
+    for m in re.finditer(r"^[ \t]*#pragma[ \t]+(\w+)[ \t]*(.*)$", src, re.M):
         w, rest = m.group(1), m.group(2).split()
         if w == "multi_compile_instancing" and instancing:
             sets.append(["", "INSTANCING_ON"])
