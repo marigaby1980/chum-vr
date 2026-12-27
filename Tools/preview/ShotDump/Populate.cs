@@ -147,16 +147,20 @@ namespace ShotDump
             foreach (var s in World.Structures.Values)
             {
                 var at = Place(World.WorldPosition(s), World.WorldRotation(s)); RaftState raft = null; if (s.RaftId != 0) World.Rafts.TryGetValue(s.RaftId, out raft);
-                Rigid(StructureTable.Get(s.Kind).Model, at, 0, n => StructureParts.Move(n.Name, s, raft));
+                Rigid(StructureTable.Get(s.Kind).Model, at, 0, n => StructureParts.Move(n.Name, s, raft), s.Kind == StructureKind.LanternPost && s.Active ? Awake(1) : null);
             }
         }
+
+        static Dictionary<string, object> Awake(float glow) => new Dictionary<string, object> { ["values"] = new Dictionary<string, object> { ["_Glow"] = new[] { 0f, 0, 0, glow } } };
+
+        Vector3 PlaceOf(WorldItemState i) => i.Frame == AnchorKind.Monster && World.Monsters.TryGetValue(i.FrameId, out var m) && AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), i.Position) : World.WorldPosition(i);
 
         void Items()
         {
             foreach (var i in World.Items.Values)
             {
                 var def = ItemTable.Get(i.Stack.Id); string model = def?.Model ?? (i.ContainerKind == ContainerKind.ChumBag ? "chum_bag" : i.ContainerKind == ContainerKind.FlotsamBarrel ? "flotsam_barrel" : "flotsam_crate");
-                Rigid(model, Place(World.WorldPosition(i), World.WorldRotation(i)));
+                Rigid(model, Place(PlaceOf(i), World.WorldRotation(i)));
             }
             foreach (var p in World.Players.Values)
                 for (int h = 0; h < 2; h++)
@@ -164,7 +168,7 @@ namespace ShotDump
                     var stack = h == 0 ? p.HeldL : p.HeldR; if (stack.IsEmpty) continue;
 #if CREATURES
                     ApeHands.ItemPose(h == 0, h == 0 ? p.Pose.HandL : p.Pose.HandR, h == 0 ? p.Pose.HandLRot : p.Pose.HandRRot, out var at, out var rot);
-                    Rigid(ItemTable.Get(stack.Id).Model, Place(at, rot));
+                    Rigid(ItemTable.Get(stack.Id).Model, Place(at, rot), 0, null, stack.Id == ItemId.Lantern ? Awake(1) : stack.Id == ItemId.GlowGland ? Awake(0.4f) : null);
 #endif
                 }
         }
@@ -224,7 +228,7 @@ namespace ShotDump
                 if (!World.Items.TryGetValue(t.ItemEntity, out var head)) continue; Vector3 from;
                 if (t.TiedToStructure != 0) from = World.WorldPosition(World.Structures[t.TiedToStructure]) + Vector3.UnitY * 0.5f;
                 else { if (!World.Players.TryGetValue(t.Player, out var p)) continue; from = t.Hand == Hand.Left ? p.Pose.HandL : p.Pose.HandR; }
-                Rope(from, World.WorldPosition(head), t.RestLength, t.Tension01);
+                Rope(from, PlaceOf(head), t.RestLength, t.Tension01);
             }
         }
 
@@ -233,7 +237,7 @@ namespace ShotDump
         void Water()
         {
             foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh);
-            var q = new Quads(2400); Fx.Build(q, Eye); Quads("Fx", q.Mesh);
+            var q = new Quads(2400); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
             if (Eye.Y < surface) { Quads("Motes", Chum.Presentation.Quads.Motes(Chum.Presentation.Quads.MoteCount(Desktop))); Quads("Shafts", Chum.Presentation.Quads.Shafts(Chum.Presentation.Quads.ShaftCount(Desktop))); }
             else if (World.Storm01 > 0.4f) Quads("Rain", Chum.Presentation.Quads.Rain(Chum.Presentation.Quads.RainCount(Desktop)));
@@ -242,9 +246,34 @@ namespace ShotDump
 
         // ------------------------------------------------------------------ gore
 #if GORE
-        void StepGore(float dt) { }
-        void Gore() { }
+        GoreSim gore; GoreWorld ground;
+
+        /// <summary>Something bloody happens, exactly as the server would announce it.</summary>
+        public void Happens(EventType type, int a, int b, int c, float f, Vector3 p, Vector3 v, uint seed)
+        {
+            if (gore == null) { ground = new GoreWorld(World); gore = new GoreSim(Desktop ? GoreSettings.Overkill : GoreSettings.Quest, ground) { PlaceOnBody = (m, q) => Skinning.Carry(AnimatorOf(m), q) }; }
+            ground.Time = World.Time; gore.Handle(new GameEvent { Type = type, Time = World.Time, A = a, B = b, C = c, F = f, P = p, V = v, Seed = seed }, World);
+        }
+
+        void StepGore(float dt)
+        {
+            if (gore == null) return;
+            ground.Time = World.Time; gore.Eye = Eye; gore.Update(World, World.Time, dt);
+            if (gore.OnLens > 0.01f) { Visor.Blood(gore.OnLens); gore.OnLens = 0; }
+        }
+
+        void Gore()
+        {
+            if (gore == null) return;
+            var q = new Quads(4000); GoreDraw.Droplets(gore.Droplets, gore.DropletCount, q); Quads("Blood", q.Mesh);
+            GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, q); Quads("Splat", q.Mesh);
+            if (gore.GutCount > 0) { var g = Tubes.NewGuts(gore.GutPoints.Length); GoreDraw.Guts(gore.GutPoints, gore.Guts, gore.GutCount, g); Quads("Guts", g); }
+            foreach (var set in gore.Chunks.Take(gore.ChunkCount).GroupBy(c => c.Mesh))
+                Rigid(GoreMeshes.Names[set.Key], set.Select(c => GoreDraw.Place(c)).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(c => GoreDraw.Look(c)).ToArray() } });
+            Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds");
+        }
 #else
+        public void Happens(EventType type, int a, int b, int c, float f, Vector3 p, Vector3 v, uint seed) { }
         void StepGore(float dt) { }
         void Gore() { }
 #endif

@@ -151,6 +151,19 @@ def _state(r, word, state):
     args = r.line()
     a = [x for x in args if x not in ("[", "]")]
     w = word.lower()
+    # Several states may share a line: "Cull Off ZWrite Off".
+    more = next((i for i, x in enumerate(a) if x.lower() in _STATE_WORDS), None)
+    if more is not None:
+        _set(a[more].lower(), a[more + 1:], state)
+        a = a[:more]
+    _set(w, a, state)
+
+
+def _set(w, a, state):
+    more = next((i for i, x in enumerate(a) if x.lower() in _STATE_WORDS), None)
+    if more is not None:
+        _set(a[more].lower(), a[more + 1:], state)
+        a = a[:more]
     if w == "blend":
         state["blend"] = a
     elif w in ("cull", "zwrite", "ztest", "colormask", "blendop", "alphatomask", "zclip"):

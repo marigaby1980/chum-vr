@@ -29,8 +29,15 @@ class Part:
     def __init__(self, name, V, F, W, uv=None, charts=None, density=1.0, cage=0.02, hi=None, mirror=False, copies=(), lod=1.0, sees=(), ao_dist=None, importance=None, chart_min=0.02):
         self.name, self.V, self.F, self.W = name, np.asarray(V, f), np.asarray(F, np.int32), np.asarray(W, f); self.uv, self.charts, self.density, self.cage, self.hi, self.mirror = uv, charts, density, cage, hi, mirror
         self.copies, self.lod, self.sees, self.ao_dist, self.importance, self.chart_min = list(copies), lod, sees, ao_dist, importance, chart_min
+        self.key = None                       # parts with the same key see the same sculpts (None = the part's name)
         self.node, self.template = None, False # node: mesh node this part goes to (None = the model's own name)
         self.posed = None                     # vertices as stored in the file, when the sculpt was baked in another pose
+
+
+class Named(dict):
+    """Texels per part name. A part that is not in this model simply has none, so a painter also works on a piece of its animal."""
+    def __init__(self, n): super().__init__(); self.n = n
+    def __missing__(self, k): return np.zeros(self.n, bool)
 
 
 class Model:
@@ -53,25 +60,28 @@ class Model:
 
     def low(self):
         """The mesh that gets baked: every part once."""
-        V, F, G, A, D, C, U, o = [], [], [], [], [], [], [], 0; bit = {p.name: 1 << (i % 31) for i, p in enumerate(self.parts)}
+        V, F, G, A, D, C, U, o = [], [], [], [], [], [], [], 0; keys = list(dict.fromkeys(p.key or p.name for p in self.parts)); bit = {k: 1 << (i % 31) for i, k in enumerate(keys)}
         for p in self.parts:
-            V.append(p.V); F.append(p.F + o); o += len(p.V); G.append(np.full(len(p.F), bit[p.name])); m = bit[p.name]
-            for s in p.sees: m |= bit[s]
+            V.append(p.V); F.append(p.F + o); o += len(p.V); m = bit[p.key or p.name]; G.append(np.full(len(p.F), m))
+            for s in p.sees: m |= bit.get(s, 0)
             A.append(np.full(len(p.F), m)); D.append(np.full(len(p.F), p.ao_dist or 0)); C.append(np.broadcast_to(np.asarray(p.cage, f), len(p.V))); U.append(p.uvc)
         return dict(V=np.concatenate(V), F=np.concatenate(F), uvc=np.concatenate(U), group=np.concatenate(G), ao_mask=np.concatenate(A), ao_part=np.concatenate(D), cage=np.concatenate(C)), bit
 
     def bake(self, res, ao_dist, samples=4, ao_rays=48, log=print):
-        low, bit = self.low(); low["ao_dist"] = np.where(low["ao_part"] > 0, low["ao_part"], ao_dist); keys = {}
-        for p in self.parts:
+        low, bit = self.low(); low["ao_dist"] = np.where(low["ao_part"] > 0, low["ao_part"], ao_dist); keys = {}; his, seen = [], set()
+        for p in self.parts: # pieces cut from the same part share its sculpt
             for h in p.hi or [dict(V=p.V, F=p.F)]:
-                for k, a in (h.get("attr") or {}).items(): keys[k] = 1 if np.ndim(a) == 1 else np.shape(a)[1]
+                if (id(h), p.key or p.name) not in seen or not p.hi: seen.add((id(h), p.key or p.name)); his.append((bit[p.key or p.name], h))
+        for _, h in his:
+            for k, a in (h.get("attr") or {}).items(): keys[k] = 1 if np.ndim(a) == 1 else np.shape(a)[1]
         V, F, N, G, o = [], [], [], [], 0; At = {k: [] for k in keys}
-        for p in self.parts:
-            for h in p.hi or [dict(V=p.V, F=p.F)]:
-                n = len(h["V"]); V.append(h["V"]); F.append(h["F"] + o); o += n; N.append(h["N"] if "N" in h else mesh.fast_normals(h["V"], h["F"])); G.append(np.full(len(h["F"]), bit[p.name])); at = h.get("attr") or {}
-                for k, w in keys.items(): At[k].append(np.asarray(at[k], f).reshape(n, w) if k in at else np.zeros((n, w), f))
+        for g, h in his:
+            n = len(h["V"]); V.append(h["V"]); F.append(h["F"] + o); o += n; N.append(h["N"] if "N" in h else mesh.fast_normals(h["V"], h["F"])); G.append(np.full(len(h["F"]), g)); at = h.get("attr") or {}
+            for k, w in keys.items(): At[k].append(np.asarray(at[k], f).reshape(n, w) if k in at else np.zeros((n, w), f))
         high = dict(V=np.concatenate(V), F=np.concatenate(F), N=np.concatenate(N), group=np.concatenate(G), attr={k: (np.concatenate(v)[:, 0] if keys[k] == 1 else np.concatenate(v)) for k, v in At.items()})
-        b = Bake(low, high, res, samples, ao_rays, ao_dist, log=log); fb = np.cumsum([0] + [len(p.F) for p in self.parts]); b.part = np.searchsorted(fb, b.face, side="right") - 1; b.is_part = {p.name: b.part == i for i, p in enumerate(self.parts)}; self.high = high; return b
+        b = Bake(low, high, res, samples, ao_rays, ao_dist, log=log); fb = np.cumsum([0] + [len(p.F) for p in self.parts]); b.part = np.searchsorted(fb, b.face, side="right") - 1; b.is_part = Named(len(b.idx)); self.high = high
+        for i, p in enumerate(self.parts): b.is_part[p.name] = b.is_part[p.name] | (b.part == i)
+        return b
 
     def _placed(self, lod, node=None):
         out = []

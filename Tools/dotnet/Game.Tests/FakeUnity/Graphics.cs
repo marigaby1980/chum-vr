@@ -73,7 +73,7 @@ namespace UnityEngine
     {
         public Shader shader { get; set; } public Color color { get; set; } public int renderQueue { get; set; } public Texture mainTexture { get; set; } public bool enableInstancing { get; set; }
         public Material(Shader s) { shader = s; } public Material(Material m) { shader = m?.shader; }
-        public void SetColor(string n, Color c) { } public void SetColor(int n, Color c) { } public void SetFloat(string n, float v) { } public void SetFloat(int n, float v) { } public void SetTexture(string n, Texture t) { } public void SetInt(string n, int v) { }
+        public void SetVector(string n, Vector4 v) { } public void SetColor(string n, Color c) { } public void SetColor(int n, Color c) { } public void SetFloat(string n, float v) { } public void SetFloat(int n, float v) { } public void SetTexture(string n, Texture t) { } public void SetInt(string n, int v) { }
         public void EnableKeyword(string k) { } public void DisableKeyword(string k) { } public bool HasProperty(string n) => false; public void SetOverrideTag(string a, string b) { }
     }
     public class Texture : Object { public int width { get; set; } = 1; public int height { get; set; } = 1; public FilterMode filterMode { get; set; } public TextureWrapMode wrapMode { get; set; } }

@@ -131,6 +131,17 @@ namespace Chum.Presentation
             for (int i = 0; i < RingCount; i++) { Rings[i].Age += dt; if (Rings[i].Age >= Rings[i].Life) { Rings[i--] = Rings[--RingCount]; } }
         }
 
+        /// <summary>A soft halo round everything that shines, stronger the darker it is. Call after Build.</summary>
+        public static void Glows(Quads into, SceneLights lights, float day01, float storm01)
+        {
+            float k = 0.010f + 0.055f * (1 - day01) + 0.03f * storm01;
+            for (int i = 0; i < lights.Count; i++)
+            {
+                var p = lights.Position[i]; var c = lights.Color[i]; float power = MathF.Max(c.X, MathF.Max(c.Y, c.Z));
+                into.Add(new Vector3(p.X, p.Y, p.Z), new Vector4(c.X / power, c.Y / power, c.Z / power, k), 0.42f + 0.16f * power, 0, Vector3.Zero, (float)ParticleLook.Flash);
+            }
+        }
+
         /// <summary>Writes the quads, far ones first.</summary>
         public void Build(Quads into, Vector3 eye)
         {

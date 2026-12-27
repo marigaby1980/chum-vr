@@ -7,8 +7,10 @@ using Chum.Core;
 static class SameWorld
 {
     /// <param name="moving">Allowed error in metres for things under way; the client draws the past, so the caller decides.</param>
-    public static List<string> Differences(WorldState server, WorldState client, byte me, float moving = 0.03f)
+    /// <param name="past">With it, things under way are held against where they were at the moment the client is drawing (at).</param>
+    public static List<string> Differences(WorldState server, WorldState client, byte me, float moving = 0.03f, Truth past = null, double at = 0)
     {
+        Vector3 Was(Func<Truth.Moment, Dictionary<int, (Vector3 P, Quaternion Q)>> what, int id, Vector3 now) => past != null && past.At(at, what, id, out var p, out _) ? p : now;
         var d = new List<string>();
         Keys("raft", server.Rafts, client.Rafts, d); Keys("player", server.Players, client.Players, d); Keys("monster", server.Monsters, client.Monsters, d);
         Keys("structure", server.Structures, client.Structures, d); Keys("item", server.Items, client.Items, d); Keys("tether", server.Tethers, client.Tethers, d);
@@ -17,7 +19,7 @@ static class SameWorld
         {
             if (!client.Rafts.TryGetValue(a.Id, out var b)) continue;
             string n = $"raft {a.Id}";
-            Near(n + " position", a.Position, b.Position, moving, d);
+            Near(n + " position", Was(m => m.Rafts, a.Id, a.Position), b.Position, moving, d);
             if (a.Cells.Count != b.Cells.Count) d.Add($"{n} has {a.Cells.Count} cells, mirror {b.Cells.Count}");
             foreach (var c in a.Cells) if (!b.Cells.TryGetValue(c.Key, out var x) || x.Kind != c.Value.Kind || Math.Abs(x.Health01 - c.Value.Health01) > 0.01f) d.Add($"{n} cell {c.Key} differs");
             Close(n + " sail", a.SailSet, b.SailSet, 0.01f, d); Close(n + " rudder", a.Rudder, b.Rudder, 0.01f, d);
@@ -30,7 +32,7 @@ static class SameWorld
             if (a.Name != b.Name || a.FurColor != b.FurColor || a.Life != b.Life || a.LifeChangedAt != b.LifeChangedAt || a.LostLimbs != b.LostLimbs || a.Hunt != b.Hunt
                 || a.WornBack != b.WornBack || a.WornBody != b.WornBody || a.Kills != b.Kills || a.Deaths != b.Deaths || a.GrabbedBy != b.GrabbedBy) d.Add($"{n} ({a.Name}/{b.Name}) details differ");
             if (a.HeldL.Id != b.HeldL.Id || a.HeldR.Id != b.HeldR.Id || a.HeldL.Count != b.HeldL.Count || a.HeldR.Count != b.HeldR.Count) d.Add($"{n} holds {a.HeldL} {a.HeldR}, mirror {b.HeldL} {b.HeldR}");
-            if (a.Id != me) Near(n + " head", a.Pose.Head, b.Pose.Head, moving, d);
+            if (a.Id != me) Near(n + " head", Was(m => m.Heads, a.Id, a.Pose.Head), b.Pose.Head, moving, d);
             Close(n + " health", a.Health, b.Health, 0.2f, d); Close(n + " hunger", a.Hunger, b.Hunger, 0.6f, d); Close(n + " thirst", a.Thirst, b.Thirst, 0.6f, d);
             Wounds(n, a.Wounds, b.Wounds, d);
         }
@@ -40,7 +42,7 @@ static class SameWorld
             string n = $"monster {a.Id} {a.Kind}";
             if (a.Kind != b.Kind || a.LostParts != b.LostParts || a.ButcherStage != b.ButcherStage || a.TargetPlayer != b.TargetPlayer || a.TargetRaft != b.TargetRaft) d.Add(n + " details differ");
             Close(n + " scale", a.Scale, b.Scale, 0.01f, d); Close(n + " health", a.Health01, b.Health01, 0.005f, d);
-            Near(n + " position", a.Position, b.Position, moving, d);
+            Near(n + " position", Was(m => m.Monsters, a.Id, a.Position), b.Position, moving, d);
             Wounds(n, a.Wounds, b.Wounds, d);
         }
         foreach (var a in server.Structures.Values)
@@ -57,7 +59,7 @@ static class SameWorld
             string n = $"item {a.Id} {a.Stack}";
             if (!a.Stack.Equals(b.Stack) || a.Motion != b.Motion || a.Frame != b.Frame || a.FrameId != b.FrameId || a.ContainerId != b.ContainerId || (a.ContainerId != 0 && a.ContainerKind != b.ContainerKind)
                 || a.ThrownBy != b.ThrownBy || a.OwnerId != b.OwnerId || a.SpawnedAt != b.SpawnedAt) d.Add(n + $" details differ: {a.Motion}/{b.Motion} {a.Frame}{a.FrameId}/{b.Frame}{b.FrameId}");
-            Near(n, a.Position, b.Position, moving, d);
+            if (a.Frame == AnchorKind.World || a.Frame == AnchorKind.None) Near(n, Was(m => m.Items, a.Id, a.Position), b.Position, moving, d); else Near(n, a.Position, b.Position, moving, d);
         }
         foreach (var a in server.Tethers.Values)
         {

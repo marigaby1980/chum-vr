@@ -42,7 +42,7 @@ float3 PropPosition(Attributes i, out float water)
 {
     float3 P = TransformObjectToWorld(i.positionOS.xyz), root = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
     water = abs(P.y) < 6 || P.y < 0 ? ChumWaterHeight(P.xz) : 0;
-    float sway = i.color.a * _Surface.y;
+    float sway = i.color.a * _Surface.y * saturate(length(UNITY_MATRIX_M._m00_m10_m20));    // a model shrunk into a pack slot sways less
     return sway > 0.001 ? ChumSway(P, root, sway, water) : P;
 }
 
@@ -84,7 +84,9 @@ half4 PropFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     s.albedo = a.rgb * i.color.rgb * _Tint.rgb * (0.9 + 0.2 * shade);
     s.metallic = m.r; s.smoothness = m.a;
     s.occlusion = m.g * saturate(0.25 + 0.75 * ChumLum(i.color.rgb));
-    s.emission = _Glow.rgb;
+    // Glow glands are modelled in the bone texture, tinted teal; _Glow.w says how awake they are.
+    half gland = step(abs(layer - 10), 0.5) * saturate((i.color.b - i.color.r) * 1.7);
+    s.emission = _Glow.rgb + a.rgb * half3(0.16, 1.0, 0.82) * (gland * (0.55 + 5.5 * _Glow.w));
     s.translucency = _Surface.w;
 #if defined(CHUM_LEAF)
     s.albedo *= lerp(half3(1, 1, 1), half3(1.22, 1.06, 0.62), ChumSq(shade));

@@ -200,7 +200,7 @@ namespace Chum.Core
 
         void Recruit(Player p)
         {
-            if (Now < p.NextRecruit) return;
+            if (Now < p.NextRecruit || Config.Quiet) return;
             p.NextRecruit = Now + 0.35;
             int have = 0, hunters = 0, swimmers = 0; bool big = false;
             for (int i = 0; i < monsters.Count; i++)

@@ -11,7 +11,7 @@ def one(n):
 
 if __name__ == "__main__":
     import importlib
-    for m in ("raft", "plants", "rocks", "items", "camp"):  # one file per part of the world
+    for m in ("raft", "plants", "rocks", "items", "camp", "wreck"):  # one file per part of the world
         try: importlib.import_module(m)
         except ModuleNotFoundError as e:
             if e.name != m: raise

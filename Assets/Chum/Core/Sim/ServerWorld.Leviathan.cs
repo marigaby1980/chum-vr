@@ -16,7 +16,7 @@ namespace Chum.Core
 
         void WatchForLeviathan()
         {
-            if (leviathan != 0) return;
+            if (leviathan != 0 || Config.Quiet) return;
             Player far = null; bool lost = false;
             for (int i = 0; i < active.Count; i++)
             {

@@ -33,7 +33,7 @@ sealed class TestGame : IDisposable
     {
         this.link = link ?? LinkQuality.Perfect; this.seed = seed * 100;
         options ??= new HostOptions(); options.Log ??= Log.Add;
-        Server = new GameServer(world ?? new ServerWorld(config ?? new WorldConfig { AllowDebug = true }), options);
+        Server = new GameServer(world ?? new ServerWorld(config ?? new WorldConfig { AllowDebug = true, Quiet = true }), options);
         Server.AddTransport(Down = new LossyServer(Memory, this.link, () => Now, ++this.seed));
     }
 

@@ -80,7 +80,7 @@ namespace Chum.Net
 
             Watched();
             double due = Now, nextSave = Now + options.AutosaveSeconds;
-            int players = 0;
+            int players = 0; bool wasAway = false;
             while (!stop.IsSet)
             {
                 double now = Now;
@@ -90,8 +90,10 @@ namespace Chum.Net
                     if (server.PlayerCount < players) saveWanted = true; // what somebody carried away should survive a crash
                     players = server.PlayerCount;
 
-                    bool alone = hasOwnPlayer && players <= 1 && now - Interlocked.Read(ref lastFrame) / (double)Stopwatch.Frequency > AwayAfter;
-                    Resting = alone || !hasOwnPlayer && players == 0;
+                    bool away = hasOwnPlayer && now - Interlocked.Read(ref lastFrame) / (double)Stopwatch.Frequency > AwayAfter;
+                    if (away && !wasAway) saveWanted = true; // the headset came off, and the system may close the game without a word
+                    wasAway = away;
+                    Resting = away && players <= 1 || !hasOwnPlayer && players == 0;
                     if (Resting) due = now;
                     if (now - due > Step * CatchUp) due = now - Step * CatchUp;
                     while (now >= due)

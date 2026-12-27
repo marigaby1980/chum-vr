@@ -281,7 +281,7 @@ namespace Chum.Presentation
             var source = reflect * (c + k) * Daylight;
             float wave = OceanWaves.Height(eyePosition.X, eyePosition.Z, now, storm), below = wave - eyePosition.Y;
             float variance = 0.003f + 0.00512f * MathF.Max(1, world.WindSpeed);
-            absorb.Data[0] = new Vector4(c, variance); fade.Data[0] = new Vector4(k, 0); glow.Data[0] = new Vector4(source, 0);
+            absorb.Data[0] = new Vector4(c, variance); fade.Data[0] = new Vector4(k, 0); glow.Data[0] = new Vector4(source, Vector3.Dot(Daylight, new Vector3(0.21f, 0.72f, 0.07f)));
             eye.Data[0] = new Vector4(wave, MathF.Max(0, below), below > 0 ? 1 : 0, 0);
             // Ripples die down in a light breeze; crests start to break when the storm steepens them.
             ripple.Data[0] = new Vector4(Math.Clamp(0.35f + world.WindSpeed * 0.055f, 0.3f, 1.5f), Lerp(0.42f, 0.18f, storm), Lerp(0.0f, 1.0f, Smooth(0.15f, 0.8f, storm)), desktop ? 1 : 0);

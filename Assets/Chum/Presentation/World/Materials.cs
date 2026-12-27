@@ -43,6 +43,8 @@ namespace Chum.Presentation
             One("_ChumNoise", "Materials/Fx/noise"), One("_ChumRipples", "Materials/Fx/ripples"), One("_ChumCaustics", "Materials/Fx/caustics"), One("_ChumFoam", "Materials/Fx/foam"),
         };
 
+        public static int CloudWidth(bool desktop) => desktop ? 4096 : 1536;
+        public static int CloudHeight(bool desktop) => desktop ? 1024 : 512;
         public const int CloudNoiseSize = 64;                       // cubed, two bytes a texel, Materials/Fx/cloud_noise.bytes
         public const string CloudNoise = "Materials/Fx/cloud_noise", CloudShader = "Hidden/Chum/Clouds";
 

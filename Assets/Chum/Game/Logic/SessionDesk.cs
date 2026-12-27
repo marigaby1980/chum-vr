@@ -16,6 +16,8 @@ namespace Chum.Game
         Task<IClientSession> HostOnline(PlayerProfile me);
         Task<IClientSession> JoinOnline(PlayerProfile me, string code);
         IClientSession JoinLan(PlayerProfile me, string address, int port);
+        /// <summary>Searches this network while on. False when the device does not let us.</summary>
+        bool Look(bool on, float dt, List<LanGame> into);
     }
 
     /// <summary>
@@ -39,7 +41,7 @@ namespace Chum.Game
 
         void Open(IClientSession next, bool mine, string notice)
         {
-            Close(); Session = next; own = mine; reached = false; slowSince = -1; view.Notice = notice; view.Busy = false; Changed?.Invoke();
+            Close(); Session = next; own = mine; reached = false; slowSince = -1; view.Notice = notice ?? ""; view.Busy = false; Changed?.Invoke();
         }
 
         void Close() { var old = Session; Session = null; try { old?.Dispose(); } catch (Exception e) { Trouble?.Invoke("Closing the last game: " + e.Message); } }
@@ -52,7 +54,7 @@ namespace Chum.Game
             switch (r.Ask)
             {
                 // A world file belongs to one server at a time, so the quiet game has to be closed, and saved, before the open one starts.
-                case SessionAsk.HostLan: Close(); Open(doors.HostLan(Me), true, null); view.Code = null; break;
+                case SessionAsk.HostLan: Close(); Open(doors.HostLan(Me), true, null); break;
                 case SessionAsk.HostOnline: Close(); Wait(doors.HostOnline(Me), true); break;
                 case SessionAsk.JoinCode: Close(); if (LooksLikeAddress(r.Text, out string host, out int port)) Open(doors.JoinLan(Me, host, port), false, null); else Wait(doors.JoinOnline(Me, r.Text), false); break;
                 case SessionAsk.JoinLan: if (r.Index < 0 || r.Index >= Nearby.Count) break; { var g = Nearby[r.Index]; Close(); Open(doors.JoinLan(Me, g.Address, g.Port), false, null); } break;
@@ -65,7 +67,7 @@ namespace Chum.Game
         /// <summary>Games found on this network, in the order the board shows them.</summary>
         public readonly List<LanGame> Nearby = new List<LanGame>();
 
-        void Wait(Task<IClientSession> task, bool mine) { opening = task; own = mine; view.Busy = true; view.Notice = null; Changed?.Invoke(); }
+        void Wait(Task<IClientSession> task, bool mine) { opening = task; own = mine; view.Busy = true; view.Notice = ""; Changed?.Invoke(); }
 
         public void Home(string why) => Open(doors.Solo(Me), true, why);
 
@@ -76,8 +78,9 @@ namespace Chum.Game
             return host.IndexOf('.') > 0 || colon > 0;
         }
 
-        public void Step(float dt, float time)
+        public void Step(float dt, float time, bool looking = false)
         {
+            view.Looking = doors.Look(looking, dt, Nearby); view.Nearby.Clear(); foreach (var g in Nearby) view.Nearby.Add(new SessionView.Game { Name = g.HostName, Players = g.Players, Most = g.MaxPlayers });
             if (opening != null && opening.IsCompleted)
             {
                 var done = opening; opening = null;
@@ -102,10 +105,10 @@ namespace Chum.Game
         void Fill(float time)
         {
             var s = Session; if (s == null) return;
-            view.Solo = own && string.IsNullOrEmpty(s.JoinCode) && !(s.IsHost && s.World.Players.Count > 1); view.IsHost = s.IsHost; view.Code = s.JoinCode; view.PingMs = s.PingMs;
+            view.Solo = own && string.IsNullOrEmpty(s.JoinCode) && !(s.IsHost && s.World.Players.Count > 1); view.IsHost = s.IsHost; view.Code = s.JoinCode ?? ""; view.PingMs = s.PingMs;
             if (slowSince >= 0 && time - slowSince > 1.5f) view.Notice = string.IsNullOrEmpty(s.StatusText) ? "Getting there…" : s.StatusText;
         }
 
-        public void Dispose() => Close();
+        public void Dispose() { doors.Look(false, 0, Nearby); Close(); }
     }
 }

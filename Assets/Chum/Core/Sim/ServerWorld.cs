@@ -10,6 +10,7 @@ namespace Chum.Core
         public bool AllowDebug;
         public float StartHour = 9f;
         public bool FreezeTime;
+        public bool Quiet;              // no animals and no flotsam: for tests and for looking around
     }
 
     /// <summary>
@@ -31,7 +32,9 @@ namespace Chum.Core
         double Now => State.Time;
         float dt;                       // of the tick being worked on
 
-        public ServerWorld(WorldConfig config)
+        public ServerWorld(WorldConfig config) : this(config, true) { }
+
+        ServerWorld(WorldConfig config, bool fresh)
         {
             Config = config ?? new WorldConfig();
             rng = new Rng(Config.Seed);
@@ -39,6 +42,7 @@ namespace Chum.Core
             sea.Set(0, 0);
             InitNodes();
             InitEnvironment();
+            if (!fresh) return; // Load brings its own
             SpawnStructure(StructureKind.Idol, 0, WorldGen.IdolPosition, SimMath.Yaw(MathF.PI));
             SpawnStructure(StructureKind.Campfire, 0, WorldGen.CampFire, Quaternion.Identity);
             SpawnGift(ItemId.ConchShell, -76.5f, -31f); // something odd to find on the flats

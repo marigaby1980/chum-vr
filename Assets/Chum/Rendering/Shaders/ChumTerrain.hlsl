@@ -132,13 +132,14 @@ half4 TerrainFrag(Varyings i) : SV_Target
     s.albedo = x.albedo * h.x + y.albedo * h.y + z.albedo * h.z;
     half3 slope = x.slope * h.x + y.slope * h.y + z.slope * h.z;
     half close = saturate(1.35 - dist / 70);
-    s.normal = normalize(n + slope * lerp(0.35, 1.0, close));
+    s.normal = normalize(n + slope * lerp(0.35, 1.0, close) * (1 - 0.42 * sand * ribs));
     s.occlusion = lerp(1, mask.g, close) * i.misc.y;
     s.smoothness = mask.a * 0.9; s.metallic = 0;
 
     // Large, slow changes of colour: dry and lush grass, pale and golden sand.
     half green = i.kinds.x;
-    s.albedo *= 0.86 + 0.28 * lerp(wide.g, fine.r, 0.35);
+    s.albedo *= 0.89 + 0.20 * lerp(wide.g, fine.r, 0.35);
+    s.albedo *= lerp(1, half3(0.93, 0.87, 0.82), sand);
     s.albedo = lerp(s.albedo, s.albedo * lerp(half3(1.28, 1.05, 0.62), half3(0.72, 0.95, 0.80), wide.r) * _Grass.rgb, green);
     // Obsidian: black glass with a violet sheen.
     half glass = saturate(i.normalWS.w * 1.4 - mask.b * 0.4);

@@ -135,6 +135,21 @@ namespace Chum.Presentation
             }
         }
 
+        /// <summary>Where a point of the unposed body (root space, unscaled) is in the world right now, for harpoons, wounds and blood.</summary>
+        public static Vector3 Carry(ICreatureAnimator a, Vector3 bind)
+        {
+            var def = a.Skeleton; int best = -1; float near = float.MaxValue;
+            for (int i = 0; i < def.Names.Length; i++)
+            {
+                // The middle of the bone, not its joint: long bones would lose their far half to the next one.
+                int child = i; for (int k = i + 1; k < def.Names.Length && child == i; k++) if (def.Parents[k] == i) child = k;
+                float d = Vector3.DistanceSquared((def.BindPosition[i] + def.BindPosition[child]) / 2, bind); if (d < near) { near = d; best = i; }
+            }
+            if (best < 0) return a.RootPosition + Vector3.Transform(bind * a.RootScale, a.RootRotation);
+            ref readonly var p = ref a.Pose[best];
+            return a.RootPosition + Vector3.Transform((p.Position + Vector3.Transform((bind - def.BindPosition[best]) * p.Scale, p.Rotation)) * a.RootScale, a.RootRotation);
+        }
+
         /// <summary>The bind pose itself: every bone where the modeller left it.</summary>
         public static BonePose[] BindPose(SkeletonDef skeleton)
         {

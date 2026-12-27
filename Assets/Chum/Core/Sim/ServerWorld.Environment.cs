@@ -42,7 +42,7 @@ namespace Chum.Core
         {
             int adrift = 0;
             for (int i = 0; i < loose.Count; i++) if (!loose[i].Gone && (loose[i].S.ContainerKind == ContainerKind.FlotsamCrate || loose[i].S.ContainerKind == ContainerKind.FlotsamBarrel)) adrift++;
-            if (adrift >= SimTuning.MaxFlotsam || active.Count == 0) return;
+            if (adrift >= SimTuning.MaxFlotsam || active.Count == 0 || Config.Quiet) return;
             // Either upstream of the island, so that it comes past the beaches, or upstream of somebody out at sea.
             var near = active[rng.Range(0, active.Count)].Head; bool out_ = SimMath.Flat(near).Length() > SimTuning.AtSeaRadius;
             for (int t = 0; t < 12; t++)

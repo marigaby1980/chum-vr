@@ -75,7 +75,7 @@ def main():
     if a.sheet and made:
         from PIL import Image
         cols = min(2 if len(made) < 5 else 3, len(made))
-        cw, ch = 1600 // cols, round(1600 / cols * h / w)
+        cw, ch = 1680 // cols, round(1680 / cols * h / w)
         sheet = Image.new("RGB", (cols * cw, (len(made) + cols - 1) // cols * ch))
         for i, f in enumerate(made):
             sheet.paste(Image.open(f).resize((cw, ch), Image.LANCZOS), (i % cols * cw, i // cols * ch))

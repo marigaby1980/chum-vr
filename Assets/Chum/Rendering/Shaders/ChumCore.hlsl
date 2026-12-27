@@ -97,9 +97,10 @@ void ChumBloodFog(float3 from, float3 d, float s, half3 light, inout half3 throu
         tau += _ChumBloodInk[i].w * soft * chord * (0.75 + 0.5 * w.y) / sqrt(0.35 + r);
     }
     if (tau <= 0) return;
-    tau *= 2.6;
+    // Never quite opaque: teeth and limbs in the red are worse than a red wall.
+    tau = 2.0 * (1 - exp(-tau * 0.75));
     half3 pass = exp(-tau * half3(0.42, 1.25, 1.10));
-    half3 red = half3(0.40, 0.012, 0.012) * light * (1 - pass);
+    half3 red = half3(0.30, 0.010, 0.011) * light * (1 - pass);
     add = add * pass + red * (0.35 + 0.65 * exp(-tau * 0.5));
     through *= pass;
 }

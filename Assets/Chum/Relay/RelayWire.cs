@@ -204,13 +204,17 @@ namespace Chum.Relay
             if (over) return;
             driver.Receive();
             string end = null;
-            for (var what = driver.Next(out _, out var data, out _); what != NetworkEvent.Type.Empty && !over; what = driver.Next(out _, out data, out _))
+            while (!over)       // whoever listens may hang up in the middle of it
+            {
+                var what = driver.Next(out _, out var data, out _);
+                if (what == NetworkEvent.Type.Empty) break;
                 switch (what)
                 {
                     case NetworkEvent.Type.Connect: connected = true; Connected?.Invoke(); break;
                     case NetworkEvent.Type.Data: if (RelayDriver.IsGoodbye(data, out string why)) end = said = why; else Received?.Invoke(data); break;
                     case NetworkEvent.Type.Disconnect: end = said ?? (connected ? "Lost contact with the island" : "The host of this room does not answer"); break;
                 }
+            }
             if (over) return;
             if (end == null && driver.Forgotten) end = connected ? "Lost contact with the island" : "This room is closed";
             if (end == null && !connected && Time.realtimeSinceStartup - since > GiveUpAfter) end = "The host of this room does not answer";

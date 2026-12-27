@@ -36,16 +36,17 @@ Shader "Hidden/Chum/Clouds"
                 float2 q = p.xz + _ChumCloudDrift.xy;
                 half4 map = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 31.0, 0);
                 half patchy = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q / 9.7 + 0.4, 0).g;
-                float cover = saturate(map.r * 0.62 + patchy * 0.5 - 0.62 + _ChumCloudShape.x * 0.72);
+                float cover = saturate((map.r * 0.72 + patchy * 0.40 - 0.64 + _ChumCloudShape.x * 0.72) * 1.18 - 0.04);
                 // Flat feet, round heads; the towers only grow where there is a lot of cloud.
                 float tall = lerp(0.26, 1, saturate(cover * 1.25 - 0.15 + _ChumCloudShape.z * 0.5));
                 float shape = saturate(h * 9) * saturate((tall - h) / (tall * 0.62));
-                float2 n = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x, p.y * 1.25, q.y) / 4.3, 0).rg;
+                float2 n = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x, p.y * 1.25, q.y) / 5.6, 0).rg;
                 float d = saturate((n.x - (1 - cover * shape * 1.12)) / max(cover * shape, 0.05));
+                d = d * d * (3 - 2 * d);
                 if (fine && d > 0)
                 {
                     float2 e = SAMPLE_TEXTURE3D_LOD(_ChumCloudNoise, sampler_LinearRepeat, float3(q.x, p.y, q.y) / 0.97 + 0.31, 0).rg;
-                    d = saturate(d - (0.6 * e.y + 0.4 * e.x) * 0.36 * (1 - d) * (0.5 + h));
+                    d = saturate(d - (0.6 * e.y + 0.4 * e.x) * 0.52 * (1 - d) * (0.55 + h));
                 }
                 return d;
             }
@@ -60,7 +61,7 @@ Shader "Hidden/Chum/Clouds"
                 sincos(el, s, c); d.xz *= c; d.y = s;
                 float from = Ring(d.y, Low), to = min(Ring(d.y, High), from + 26);
                 #if defined(CHUM_DESKTOP)
-                const int steps = 56, lit = 5;
+                const int steps = 72, lit = 5;
                 #else
                 const int steps = 28, lit = 3;
                 #endif
@@ -71,7 +72,7 @@ Shader "Hidden/Chum/Clouds"
                 float g1 = 0.76, g2 = -0.22;
                 float phase = lerp((1 - g2 * g2) / pow(max(1 + g2 * g2 - 2 * g2 * ca, 1e-3), 1.5), (1 - g1 * g1) / pow(max(1 + g1 * g1 - 2 * g1 * ca, 1e-3), 1.5), 0.42) * 0.25 * INV_PI;
                 half3 top = ChumAmbient(half3(0, 1, 0)), bottom = ChumAmbient(half3(0, -1, 0)) * 0.8, light = _ChumCloudLight.rgb;
-                float dt = (to - from) / steps, t = from + dt * ChumHash(i.positionCS.xy);
+                float dt = (to - from) / steps, t = from + dt * frac(52.9829189 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));     // even noise: filtering hides it
                 float pass = 1; half3 sum = 0; float mid = 0, weight = 0;
                 for (int n = 0; n < steps; n++, t += dt)
                 {

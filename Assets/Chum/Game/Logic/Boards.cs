@@ -21,7 +21,7 @@ namespace Chum.Game
         public float Scale = 1, OpenedAt, Pushed;
         public int WornBy = -1;         // a hand cannot poke what it wears
         public Vector3 Position; public Quaternion Rotation = Quaternion.Identity;
-        internal int frame; internal Vector3 localPosition; internal Quaternion localRotation; internal float drawnAt = -10; internal UiInput input;
+        internal int frame; internal Vector3 localPosition; internal Quaternion localRotation; internal float drawnAt = -10; internal UiInput input; internal string verb, name; internal uint color;
 
         public Board(BoardId id) { Id = id; }
         public Vector3 ToWorld(Vector3 local) => Position + Vector3.Transform(local * Scale, Rotation);
@@ -139,7 +139,7 @@ namespace Chum.Game
             var wrist = body.Rotation[0]; var watch = body.Palm[0] + Vector3.Transform(new Vector3(0, 0.034f, -0.105f), wrist);
             w.Position = watch; w.Rotation = wrist * Quaternion.CreateFromRotationMatrix(new Matrix4x4(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1));
 
-            var c = this[BoardId.Card]; c.Open = play.Live && play.Cards.Showing;
+            var c = this[BoardId.Card]; c.Open = play.Cards.Showing;
             if (c.Open)
             {
                 // Over the wrist while you are looking anywhere near it; otherwise it comes to where you do look.
@@ -157,6 +157,8 @@ namespace Chum.Game
             if (wheel && !h.Open) { h.OpenedAt = play.Time; h.Redraw(); }
             h.Open = wheel; if (!wheel) return;
             int palm = 1 - hammer; h.WornBy = palm; var q = body.Rotation[palm];
+            // At a desk it floats beside the crosshair and turns with the mouse wheel; nothing there can poke it.
+            if (body.Desktop) { h.Position = body.Head + Vector3.Transform(new Vector3(-0.42f, -0.05f, 0.62f), body.HeadRotation); h.Rotation = Rot.Look(h.Position - body.Head, Vector3.Transform(Vector3.UnitY, body.HeadRotation)); return; }
             h.Position = body.Palm[palm] + Vector3.Transform(new Vector3(0, -0.055f, 0.075f), q); h.Rotation = q * Quaternion.CreateFromRotationMatrix(new Matrix4x4(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
         }
 
@@ -168,7 +170,7 @@ namespace Chum.Game
                 for (int hand = 0; hand < 2; hand++)
                 {
                     var f = b.Fingers[hand];
-                    if (!b.Open || b.WornBy == hand || !body.Input[hand].Tracked || (play.Live && !play.HasArm(hand))) { f.Clear(); continue; }
+                    if (!b.Open || b.WornBy == hand || (body.Desktop && b.Id == BoardId.Wheel) || !body.Input[hand].Tracked || (play.Live && !play.HasArm(hand))) { f.Clear(); continue; }
                     var pinch = b.ToLocal(body.Pinch[hand]);
                     f.OnSlot = b.Id != BoardId.Session && MathF.Abs(pinch.Z * b.Scale) < 0.075f && b.Covers(pinch, 0.01f) && UiHit.Slot(b.List, pinch.X, pinch.Y, 0.005f, out f.Slot);
                     if (!f.OnSlot) f.Slot = default;
@@ -242,7 +244,7 @@ namespace Chum.Game
             Board best = null; at = default;
             for (int i = 0; i < All.Length; i++)
             {
-                var b = All[i]; if (!b.Open || !b.Pokeable) continue;
+                var b = All[i]; if (!b.Open || !b.Pokeable || b.Id == BoardId.Wheel) continue;
                 var n = Vector3.Transform(Vector3.UnitZ, b.Rotation); float facing = Vector3.Dot(along, n); if (facing < 0.05f) continue;
                 float t = Vector3.Dot(b.Position - from, n) / facing; if (t < 0 || t > reach) continue;
                 var p = from + along * t; if (!b.Covers(b.ToLocal(p), 0.005f)) continue;
@@ -268,7 +270,7 @@ namespace Chum.Game
             {
                 var b = All[i]; if (!b.Open || b.Id >= BoardId.TagLeft) continue;
                 if (b.Id == BoardId.Session && Vector3.DistanceSquared(b.Position, body.Head) > 144) continue;
-                if (b.Id != BoardId.Session && !play.Live) continue;
+                if (b.Id != BoardId.Session && b.Id != BoardId.Card && !play.Live) continue;
                 var f = b.Fingers[1].Hover != 0 || b.Fingers[1].OnSlot || b.Fingers[1].Press != 0 ? b.Fingers[1] : b.Fingers[0]; int hand = f == b.Fingers[1] ? 1 : 0;
                 var input = new UiInput { Hover = f.Hover, Press = f.Press, HoverSlot = f.OnSlot ? f.Slot : default, Carrying = f.OnSlot && play.Live ? play.Inv.Hands[hand] : default, Time = play.Time };
                 bool moved = input.Hover != b.input.Hover || input.Press != b.input.Press || !input.HoverSlot.Equals(b.input.HoverSlot) || !input.Carrying.Equals(b.input.Carrying);
@@ -289,11 +291,15 @@ namespace Chum.Game
         }
 
         /// <summary>The label at whatever this hand would take. Null verb hides it.</summary>
-        public void Tag(int hand, Vector3 at, string verb, string name, uint color, BodyPose body)
+        public void Tag(int hand, Vector3 at, string verb, string name, uint color, BodyPose body) => Label(this[hand == 0 ? BoardId.TagLeft : BoardId.TagRight], at, verb, name, color, body);
+
+        /// <summary>A small label over a point, always square to the reader and always the same apparent size.</summary>
+        public void Label(Board b, Vector3 at, string verb, string name, uint color, BodyPose body)
         {
-            var b = this[hand == 0 ? BoardId.TagLeft : BoardId.TagRight]; b.Open = verb != null; if (!b.Open) return;
-            var to = at - body.Head; float d = MathF.Max(0.25f, to.Length()); b.Scale = Math.Clamp(d / 0.55f, 0.8f, 2.2f); b.Position = at + new Vector3(0, 0.075f * b.Scale, 0); b.Rotation = Rot.Look(to, Vector3.UnitY);
-            ItemTag.Draw(painter, b.List, verb, name, color);
+            b.Open = verb != null; if (!b.Open) return;
+            var to = at - body.Head; float d = MathF.Max(0.25f, to.Length()); b.Scale = Math.Clamp(d / 0.55f, 0.8f, 9); b.Position = at + new Vector3(0, 0.075f * MathF.Min(2, b.Scale), 0); b.Rotation = Rot.Look(to, Vector3.UnitY);
+            if (b.verb == verb && b.name == name && b.color == color) return;
+            b.verb = verb; b.name = name; b.color = color; ItemTag.Draw(painter, b.List, verb, name ?? "", color);
         }
     }
 }

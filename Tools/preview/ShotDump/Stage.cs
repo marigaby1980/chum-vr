@@ -166,9 +166,13 @@ namespace ShotDump
         public void Finish()
         {
             World.Time = Now;
+#if GORE
+            if (gore != null) { Clouds = gore.Clouds; CloudCount = gore.CloudCount; }
+#endif
+            foreach (var m in World.Monsters.Values) if (AnimatorOf(m) != null) CreatureLights.Add(Look.Lights, m, AnimatorOf(m), Now);
+            Look.Update(World, Now, Eye, Clouds, CloudCount);
             Island(); Scenery();
             Populate();
-            Look.Update(World, Now, Eye, Clouds, CloudCount);
             foreach (var v in Look.Values) { var a = new float[v.Data.Length * 4]; for (int i = 0; i < v.Data.Length; i++) v.Data[i].CopyTo(a, i * 4); Out.Globals[v.Name] = a; }
             Out.Raw<Vector4>("_ChumSkyTex", Look.SkyPixels, Atmosphere.Width, Atmosphere.Height, 1, 4, "f4", false);
             foreach (var t in Materials.Shared) Out.Shared(t);
@@ -176,7 +180,7 @@ namespace ShotDump
             Out.Raw<byte>("_ChumCloudNoise", File.ReadAllBytes(Path.Combine(Out.Resources, Materials.CloudNoise + ".bytes")), n, n, n, 2, "u1", true);
             Out.Bakes.Add(new Dictionary<string, object>
             {
-                ["shader"] = Materials.CloudShader, ["pass"] = "Clouds", ["size"] = Desktop ? new[] { 1536, 512 } : new[] { 768, 256 }, ["target"] = "_ChumClouds", ["repeat"] = true, ["mips"] = true,
+                ["shader"] = Materials.CloudShader, ["pass"] = "Clouds", ["size"] = new[] { Materials.CloudWidth(Desktop), Materials.CloudHeight(Desktop) }, ["target"] = "_ChumClouds", ["repeat"] = true, ["mips"] = true,
                 ["keywords"] = Desktop ? new[] { "CHUM_DESKTOP" } : Array.Empty<string>(), ["values"] = new Dictionary<string, float[]> { ["_ChumCloudDrift"] = new[] { Get("cloudx", CloudSeed.X), Get("cloudz", CloudSeed.Y), 0, 0 } },
             });
             var l = Look.LightDirection; var lc = Look.LightColor;

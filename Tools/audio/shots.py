@@ -227,3 +227,7 @@ def beacon_lit(r):
 def conch_blow(r):
     d = r.uniform(2.3, 2.7); f0 = 220 * r.uniform(.97, 1.04); f = swell(d, (0, f0 * .88), (.1, f0), (.7, f0 * 1.005), (1, f0 * .93)) * (1 + .006 * np.sin(TAU * 4.6 * clock(d)) * curve(d, (0, 0), (.5, 1), (1, 1))); e = swell(d, (0, 0), (.1, .7), (.35, 1), (.75, .9), (1, 0))
     horn = sum(tone(f * h) * e ** (1 + .28 * h) / h ** .75 for h in range(1, 12)); return space(r, mix((throat(horn, (430, .7, 1), (1050, .5, .7), (2300, .5, .3), floor=.1), .8), (unit(throat(noise(r, d), (700, .5, 1), (1900, .5, .5))) * e, .05)), 2., .3, 2600)
+@shot(-12)
+def hunt_drum(r):
+    """Not in ASSETS.md: the one low drum hit when you go in, and again when the swarm closes. A skin, a very large box, and a little water in it."""
+    return space(r, mix((thump(96, 47, .13, .12, 2.4), 1), (thump(171, 88, .05, .05, 1.8), .35), (unit(low(noise(r, .2), 420) * fade(.2, .03, .002)), .3), (unit(ring(noise(r, .008), [(61, .16, 1), (147, .07, .4), (232, .04, .25)])), .5)), .8, .35, 700)

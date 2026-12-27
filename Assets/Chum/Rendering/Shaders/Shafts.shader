@@ -52,7 +52,7 @@ Shader "Chum/Shafts"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half n = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.uv.x * 0.10 + i.uv.z, i.uv.y * 0.02 + CHUM_TIME * 0.013)).a;
-                half edge = 1 - i.uv.x * i.uv.x, ends = saturate(i.uv.w * 12) * pow(1 - i.uv.w, 1.3);
+                half edge = saturate(1 - i.uv.x * i.uv.x), ends = saturate(i.uv.w * 12) * pow(saturate(1 - i.uv.w), 1.3);
                 half soft = 1;
             #if defined(CHUM_DESKTOP)
                 soft = saturate((LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(i.positionCS)), _ZBufferParams) - i.positionCS.w) * 0.7);

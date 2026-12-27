@@ -87,6 +87,7 @@ namespace Chum.Core
             for (int i = packs.Count - 1; i >= 0; i--) if (packs[i].Members == 0) packs.RemoveAt(i);
             if (players == 0) { populated = false; for (int i = 0; i < monsters.Count; i++) if (Idle(monsters[i])) monsters[i].Gone = true; return; }
 
+            if (Config.Quiet) return;
             int want = SimTuning.RipjawsBase + SimTuning.RipjawsPerPlayer * players, big = Math.Min(SimTuning.HookmawsMax, (players + SimTuning.PlayersPerHookmaw - 1) / SimTuning.PlayersPerHookmaw);
             if (!populated)
             {

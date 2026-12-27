@@ -1,0 +1,6 @@
+{
+    "name": "Chum.Audio.Editor",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
