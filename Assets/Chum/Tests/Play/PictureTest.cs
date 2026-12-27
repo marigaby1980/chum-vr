@@ -91,8 +91,9 @@ namespace Chum.Tests
             Me.Cards.Clear(); Hour(9); var at = Ground(6, -84, 0.9f); yield return Put(at, 1.9f); yield return Photo("02_beach");
             hands.Pitch = 0.75f; yield return Wait(0.5f); yield return Photo("03_hands"); hands.Rest(); yield return Wait(0.3f);
             var head = Game.Body.Head; var ahead = Num.Vector3.Transform(Num.Vector3.UnitZ, Num.Quaternion.CreateFromYawPitchRoll(Game.Body.Heading, 0, 0));
+            hands.Palm[0] = new Num.Vector3(-0.30f, -0.45f, 0.26f); hands.Palm[1] = new Num.Vector3(0.30f, -0.45f, 0.26f); yield return Wait(0.5f); // knuckles in the sand, as an ape sits
             yield return Photo("04_ape", head + ahead * 1.7f + new Num.Vector3(0.5f, 0.15f, 0), head + new Num.Vector3(0, -0.2f, 0), 50);
-            yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
+            hands.Rest(); yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
         }
 
         IEnumerator Boards()
@@ -199,7 +200,8 @@ namespace Chum.Tests
             if (Late) { missed.Add(name + ": no time left"); yield break; }
             if (name != "01_wake" && name != "16_eaten_later") Me.Cards.Clear(); // hints are for players, not for pictures
             camera.Free = at.HasValue; camera.View = view; if (at.HasValue) { camera.At = at.Value.ToUnity(); camera.To = to.Value.ToUnity(); }
-            yield return null; yield return null; yield return Ready(); camera.Want = name; while (camera.Want != null) yield return null; camera.Free = false; camera.View = 80;
+            var glass = UnityEngine.Object.FindFirstObjectByType<VisorView>(); if (glass != null) glass.enabled = !at.HasValue; // whoever looks from outside has no blood on their lens
+            yield return null; yield return null; yield return Ready(); camera.Want = name; while (camera.Want != null) yield return null; camera.Free = false; camera.View = 80; if (glass != null) glass.enabled = true;
         }
 
         // Last, because a pretended headset that falls over takes the whole test with it.

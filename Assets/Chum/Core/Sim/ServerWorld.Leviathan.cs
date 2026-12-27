@@ -69,7 +69,16 @@ namespace Chum.Core
             }
             var prey = LeviathanPrey(m, out var raft);
             bool outside = prey != null && SimMath.Flat(prey.Head).LengthSquared() > Tuning.WorldRadius * Tuning.WorldRadius;
-            if (prey == null || (Now >= m.Until && !outside && m.S.Action != MonsterAction.Coil)) { LeviathanLeaves(m); return; }
+            if (prey == null)
+            {
+                // Somebody leaps high out of the water, or a smaller mouth has got hold of him: it waits, on its way, for what comes down again.
+                if (m.Hungry == 0) m.Hungry = Now;
+                if (Now - m.Hungry > SimTuning.LeviathanSearches) { LeviathanLeaves(m); return; }
+                if (m.S.Action == MonsterAction.Rush || m.S.Action == MonsterAction.Bite || m.S.Action == MonsterAction.RamRaft || m.S.Action == MonsterAction.Coil) { m.Boarding = false; Rest(m, 5); }
+                m.S.TargetPlayer = 0; m.S.TargetRaft = 0; var on = SimMath.SafeNormalize(SimMath.Flat(m.Dir), Vector3.UnitZ); on.Y = Math.Clamp((-6 - m.S.Position.Y) * 0.1f, -0.4f, 0.4f); Swim(m, on, m.Def.CruiseSpeed); return;
+            }
+            m.Hungry = 0;
+            if (Now >= m.Until && !outside && m.S.Action != MonsterAction.Coil) { LeviathanLeaves(m); return; }
             m.S.TargetPlayer = prey.Id; m.S.TargetRaft = raft?.S.Id ?? 0;
             var centre = raft != null ? raft.Centre : SimMath.Flat(prey.Body); float reach = raft?.Reach ?? 1;
 

@@ -9,6 +9,7 @@ namespace Chum.Core
     {
         sealed class Monster
         {
+            public double Hungry; // Leviathan: since when it has had nobody to go for, 0 while it has
             public readonly MonsterState S;
             public readonly MonsterDef Def;
             public readonly SwimTrail Trail;

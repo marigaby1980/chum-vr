@@ -62,6 +62,7 @@ namespace Chum.Core
         // Leviathan
         public const float LeviathanEvery = 600f;       // seconds of somebody being out at sea between visits
         public const float LeviathanStays = 170f;
+        public const float LeviathanSearches = 10;       // seconds it goes on looking when nobody is in reach
         public const float LeviathanAfterKill = 1500f;  // extra seconds of peace after it has been killed
         public const float LeviathanHeals = 0.1f;       // share of its health it gets back between visits
         public const float AtSeaRadius = 175f;          // out here counts as being at sea
