@@ -31,8 +31,6 @@ Shader "Chum/Fx"
             #define CHIP 5
             #define FLASH 6
             #define SMOKE 7
-            #define INK 8
-            #define RIBBON 9
             #define SHEET 10
             #define SPRAY 11
 
@@ -42,12 +40,7 @@ Shader "Chum/Fx"
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 int kind = (int)(i.b.w + 0.5);
                 float3 along, P; float seed = ChumHash(float2(i.a.w * 3.1, i.b.w + i.a.w));
-                if (kind == RIBBON)
-                {
-                    float3 side = cross(i.b.xyz, normalize(_WorldSpaceCameraPos - i.positionOS.xyz)); float l = length(side);
-                    P = i.positionOS.xyz + side * (i.a.x * i.a.z / max(l, 0.15)); along = i.b.xyz; seed = i.a.w;
-                }
-                else if (kind == SHEET) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
+                if (kind == SHEET) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
                 else P = ChumBillboard(i.positionOS.xyz, i.a.xy, i.a.z, i.b.xyz, kind == DROP ? 0.55 : kind == SPRAY ? 0.10 : kind == SPARK ? 0.10 : kind == FLAME ? 0.30 : 0, i.a.w, along);
                 float water = P.y < 6 ? ChumWaterHeight(i.positionOS.xz) : 0;
                 o.positionWS = float4(P, water); o.positionCS = TransformWorldToHClip(P);
@@ -57,16 +50,6 @@ Shader "Chum/Fx"
             }
 
             half4 Noise(float2 uv) { return SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, uv); }
-
-            /// Blood hanging in water. thick: how much of it the eye looks through. The thin edge is a brownish red: a pink one would
-            /// turn violet over blue water.
-            half4 InkColor(half thick, half3 light)
-            {
-                half a = 1 - exp(-thick * 3.4);
-                half3 c = lerp(half3(0.34, 0.055, 0.016), half3(0.235, 0.004, 0.005), saturate(thick * 2.4));
-                c = lerp(c, half3(0.075, 0.0015, 0.002), saturate(thick * 1.1 - 0.4));
-                return half4(c * light * a, a);
-            }
 
             half4 Frag(QuadOut i) : SV_Target
             {
@@ -85,28 +68,7 @@ Shader "Chum/Fx"
                 if (depth > 0) { half3 k = exp(-_ChumWaterFade.rgb * depth); sun *= k; sky *= k; }
                 half forward = pow(saturate(dot(-V, _MainLightPosition.xyz)), 5);
                 half4 c = 0;
-                if (kind == INK || kind == RIBBON)
-                {
-                    // Red light is the first to go under water; blood keeps some of it, or it would be black at two metres.
-                    half3 light = sky * 1.1 + sun * 0.42; light = lerp(light, ChumLum(light), 0.75) * 1.15;
-                    half near = saturate(i.positionCS.w * 2.2 - 0.5), thick;
-                    if (kind == INK)
-                    {
-                        float2 w = Noise(q * 0.13 + seed * 5.1 + CHUM_TIME * 0.004).rg - 0.5, p = q + w * 1.1;
-                        half2 n = Noise(p * 0.21 + seed * 9.7).rb; float d = length(p);
-                        thick = i.color.a * saturate((1 - r) * 3) * saturate(1.25 - d * 1.35) * (0.15 + 1.7 * n.x * n.x + 0.5 * n.y);
-                    }
-                    else
-                    {
-                        // A sheet seen edge on: dense along its rims, torn into threads as it ages.
-                        half thin = 1 - i.color.r; float2 w = Noise(float2(q.x * 0.10 + seed * 7, q.y * 0.040 + seed)).rg - 0.5;
-                        float x = q.x + w.x * (0.7 + 1.3 * thin), e = abs(x);
-                        half2 n = Noise(float2(x * 0.24 + seed * 3, q.y * 0.030 + w.y * 0.1)).rg; half threads = saturate(n.x * 3.0 - 0.95 - 0.75 * thin);
-                        thick = i.color.a * saturate((1 - e) * 1.8) * saturate((1 - abs(q.x)) * 5) * (0.06 + 0.45 * i.color.r * i.color.r + 0.16 * e * e + 1.25 * threads * (0.45 + 0.9 * n.y));
-                    }
-                    c = InkColor(thick * near, light);
-                }
-                else if (kind == PUFF || kind == SMOKE)
+                if (kind == PUFF || kind == SMOKE)
                 {
                     half2 n = Noise(q * 0.22 + seed * 7.3).rb, m = Noise(q * 0.55 + seed * 3.1).ra;
                     half dense = saturate((1 - r) * 2) * saturate((n.x * 1.3 + m.x * 0.9 - 0.40 - r * 0.95) * 1.7);     // torn at the edge: no round puffs
@@ -125,9 +87,9 @@ Shader "Chum/Fx"
                 else if (kind == SPRAY)
                 {
                     // Many small drops for the price of one quad: each cell may hold one, drawn out along the flight.
-                    float2 g = q * float2(3.2, 2.3) + seed * 37, cell = floor(g), f = g - cell - 0.5; float h = ChumHash(cell), j = ChumHash(cell + 7.3);
+                    float2 g = q * float2(7.0, 4.6) + seed * 37, cell = floor(g), f = g - cell - 0.5; float h = ChumHash(cell), j = ChumHash(cell + 7.3);
                     half dot_ = saturate(1.25 - length((f - (float2(j, frac(h * 13.7)) - 0.5) * 0.5) * float2(1, 0.45)) / (0.05 + 0.15 * h * h));
-                    half a = saturate(dot_ * 1.6) * step(0.30, j) * saturate((1 - r) * 3) * i.color.a;
+                    half a = saturate(dot_ * 1.6) * step(0.42, j) * saturate((1 - r) * 3) * i.color.a;
                     c = half4(i.color.rgb * (sky * 0.85 + sun * (0.30 + 1.4 * forward)) * a, a * 0.85);
                 }
                 else if (kind == SHEET)
@@ -136,13 +98,14 @@ Shader "Chum/Fx"
                     // tears as the curtain does. color: age, 0 at the lip .. 1 at the foot, distance to the nearer end, strength.
                     half age = i.color.r, foot = i.color.g;
                     float2 u = float2(q.x + (Noise(q * float2(0.12, 0.05) + seed).g - 0.5) * 0.7, q.y);
-                    half4 n = Noise(float2(u.x * 0.42, u.y * 0.050) + seed * 5.3), m = Noise(float2(u.x * 1.55, u.y * 0.16) + seed * 2.1);
-                    half body = n.r * 0.62 + m.g * 0.38, lace = m.b * 0.6 + n.a * 0.4, edge = saturate(i.color.b * 2.6);
-                    half need = 0.08 + 0.46 * age + 0.34 * saturate(1 - foot * 3.2) + 0.55 * (1 - edge) + 0.20 * saturate(foot * 4 - 3);
-                    half cover = saturate((body - need) * 7);
+                    half4 n = Noise(float2(u.x * 0.42, u.y * 0.050 + foot * 0.13) + seed * 5.3), m = Noise(float2(u.x * 1.35, u.y * 0.42 + foot * 0.45) + seed * 2.1);
+                    half body = n.r * 0.48 + m.g * 0.52, lace = m.b * 0.6 + n.a * 0.4, edge = saturate(i.color.b * 2.6);
+                    half need = 0.08 + 0.46 * age + 0.62 * saturate(1 - foot * 2.4) + 0.55 * (1 - edge) + 0.95 * saturate(foot * 3.4 - 2.4);     // it melts into the sea at its foot
+                    half cover = saturate((body - need) * 3.6) * saturate(foot * 3.6 + 0.12);     // the lip is hardly there: it ends in drops, not in a sharp edge like ice
                     half white = saturate(0.30 + (body - need) * -1.2 + lace * 1.15 + age * 0.35 - foot * 0.25);
                     half facing = abs(dot(i.axis.xyz, _MainLightPosition.xyz));
-                    half3 foam = half3(0.88, 0.93, 0.95) * (sky * 0.80 + sun * (0.26 + 0.34 * facing + 0.9 * forward));
+                    half3 bolt = _ChumFlash.w > 0.01 ? ChumFlashOn(i.axis.xyz * (dot(i.axis.xyz, _ChumFlash.xyz) < 0 ? -1 : 1), V) * (0.05 + 0.65 * lace * lace) : 0;
+                    half3 foam = half3(0.88, 0.93, 0.95) * (bolt + sky * 0.80 + sun * (0.26 + 0.34 * facing + 0.9 * forward));
                     half3 clear = half3(0.42, 0.72, 0.74) * (sky * 0.55 + sun * (0.10 + 0.9 * forward));
                     half a = cover * lerp(0.42, 0.93, white) * i.color.a * fade;
                     c = half4(lerp(clear, foam, white) * a, a);

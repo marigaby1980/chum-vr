@@ -87,10 +87,11 @@ half3 ChumRainRings(float2 xz)
     half3 sum = 0;
     for (int k = 0; k < 2; k++)
     {
-        float2 p = xz * (k == 0 ? 3.1 : 4.7) + k * 17.3, cell = floor(p);
+        float2 p = xz * (k == 0 ? 6.3 : 9.4) + k * 17.3, cell = floor(p);
         float h = ChumHash(cell + k * 31), beat = CHUM_TIME * (1.6 + 0.7 * h) + h * 9, turn = floor(beat), t = beat - turn;
         float2 v = p - cell - 0.3 - 0.4 * float2(ChumHash(cell + turn * 1.7), ChumHash(cell - turn * 2.3));
-        float r = length(v), wave = exp(-pow((r - t * 0.30) * 24, 2)) * (1 - t);
+        float r = length(v), wave = exp(-pow((r - t * 0.30) * 18, 2)) * ChumSq(1 - t);
+        wave *= saturate(0.35 + 1.1 * dot(v / max(r, 0.01), float2(cos(h * 40), sin(h * 40))));     // a drop falls aslant: part of a ring, never a hoop
         sum += half3(v / max(r, 0.01) * wave, wave * 0.35 + exp(-r * r * 700) * saturate(1 - t * 5));
     }
     return sum;

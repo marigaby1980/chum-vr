@@ -47,10 +47,10 @@ Shader "Chum/Rain"
                     float2 at = (frac(seed.xz + (wind * 0.45 * CHUM_TIME - eye.xz) / box) - 0.5) * box + eye.xz;
                     float pinch, lost; ChumWaveNormal(at, 1, 0, pinch, lost);
                     half torn = smoothstep(0.20, 0.46, pinch);
-                    P = float3(at.x, ChumWaterHeight(at) + 0.05 + (0.15 + 0.5 * seed.y) * torn, at.y);
-                    up = normalize(float3(_ChumWind.x, 0.22, _ChumWind.y)); side = normalize(cross(up, eye - P));
-                    size = float2(0.10 + 0.12 * seed.y, 0.55 + 0.75 * i.color.a) * (0.5 + 0.5 * torn);
-                    count = 0; show = torn * amount * saturate(distance(at, eye.xz) * 0.5 - 0.9) * saturate((box * 0.5 - distance(at, eye.xz)) * 0.3); alpha = 0.50;
+                    P = float3(at.x, ChumWaterHeight(at) + 0.02 + 0.14 * seed.y * torn, at.y);
+                    up = normalize(float3(_ChumWind.x, 0.10, _ChumWind.y)); side = normalize(cross(up, eye - P));
+                    size = float2(0.030 + 0.045 * seed.y, 0.7 + 1.0 * i.color.a) * (0.5 + 0.5 * torn); P += up * (size.y * 0.8);     // thin, and all of it downwind of the lip it is torn from
+                    count = 0; show = torn * amount * saturate(distance(at, eye.xz) * 0.5 - 0.9) * saturate((box * 0.5 - distance(at, eye.xz)) * 0.3); alpha = 0.42;
                 }
                 float3 at3 = P;
                 P += (side * (i.a.x * size.x) + up * (i.a.y * size.y)) * step(0.001, show);
@@ -79,7 +79,7 @@ Shader "Chum/Rain"
                 else
                 {
                     // Torn water, not balls of mist: flecks that thin out towards the ends.
-                    half fleck = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, i.uv.xy * float2(0.30, 0.55) + i.uv.w * 13).g;
+                    half fleck = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, i.uv.xy * float2(0.16, 0.95) + i.uv.w * 13).g;
                     a = saturate(1 - dot(i.uv.xy, i.uv.xy)); a *= a * saturate(puff * 2.2 - 0.65) * saturate(fleck * 3.4 - 1.35);
                 }
                 a *= i.color.a;

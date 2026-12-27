@@ -5,7 +5,7 @@ namespace Chum.Presentation
 {
     /// <summary>
     /// Blood under water. A wound pours out strands: dark cords that the jet carries off, that a slow turbulence curls and widens, and
-    /// that thin out until nothing is left. A few dense billows sit where they begin. Drawn by Chum/Fx as strips, so a strand
+    /// that thin out until nothing is left. A few dense billows sit where they begin. Drawn by Chum/Ink as strips, so a strand
     /// covers only the pixels it is seen on.
     /// </summary>
     public sealed class BloodInk
@@ -43,7 +43,7 @@ namespace Chum.Presentation
         public void Burst(Vector3 at, Vector3 dir, float spread, int count, float speed, float width, float feed, float life)
         {
             for (int i = 0; i < count; i++) Pour(at + Ball() * (width * 1.5f), (dir + Ball() * spread) * (speed * (0.25f + 0.75f * R())), width * (0.45f + 0.9f * R()), feed * (0.5f + R()), life * (0.7f + 0.6f * R()));
-            for (int i = 0; i < 1 + count / 3; i++) Puff(at + Ball() * (width * 3.5f), (dir * 0.35f + Ball() * 0.45f) * speed, width * (4 + 5 * R()), life * 0.8f, 0.8f);
+            for (int i = 0; i < 1 + count / 4; i++) Puff(at + Ball() * (width * 3.5f), (dir * 0.35f + Ball() * 0.45f) * speed, width * (4 + 5 * R()), life * 0.8f, 0.95f);
         }
 
         public void Puff(Vector3 at, Vector3 v, float size, float life, float ink)
@@ -107,7 +107,7 @@ namespace Chum.Presentation
 
         static Vector3 Curve(in Vector3 a, in Vector3 b, in Vector3 c, in Vector3 d, float t) => 0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * (t * t) + (3 * b - a - 3 * c + d) * (t * t * t));
 
-        /// <summary>Adds the billows and strands to a mesh for Chum/Fx, billows first.</summary>
+        /// <summary>Adds the billows and strands to a mesh for Chum/Ink, billows first.</summary>
         public void Build(Quads into)
         {
             for (int i = 0; i < billowCount; i++)
@@ -117,15 +117,15 @@ namespace Chum.Presentation
             }
             for (int s = 0; s < strandCount; s++)
             {
-                ref var k = ref strands[s]; int first = s * Points, n = k.Count; if (n < 2) continue; float end = MathF.Min(1, (k.Feed + k.Life - k.Age) * 0.8f);
+                ref var k = ref strands[s]; int first = s * Points, n = k.Count; if (n < 2) continue; float end = MathF.Min(1, (k.Feed + k.Life - k.Age) * 0.8f); if (k.Age > k.Feed) { float gone = (k.Age - k.Feed) / k.Life; end *= (1 - gone) * (1 - gone); }     // cut off from its wound it melts, it does not drift about as a spindle
                 Vector3 p0 = default, t0 = default; Vector4 c0 = default; float w0 = 0, y0 = 0; bool any = false; int steps = (n - 1) * smooth;
                 for (int j = 0; j <= steps; j++)
                 {
                     int i = Math.Min(j / smooth, n - 2); float u = j / (float)smooth - i; ref var a = ref beads[first + i]; ref var b = ref beads[first + i + 1];
                     ref var before = ref beads[first + Math.Max(i - 1, 0)]; ref var after = ref beads[first + Math.Min(i + 2, n - 1)];
                     var p = Curve(before.At, a.At, b.At, after.At, u); var ahead = Vector3.Lerp(b.At - before.At, after.At - a.At, u); float l = ahead.Length(); var t = l > 1e-5f ? ahead / l : Vector3.UnitY;
-                    float age = a.Age + (b.Age - a.Age) * u, y = a.Along + (b.Along - a.Along) * u, thin = age / (0.7f + age), tail = MathF.Min(1, (steps - j) / (4f * smooth)), head = k.Owner != 0 || k.Age > k.Feed ? MathF.Min(1, j / (2f * smooth)) : 1;
-                    float w = k.Width * (0.40f + 2.3f * age) * (0.35f + 0.65f * tail) * (0.3f + 0.7f * head); var c = new Vector4(1 - thin, 0, 0, k.Strength * end * tail * (0.15f + 0.85f * head) * (1 - 0.78f * thin));
+                    float age = a.Age + (b.Age - a.Age) * u, y = a.Along + (b.Along - a.Along) * u, thin = age / (0.7f + age), tail = MathF.Min(1, (steps - j) / (7f * smooth)), head = k.Owner != 0 || k.Age > k.Feed ? MathF.Min(1, j / (3f * smooth)) : 1;
+                    float w = k.Width * (0.40f + 2.3f * age) * (0.35f + 0.65f * tail) * (0.3f + 0.7f * head); var c = new Vector4(1 - thin, 0, 0, k.Strength * end * tail * (0.4f + 0.6f * tail) * (0.15f + 0.85f * head) * (1 - 0.78f * thin));
                     if (any) into.Strip(p0, t0, w0, y0, c0, p, t, w, y, c, k.Seed, (float)ParticleLook.Ribbon);
                     p0 = p; t0 = t; w0 = w; y0 = y; c0 = c; any = true;
                 }

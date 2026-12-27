@@ -104,11 +104,11 @@ namespace Chum.Presentation
             }
             for (int i = 0; i < fx.RingCount; i++)
             {
-                var g = fx.Rings[i]; float t = g.Age / g.Life, outer = g.Size * (0.9f + 2.6f * MathF.Sqrt(t)), inner = outer * (0.15f + 0.65f * t), amount = (1 - t) * 0.98f; const int n = 30;
+                var g = fx.Rings[i]; float t = g.Age / g.Life, outer = g.Size * (0.9f + 2.6f * MathF.Sqrt(t)), inner = outer * (0.15f + 0.65f * t), amount = (1 - t) * 0.90f; const int n = 30;
                 if (!Room((n + 1) * 3)) break;
                 for (int k = 0; k <= n; k++)
                 {
-                    float a = k * 2 * MathF.PI / n; var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                    float a = k * 2 * MathF.PI / n; var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * (1 + 0.17f * MathF.Sin(3 * a + g.At.X) + 0.12f * MathF.Sin(7 * a + g.At.Z) + 0.08f * MathF.Sin(11 * a));
                     int v = V(g.At + o * inner, 0.03f, amount * (1 - t * 0.5f)); V(g.At + o * (inner + (outer - inner) * 0.5f), 0.25f, amount); V(g.At + o * outer, 1, amount);
                     if (k > 0) { Mesh.Quad(v - 3, v, v + 1, v - 2); Mesh.Quad(v - 2, v + 1, v + 2, v - 1); }
                 }

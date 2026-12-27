@@ -30,5 +30,12 @@ namespace Chum.Presentation
         /// <summary>A carcass that has been cut up completely is only ribs.</summary>
         public static bool OnlyRibs(in CreatureLook look) => look.Strip > 0.99f;
         public static string Ribs(string model) => "carcass_ribs_" + model;
+
+        /// <summary>From death until only ribs are left another model lies there: same bones, but it sags and has real openings. One node per butcher stage.</summary>
+        public static bool IsCarcass(in CreatureLook look) => look.Strip > 0.01f && !OnlyRibs(look);
+        public static string Carcass(string model) => "carcass_cut_" + model;
+        static readonly string[] stages = { "cut0", "cut1", "cut2", "cut3" };
+        public static int Stage(in CreatureLook look) => System.Math.Clamp((int)(look.Strip * 4 + 0.05f), 0, 3);
+        public static bool ShowsCut(string node, int stage) => node == "rest" || node == stages[stage];
     }
 }

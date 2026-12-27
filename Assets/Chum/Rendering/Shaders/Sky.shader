@@ -60,6 +60,14 @@ Shader "Chum/Sky"
             /// Straight pieces between random points, which is what lightning is made of. Returns place and slope.
             float2 Zig(float y, float f, float seed) { float u = y * f, c = floor(u), a = ChumHash(float2(c, seed)), b = ChumHash(float2(c + 1, seed)); return float2(lerp(a, b, u - c) - 0.5, (b - a) * f); }
 
+            /// Where the trunk (k = 0) or one of its arms is at a height. An arm leaves the trunk where the trunk is and only then goes its own way.
+            float Path(float y, float seed, int k, float t, float lean)
+            {
+                float fine = Zig(y, 47, seed + 7).x;
+                if (k > 0) fine = lerp(fine, Zig(y, 47, seed + 7 + k).x, saturate(t * 14));
+                return Zig(y, 4.3, seed).x * 0.26 + Zig(y, 13, seed + 3).x * 0.075 + fine * 0.018 + lean * max(t, 0);
+            }
+
             /// The strike itself: one solid jagged path out of the glowing cloud down to the sea, with arms that leave it. x core, y glow.
             half2 Strike(float3 d)
             {
@@ -75,13 +83,15 @@ Shader "Chum/Sky"
                     float top = k == 0 ? 0.80 : 0.50 - 0.095 * k, foot = k == 0 ? -0.05 : top - 0.10 - 0.05 * ChumHash(float2(seed, k)), t = top - y;
                     if (t < 0 || y < foot) continue;
                     float lean = k == 0 ? 0 : (k & 1) ? 0.95 : -0.80;
-                    float2 path = way + Zig(y, 47, seed + 7 + k) * 0.018 + float2(lean * t, -lean);
+                    float2 path = float2(Path(y, seed, k, t, lean), way.y + Zig(y, 47, seed + 7 + k).y * 0.018 - lean);
                     // Measured across the path, not along the horizon: the line keeps its width where it runs level.
                     float off = abs(x - path.x) / sqrt(1 + path.y * path.y);
                     half thin = k == 0 ? 1 : 0.62 * saturate(1.25 - t / (top - foot)), born = k == 0 ? smoothstep(0.62, 0.44, y) : 1;
                     float wide = 0.0034 * thin + 0.0004;
+                    // Close to the line the true distance to it, so that its joints are round.
+                    if (off < 0.02) { off = abs(x - path.x); for (int j = 1; j < 4; j++) { float h = wide * 0.55 * j; off = min(off, min(length(float2(x - Path(y + h, seed, k, t - h, lean), h)), length(float2(x - Path(y - h, seed, k, t + h, lean), h)))); } }
                     light.x += smoothstep(wide * 1.5, wide * 0.75, off) * thin * born;
-                    light.y += (0.42 * exp(-off * 60) + 0.13 * exp(-off * 13)) * thin * (0.35 + 0.65 * born) * saturate(t * 6);
+                    light.y += (0.60 * exp(-off * 170) + 0.42 * exp(-off * 60) + 0.13 * exp(-off * 13)) * thin * (0.35 + 0.65 * born) * saturate(t * 6);
                 }
                 return light;
             }
@@ -137,11 +147,19 @@ Shader "Chum/Sky"
                         c = lerp(c, c + face * 1.55, disc * show);
                         c += half3(0.42, 0.55, 0.78) * (show * (0.10 * exp(-am * 13) + 0.05 * exp(-am * 3.5))) * _ChumTime.w;
                     }
+                    // The panorama of clouds is coarser than the screen: two small noises fray its smooth rims into billows and shreds. Little puffs
+                    // that float alone are left out; a coarse mip of the panorama knows how much cloud there is round about.
+                    float2 q = d.xz / (d.y + 0.35);
+                    half3 rag = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 0.9 + _ChumCloudShape.w, 0).rgb - 0.5;
                     #if defined(CHUM_QUEST)
-                    half4 cloud = ChumCloudLayer(d, 0);
+                    half3 shred = rag.gbr;
                     #else
-                    half4 cloud = ChumCloudLayer(d, 0);
+                    half3 shred = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 3.7, 0).rgb - 0.5;
                     #endif
+                    half4 cloud = ChumCloudLayer(normalize(d + float3(rag) * 0.030 + float3(shred) * 0.013), 0);
+                    half much = 1 - ChumCloudLayer(d, 5).a, rim = cloud.a * (1 - cloud.a) * 4;
+                    half bite = saturate(rim * (0.55 + shred.g * 2.6 + rag.r * 1.4)) * 0.75;
+                    cloud = lerp(half4(0, 0, 0, 1), cloud, smoothstep(0.10, 0.34, much) * (1 - bite));
                     half silver = exp(-ang * 5) * saturate(cloud.a * (1 - cloud.a) * 4);
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
                     if (_ChumFlash.w > 0.01) { half2 bolt = Strike(d); c += ChumFlashGlow(d) + _ChumFlash.w * (half3(0.86, 0.92, 1.1) * bolt.x * 9 + half3(0.42, 0.60, 1.25) * bolt.y); }

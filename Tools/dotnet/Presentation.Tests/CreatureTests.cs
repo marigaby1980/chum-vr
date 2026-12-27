@@ -55,6 +55,14 @@ public class CreatureTests
     }
 
     [Fact]
+    public void WhoeverWashesAshoreAgainIsCleanAndDripping()
+    {
+        var a = CreatureAnimators.Ape(Skeleton("ape")); var w = new WorldState(); double t = 0; var p = Player(new Random(3), .6f); void Go(LifeState life, float health, float seconds) { if (p.Life != life) p.LifeChangedAt = t; p.Life = life; p.Health = health; for (float s = 0; s < seconds; s += 1 / 72f) a.Update(p, w, t += 1 / 72.0, 1 / 72f, true); }
+        Go(LifeState.Alive, 100, 1); Assert.InRange(a.Look.BloodCoat, 0, .05f); Go(LifeState.Dying, 0, 4); Assert.True(a.Look.BloodCoat > .5f, "dying is a bloody business"); Go(LifeState.Dead, 0, 3);
+        Go(LifeState.Alive, 100, .1f); Assert.InRange(a.Look.BloodCoat, 0, .05f); Assert.True(a.Look.Wetness > .5f, "straight out of the sea, and dry");
+    }
+
+    [Fact]
     public void ArmsKeepTheirLengthUntilTheyMustStretch()
     {
         var a = CreatureAnimators.Ape(Skeleton("ape")); var w = new WorldState(); var s = a.Skeleton; int u = s.Find("upperarm_l"), f = s.Find("forearm_l"), h = s.Find("hand_l"); float L1 = Vector3.Distance(s.BindPosition[u], s.BindPosition[f]), L2 = Vector3.Distance(s.BindPosition[f], s.BindPosition[h]);
@@ -62,9 +70,37 @@ public class CreatureTests
         for (int i = 0; i <= 40; i++)
         {
             float x = .2f + i * .03f; p.Pose = new PlayerPose { Head = new Vector3(0, 60, 0), HeadRot = Quaternion.Identity, HandLRot = Quaternion.Identity, HandRRot = Quaternion.Identity, HandL = new Vector3(-.14f - x * .7f, 59.8f, x * .7f), HandR = new Vector3(.3f, 59.6f, .3f) }; for (int k = 0; k < 30; k++) a.Update(p, w, i + k / 72.0, 1 / 72f, false);
-            // the forearm turns about the outer side of the elbow, so its bone starts up to 6 cm from where the upper arm ends
-            Vector3 elbow = World(a, u, s.BindPosition[f]), start = World(a, f, s.BindPosition[f]), wrist = World(a, h, s.BindPosition[h]); float gap = Vector3.Distance(elbow, start); Assert.True(gap < .0605f || x > .72f, $"the elbow comes apart at {x}: {gap}"); Assert.True(MathF.Abs(Vector3.Distance(start, wrist) - L2) < .001f || x > .72f, $"stretched at {x}"); Assert.True(Vector3.Distance(World(a, u, s.BindPosition[u]), wrist) < L1 + L2 + .001f || x > .72f, $"too long at {x}");
+            float l = Vector3.Distance(a.Pose[u].Position, a.Pose[f].Position) + Vector3.Distance(a.Pose[f].Position, a.Pose[h].Position); Assert.True(l < L1 + L2 + .001f || x > .72f, $"stretched at {x}"); Assert.True(l > L1 + L2 - .001f, $"shrank at {x}");
         }
+    }
+
+    /// <summary>
+    /// Both palms are led along straight lines through everything an arm can reach, in the air and over a deck. In front of the shoulders the
+    /// upper arm hangs well below them wherever the length of the bones allows it, nowhere does the elbow jump, and it stays off the ground.
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void ElbowsHangBelowTheShouldersWhereverTheHandsGo(bool deck)
+    {
+        var a = CreatureAnimators.Ape(Skeleton("ape")); var s = a.Skeleton; int u = s.Find("upperarm_l"), f = s.Find("forearm_l"), h = s.Find("hand_l"), c = s.Find("chest"); var w = new WorldState(); double now = 0; int seen = 0, high = 0, still = 0; float worst = -90, jump = 0, low = 9, inward = 9; Vector3 at = default, from = default, under = default;
+        if (deck) { w.Rafts[1] = new RaftState { Id = 1, Position = new Vector3(0, 59.42f, 0) }; for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) w.Rafts[1].Cells[new CellCoord(x, z)] = new RaftCell { Kind = CellKind.PlankDeck, Health01 = 1 }; }
+        PlayerState Reach(Vector3 head, Vector3 right) => new PlayerState { Id = 1, Pose = new PlayerPose { Head = head, HeadRot = Quaternion.Identity, HandL = head + right * new Vector3(-1, 1, 1), HandR = head + right, HandLRot = Quaternion.Identity, HandRRot = Quaternion.Identity } };
+        Vector3 head = new Vector3(0, 60, 0), away = new Vector3(50, 60, 0), rest = new Vector3(.25f, -.4f, .2f); a.Update(Reach(head, rest), w, now, 1 / 72f, false); var shoulder = (World(a, u, s.BindPosition[u]) - head) * new Vector3(-1, 1, 1); // the right one
+        for (int axis = 0; axis < 3; axis++) for (float p = -.9f; p < .9f; p += .1f) for (float q = -.9f; q < .9f; q += .1f)
+        {
+            Vector3 last = default; bool on = false; now += 1; a.Update(Reach(away, rest), w, now, 1 / 72f, false); // elsewhere: the next line starts afresh
+            for (float t = -.9f; t < .9f; t += 1 / 72f)
+            {
+                var o = axis == 0 ? new Vector3(t, p, q) : axis == 1 ? new Vector3(p, t, q) : new Vector3(p, q, t); var hand = head + shoulder + o; // from the shoulder; mirrored for the left
+                bool body = MathF.Abs(o.X + .14f) < .17f && o.Y > -.40f && o.Y < .34f && o.Z > -.18f && o.Z < .20f; if (o.Length() is < .18f or > .80f || o.X < -.34f || o.Z < -.12f || body || deck && hand.Y < 59.45f) { on = false; continue; }
+                now += 1 / 72.0; a.Update(Reach(head, hand - head), w, now, 1 / 72f, false);
+                Vector3 S = World(a, u, s.BindPosition[u]), E = World(a, f, s.BindPosition[f]), W = World(a, h, s.BindPosition[h]); if (on) { float d = Vector3.Distance(E, last); if (d > jump) { jump = d; from = o; } } still = on ? still + 1 : 0; last = E; on = true; if (still >= 12 && E.Y - 59.42f < low) { low = E.Y - 59.42f; under = o; }
+                float up = MathF.Asin((E.Y - S.Y) / Vector3.Distance(E, S)) * 180 / MathF.PI, l = Vector3.Distance(S, W), lowest = MathF.Asin((W.Y - S.Y) / l) * 180 / MathF.PI - MathF.Acos(Math.Clamp((.16f + l * l - .1444f) / (.8f * l), -1, 1)) * 180 / MathF.PI;
+                if (still < 12 || W.Z < S.Z - .10f) continue; // let it settle when it comes out of the body or into reach; behind the back no rule can be smooth
+                if (lowest < -34) { seen++; if (up > -22) high++; if (up > worst) { worst = up; at = o; } } if (o.X > 0) inward = MathF.Min(inward, S.X - E.X);
+            }
+        }
+        log.WriteLine($"{seen} places, elbow too high in {100f * high / seen:0.00} % (worst {worst:0} degrees for a hand at {at}), moves {jump * 100:0.0} cm a frame at most (at {from}), lowest {low * 100:0} cm over the deck (at {under}), inward {-inward * 100:0} cm");
+        Assert.True(high < seen * .02f, $"{high} of {seen}"); Assert.True(worst < -8, $"{worst} at {at}"); Assert.True(jump < .075f, $"{jump} at {from}"); if (deck) Assert.True(low > .045f, $"{low}");
     }
 
     [Fact]

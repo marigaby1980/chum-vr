@@ -55,3 +55,6 @@ Unity's build service has opened this project (Android, 6000.3.31f1). All C# com
 - In a headset each eye's picture has its own centre, so the same screen position is another direction for each eye. Anything drawn straight onto the screen has to be placed by direction, as in `Visor.shader`.
 - After a jump in time or weather nothing may still be based on the last frame's light (`WorldLook.cs`), or a night photo gets day clouds.
 - The build service cuts log lines at about 2,450 characters. The report of the build is not cut: `Tools/cloud/pictures.py` reads that one.
+- A photo's shadows lie where the hands are, not where the body seems to be: before calling something "floating", measure it (`WorldGen.Height`).
+- Static fields start in the order they are written. A list that is filled from another list further down finds it empty, and the game dies before its first picture.
+- Copying a whole file back over the shared tree undoes what others did to it in the meantime. Change your lines in the file as it is now.

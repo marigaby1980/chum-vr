@@ -26,7 +26,7 @@ namespace Chum.Presentation
     // Render data. GoreSim fills these arrays every frame; Unity and the preview renderer both just draw them.
 
     public struct Droplet { public Vector3 Position, Velocity; public float Size, Age01, Darkness; }
-    public struct Chunk { public int Mesh; /* index into GoreMeshes.Names */ public Vector3 Position; public Quaternion Rotation; public float Scale, Blood; public uint Tint; }
+    public struct Chunk { public int Mesh; /* index into GoreMeshes.Names */ public Vector3 Position; public Quaternion Rotation; public float Scale, Blood, Crush; /* 1 = flattened by a bite */ public uint Tint; }
     public struct Splat { public Vector3 Position, Normal; public int RaftId; public float Size, Spin, Wetness; public byte Shape; }
     public struct GutRope { public int First, Count; public float Radius; } // slice of GoreSim.GutPoints
     public struct BloodCloud { public Vector3 Position; public float Radius, Density; } // tints the water; read by the ocean and fog shaders

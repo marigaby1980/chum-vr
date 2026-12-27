@@ -45,7 +45,7 @@ Varyings OceanVert(Attributes i)
 struct Ripple { float2 slope; float lost; };
 
 /// Wind ripples in three sizes. What a mip level has averaged away comes back as roughness, so glitter widens with distance.
-Ripple ChumRipples(float2 xz, float strength)
+Ripple ChumRipples(float2 xz, float strength, float footprint)
 {
     float2 w = _ChumWind.xy, side = float2(w.y, -w.x), p = float2(dot(xz, side), dot(xz, w));
     float t = CHUM_TIME;
@@ -60,11 +60,13 @@ Ripple ChumRipples(float2 xz, float strength)
     const float3 kind[3] = { float3(1 / 6.0, 0.34, 0.62), float3(1 / 19.0, 0.66, 0.60), float3(1 / 2.3, 0.23, 0.42) }; // scale, speed, weight
     for (int i = 0; i < layers; i++)
     {
+        // The smallest are gone by the time they would be no more than a pixel of glitter.
+        float near = i == 2 ? saturate(1.5 - footprint * 22) : 1;
         float2 lean = i == 0 ? float2(0.94, 0.34) : i == 1 ? float2(0.97, -0.24) : float2(0.88, -0.47);
         float2 q = float2(p.x * lean.x - p.y * lean.y, p.x * lean.y + p.y * lean.x) * kind[i].x;
         // A little blurred on purpose: ripples as small as a pixel break the mirror into dashes that crawl in a headset.
         half4 s = SAMPLE_TEXTURE2D_BIAS(_ChumRipples, sampler_TrilinearRepeat_Aniso8, q - float2(0.03 * i, kind[i].y * kind[i].x) * t, 0.9);
-        float2 g = (s.rg * 2 - 1) * 0.8 * kind[i].z;
+        float2 g = (s.rg * 2 - 1) * (0.8 * kind[i].z * near);
         g = float2(g.x * lean.x + g.y * lean.y, -g.x * lean.y + g.y * lean.x);
         r.slope += side * g.x + w * g.y;
         r.lost += max(ChumSq(s.b * kind[i].z) - dot(g, g), 0);
@@ -104,13 +106,18 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     float pinch, lost;
     float footprint = max(length(ddx(i.rest)), length(ddy(i.rest)));
     float3 big = ChumWaveNormal(i.rest, shore, footprint, pinch, lost);
-    Ripple r = ChumRipples(i.rest, _ChumRipple.x * lerp(0.45, 1, saturate(depth * 0.35)));
+    Ripple r = ChumRipples(i.rest, _ChumRipple.x * lerp(0.45, 1, saturate(depth * 0.35)), footprint);
     float3 N = normalize(big + float3(-r.slope.x, 0, -r.slope.y));
     float variance = lost + r.lost + 0.0012;
 
     float3 L = _MainLightPosition.xyz;
     half3 sun = _MainLightColor.rgb;
-    half shade = ChumShadow(P);
+    // The edge of a shadow frays on ripples. Two looks half a step apart: a sail's shadow would otherwise cut the sun's road like a ruler.
+    float3 fray = float3(r.slope.x, 0, r.slope.y) * 2.2 + big * float3(1.5, 0, 1.5);
+    half shade = ChumShadow(P + fray);
+#if defined(CHUM_DESKTOP)
+    shade = 0.5 * (shade + ChumShadow(P - fray.zyx * float3(1, 0, -1)));
+#endif
     half3 day = ChumAmbient(half3(0, 1, 0));
 
     half3 through, add;
@@ -150,24 +157,29 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     // ---------------------------------------------------- from above
     half storm = _ChumTime.z, rain = saturate(storm * 2.5 - 1.25) * saturate(1.3 - dist * 0.10), splash = 0;
     if (rain > 0.01) { half3 ring = ChumRainRings(P.xz); N = normalize(N + float3(ring.x, 0, ring.y) * (0.50 * rain)); splash = ring.z * rain; }
-    if (dot(N, V) < 0.03) N = normalize(N + V * (0.03 - dot(N, V)));
+    // Faces that would turn away from the eye are eased round, never clamped: a hard limit draws a thin line round every fleck of sky.
+    float turned = dot(N, V); N = normalize(N + V * (0.5 * (sqrt(turned * turned + 0.012) - turned)));
     // Ripples too small for the texture blur what the sea mirrors, near by as well as far away: one sea, not two.
     float nv = saturate(dot(N, V)), rough = sqrt(variance + 0.0050 + 0.022 * storm);
     // Rough water mirrors less at a glance than a flat sheet would (Bruneton 2010).
-    half fresnel = 0.02 + 0.98 * pow(1 - nv, 5 * exp(-2.69 * rough)) / (1 + 22.7 * pow(rough, 1.5));
+    // Close to the eye the swell under it is left out of this: seen from just above the water one side of every small wave would be
+    // dark glass and the other milk, with an edge between them that looks like the border of two seas. The milk sets in over four metres.
+    float open = smoothstep(0.5, 6.0, dist), seen01 = lerp(saturate(dot(normalize(N - big * float3(0.8, 0, 0.8) * (1 - open)), V)), nv, open);
+    half fresnel = 0.02 + 0.98 * pow(1 - seen01, 5 * exp(-2.69 * rough)) / (1 + 22.7 * pow(rough, 1.5)) * (0.32 + 0.68 * open);
 
     // We mostly see the faces that lean towards us, and those mirror the sky higher up: that is why the sea is darker than the horizon.
     float3 R = reflect(I, N);
-    R.y = abs(R.y) + rough * 1.25 * saturate(1 - nv * 2);
+    R.y = sqrt(R.y * R.y + 0.004 + rough * rough * 0.5) + rough * 1.25 * saturate(1 - nv * 2);
     R = normalize(R);
     half3 mirror = ChumHeaven(R, saturate(rough * 7) * 3.5 + 1.8);
-    mirror = lerp(mirror, ChumSkyColor(float3(R.x, max(R.y, 0.40), R.z)), 0.50 * saturate(1.35 - dist * 0.20)) + ChumFlashGlow(R);
+    mirror = lerp(mirror, day * 0.8, 0.50 * saturate(1.35 - dist * 0.20)) + ChumFlashGlow(R);
 
     // The sun's road: every ripple that happens to face half way.
     float3 H = normalize(L + V);
-    float nh = saturate(dot(N, H)), alpha2 = max(variance * 1.7, 0.00045), dd = nh * nh * (alpha2 - 1) + 1;
+    float nh = saturate(dot(N, H)), alpha2 = max(variance * 1.7, 0.00045), c2 = max(nh * nh, 1e-3);
     float vis = 0.25 / max(nv * saturate(dot(N, L)) + 0.08, 0.08);
-    half glint = min(alpha2 * INV_PI / (dd * dd) * vis, 900) * (0.02 + 0.98 * pow(1 - saturate(dot(V, H)), 5)) * saturate(dot(N, L) * 8);
+    // Slopes of a real sea are spread like a bell (Cox and Munk). A curve with long tails would lay a grey veil over all the water on the sunny side.
+    half glint = min(exp((c2 - 1) / (c2 * alpha2)) * INV_PI / (alpha2 * c2 * c2) * vis, 900) * (0.02 + 0.98 * pow(1 - saturate(dot(V, H)), 5)) * saturate(dot(N, L) * 8);
     half3 road = sun * (glint * shade);
     road /= 1 + 0.10 * ChumLum(road);                           // bright, but never a flood
     if (_ChumFlash.w > 0.01)
@@ -206,7 +218,7 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     float out_ = -ground.y;                                     // metres to the waterline
     float set = frac(out_ * -0.085 + noise.r * 0.9 - CHUM_TIME * 0.045 * -1);
     float edge = exp(-depth * 11) * 1.05;
-    float roll = pow(set, 5) * smoothstep(15, 1.5, out_) * smoothstep(0.0, 0.35, shore - 0.05) * saturate(1.5 - depth * 0.55);
+    float roll = pow(set, 5) * smoothstep(15, 1.5, out_) * smoothstep(0.10, 0.40, depth) * saturate(1.5 - depth * 0.55) * smoothstep(0.36, 0.50, noise.g);
     float wall = exp(-max(out_, 0) * 0.75) * saturate(depth * 0.6 - 0.4) * (0.55 + 0.45 * sin(CHUM_TIME * 0.9 + noise.g * 9));
     // Breaking crests: thick at the lip, a torn net behind it, and in a storm long streaks that the wind draws down the backs of the waves.
     float white = smoothstep(_ChumRipple.y + 0.05 * storm, _ChumRipple.y + 0.41, pinch + (noise.r - 0.5) * 0.24) * (0.25 + 0.80 * _ChumRipple.z) * shore;
@@ -216,7 +228,7 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
         white = max(white, _ChumRipple.z * saturate(torn * 1.5 - 0.60 + pinch * 1.0) * 0.52 * shore);
     }
     float amount = saturate(max(max(edge, roll * 0.95) * _Foam.y, max(wall * _Foam.y, white * _Foam.x)));
-    half foam = amount > 0.01 ? ChumFoamCover(P.xz, amount, warp) * saturate(depth * 30) : 0;
+    half foam = amount > 0.01 ? ChumFoamCover(P.xz, amount, warp) * saturate(depth * 90) : 0;
     foam = max(foam * saturate(1.25 - dist * 0.0012), saturate(splash * 0.55));
 
     half3 dry = 0.86 * (sun * saturate(dot(big, L) * 0.8 + 0.2) * shade + day * (1 + 0.5 * storm) + ChumFlashOn(big, V) * 0.32) * (0.70 + 0.36 * noise.b);
@@ -226,18 +238,33 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     ChumMedium(P, P.y - 1e-3, through, add);
 #if defined(CHUM_DESKTOP)
     float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
-    // Water shifts a thing by a quarter of what lies between it and the surface: your own hand just under it moves by a finger's
-    // width, never by a hand's, and nothing that stands in the air next to the water is smeared across it.
-    float far = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams), between = clamp(far - i.positionCS.w, 0, 1.2);
-    float2 bend = mul((float3x3)UNITY_MATRIX_V, N - big * 0.4 - float3(0, 0.6, 0)).xy * (0.16 * between / max(far, 0.25)) * float2(1, _ScreenParams.x / _ScreenParams.y);
+    // Water shifts a thing by a quarter of its depth, not of the way the eye looks through to reach it: a jaw just under the surface,
+    // seen from just above, keeps its teeth. Nothing that stands in the air next to the water is smeared across it.
+    float plain = SampleSceneDepth(uv), far = LinearEyeDepth(plain, _ZBufferParams), sunk = clamp((far - i.positionCS.w) * saturate(0.06 - I.y * 1.1), 0, 1.2);
+    float2 bend = mul((float3x3)UNITY_MATRIX_V, N - big * 0.4 - float3(0, 0.6, 0)).xy * (0.16 * sunk / max(far, 0.25)) * float2(1, _ScreenParams.x / _ScreenParams.y);
     float2 bent = clamp(uv + clamp(bend, -0.022, 0.022), 0.001, 0.999);
-    if (LinearEyeDepth(SampleSceneDepth(bent), _ZBufferParams) < i.positionCS.w) bent = uv;
-    c = lerp(c + SampleSceneColor(bent) * (passing / max(through, 0.05)), dry, foam);
+    float raw = SampleSceneDepth(bent);
+    if (LinearEyeDepth(raw, _ZBufferParams) < i.positionCS.w) { bent = uv; raw = plain; }
+    half3 seen = SampleSceneColor(bent);
+    // Whatever lies under water brings its own murk along. What stands in the air behind a swell does not, and neither does the sky:
+    // the water between hides them, or the swell would be a pane of glass with a second horizon in it.
+    float reach = dist * LinearEyeDepth(raw, _ZBufferParams) / i.positionCS.w, extra = max(reach - dist - max(-I.y, 0) * (reach - dist) * 1.5, 0);
+    float3 Q = _WorldSpaceCameraPos + I * reach;
+    float sunkBy = ChumWaveOffset(Q.xz, shore, 0).y - Q.y; half air = smoothstep(0.0, 0.15, -sunkBy), high = saturate(_WorldSpaceCameraPos.y - P.y);
+    // From just above the water one looks along it, not into it: there it swallows a thing sooner than from a deck. Out at sea no bright
+    // bed throws light back up, so whatever reaches down fades faster than it would over a reef.
+    half veil = raw < 1e-6 ? smoothstep(-0.003, 0.0, I.y) : 1 - exp(-extra * (lerp(0.5, 0.10, high) + 1.6 * air));
+    // Pale things fade first; a dark shape stays a dark shape.
+    half3 deep = ChumDeep(-0.66, 0) * through + add; half sink = 1 - exp(-max(sunkBy, 0) * lerp(3.0, 0.9 * saturate(depth * 0.1 - 0.5), high));
+    seen = lerp(seen, deep, veil); seen = lerp(seen, min(seen, deep), sink);
+    c = lerp(c + seen * (passing / max(through, 0.05)), dry, foam);
     // The haze between here and the eye is already in what the opaque texture holds.
     return half4(ChumFinish(c * through + add - add * passing * (1 - foam)), 0);
 #else
-    c = lerp(c, dry, foam);
-    half keep = passing * (1 - foam);
+    // Quest has no picture of what is behind, so the line of sight decides: only a swell that stands as high as the horizon is looked at level.
+    half veil = smoothstep(-0.045, 0.0, I.y);
+    c = lerp(c + ChumDeep(-0.66, 0) * (passing * veil), dry, foam);
+    half keep = passing * (1 - foam) * (1 - veil);
     return half4(ChumFinish(c * through + add * (1 - keep)), keep);
 #endif
 }

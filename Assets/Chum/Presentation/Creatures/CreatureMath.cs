@@ -84,17 +84,26 @@ namespace Chum.Presentation
         }
 
         /// <summary>
-        /// A two-bone limb whose joint turns about a point p outside the bones, on the side the joint points to. u, f: directions of
-        /// the bones; overU, overF: at right angles to them, on that same side. The first bone ends at from + u * a, the second starts
-        /// (overU - overF) * p away from there. Out of reach the limb is straight and both bones grow by the factor stretch.
+        /// The angles of a two-bone limb whose end is l away: between that line and the first bone, and between it and the second.
+        /// Out of reach the limb is straight and both bones grow by the factor stretch.
         /// </summary>
-        public static void Hinge(Vector3 from, Vector3 to, float a, float b, float p, Vector3 pole, out Vector3 u, out Vector3 f, out Vector3 overU, out Vector3 overF, out float stretch)
+        public static void Fold(float l, float a, float b, out float first, out float second, out float stretch)
         {
-            var d = to - from; float l = d.Length(), reach = (a + b) * 0.9995f; var dir = Norm(d, -Vector3.UnitY); var side = Perp(pole, dir, Vector3.UnitY); stretch = 1;
-            if (l > reach) { stretch = l / (a + b); u = f = dir; overU = overF = side; return; }
-            float A = MathF.Sqrt(a * a + p * p), B = MathF.Sqrt(b * b + p * p), first = MathF.Atan2(p, a); l = MathF.Max(l, MathF.Abs(A - B) + 1e-3f);
-            float fold = MathF.PI - first - MathF.Atan2(p, b) - MathF.Acos(Math.Clamp((A * A + B * B - l * l) / (2 * A * B), -1, 1)), x = MathF.Acos(Math.Clamp((A * A + l * l - B * B) / (2 * A * l), -1, 1)) - first, y = x - fold, cx = MathF.Cos(x), sx = MathF.Sin(x), cy = MathF.Cos(y), sy = MathF.Sin(y);
-            u = dir * cx + side * sx; f = dir * cy + side * sy; overU = side * cx - dir * sx; overF = side * cy - dir * sy;
+            first = second = 0; stretch = 1; if (l > (a + b) * 0.9995f) { stretch = MathF.Max(1, l / (a + b)); return; }
+            l = MathF.Max(l, MathF.Abs(a - b) + 1e-3f); first = MathF.Acos(Math.Clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1)); second = MathF.Acos(Math.Clamp((b * b + l * l - a * a) / (2 * b * l), -1, 1));
+        }
+
+        /// <summary>
+        /// Turns the side a joint points to about the line d through both ends of the limb, until the first bone rises no higher than limit
+        /// along up (or, with raise, sinks no lower). first is the angle between d and that bone. most keeps the turn gentle where d itself
+        /// points up or down and the side hardly matters, so that a hand moving through there does not spin the joint.
+        /// </summary>
+        public static Vector3 Level(Vector3 side, Vector3 d, Vector3 up, float first, float limit, bool raise, float most)
+        {
+            float y = Vector3.Dot(d, up), s = MathF.Sqrt(MathF.Max(1 - y * y, 1e-8f)), cos = MathF.Cos(first), sin = MathF.Sin(first); var down = (d * y - up) / s; float now = Vector3.Dot(side, down), height = y * cos - s * sin * now;
+            if (raise ? height >= limit : height <= limit) return side;
+            float c = (y * cos - limit) / MathF.Max(s * sin, 1e-6f), push = MathF.Abs(c) > 0.999f ? MathF.Sign(c) * 9 : MathF.Sqrt(MathF.Max(0, 1 - now * now)) * c / MathF.Sqrt(1 - c * c) - now; most = MathF.Min(0.9f, most * s);
+            return Norm(side + down * (raise ? Math.Clamp(push, -most, 0) : Math.Clamp(push, 0, most)), side);
         }
 
         /// <summary>Middle joint of a two-bone limb. When the target is out of reach both bones grow by the same share, so the end always lands on it.</summary>

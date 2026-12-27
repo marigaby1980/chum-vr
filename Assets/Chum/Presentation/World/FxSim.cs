@@ -27,11 +27,13 @@ namespace Chum.Presentation
         uint seed = 0x9E3779B9;
         double time; float storm;
 
-        public FxSim(bool desktop) { int n = desktop ? 1600 : 600; all = new Particle[n]; distance = new float[n]; order = new int[n]; curtains = new Curtain[desktop ? 40 : 14]; }
+        public FxSim(bool desktop) { int n = desktop ? 1600 : 600; all = new Particle[n]; distance = new float[n]; order = new int[n]; curtains = new Curtain[desktop ? 60 : 18]; }
         public int Count => count;
 
         float R() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (seed & 0xFFFFFF) / 16777216f; }
         float R(float a, float b) => a + (b - a) * R();
+        /// <summary>Sizes of drops: nearly all are small, one in twenty is a blob. That is what makes a splash look big.</summary>
+        float Bead() { float k = R(); k *= k; k *= k; return 0.26f + 0.24f * R() + 2.2f * k * k; }
         Vector3 Ball() { float z = R(-1, 1), a = R(0, 6.2832f), s = MathF.Sqrt(1 - z * z); return new Vector3(s * MathF.Cos(a), z, s * MathF.Sin(a)); }
 
         void Add(ParticleLook look, Vector3 at, Vector3 v, Vector4 color, float size, float life, float grow = 0, float fall = 9.8f, float drag = 0.4f)
@@ -59,15 +61,21 @@ namespace Chum.Presentation
                 for (int q = drops > 20 ? 8 : 4; q > 0; q--)
                 {
                     var v = Throw(curtains[k], R(-0.95f, 0.95f), out var lip); bool fine = q % 4 == 0;
-                    Add(fine ? ParticleLook.Spray : ParticleLook.Drop, at + lip * curtains[k].Radius, v * R(0.94f, 1.12f), fine ? new Vector4(White.X, White.Y, White.Z, 0.9f) : Water, fine ? 0.06f + 0.05f * s : (0.006f + 0.006f * MathF.Sqrt(s)) * R(0.6f, 1.9f), v.Y * 0.2f + R(0.1f, 0.3f), fine ? 0.6f : 0, 9.8f, 0.1f);
+                    Add(fine ? ParticleLook.Spray : ParticleLook.Drop, at + lip * curtains[k].Radius, v * R(0.94f, 1.12f), fine ? new Vector4(White.X, White.Y, White.Z, 0.9f) : Water, fine ? 0.06f + 0.05f * s : (0.007f + 0.006f * MathF.Sqrt(s)) * Bead(), v.Y * 0.2f + R(0.1f, 0.3f), fine ? 0.6f : 0, 9.8f, 0.1f);
                 }
+            }
+            // Round a big body the sea stands up as a collar: low, wide, fed for as long as the body still pushes through.
+            for (int i = 0; i < 9 && s > 1; i++)
+            {
+                float up = rise * R(0.24f, 0.40f); int k = curtainCount; if (k < curtains.Length) curtainCount++; else k = (int)(R() * (curtains.Length - 1));
+                curtains[k] = new Curtain { At = at + way * (0.3f * s), Angle = first + i * 0.698f + R(-0.2f, 0.2f), Span = R(0.8f, 1.2f), Radius = s * R(0.62f, 0.80f), Out = rise * R(0.10f, 0.20f), Up = up, Feed = 0.42f, Life = up * 0.2f + 0.60f, Seed = R(), Strength = 1 };
             }
             // Drops stay the size of a fist or less however big the splash is; a bigger one has more of them.
             float bead = 0.007f + 0.006f * MathF.Sqrt(s);
             for (int i = 0; i < drops; i++)
             {
                 float a = R(0, 6.2832f), k = R(), up = rise * (0.35f + 0.85f * k), outward = rise * R(0.12f, 0.55f) * (1.2f - 0.5f * k); var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
-                Add(ParticleLook.Drop, at + o * (s * R(0.35f, 0.75f)), o * outward + way * (rise * 0.2f) + Vector3.UnitY * up, Water, bead * (0.45f + 1.4f * R() * R()), up * 0.2f + R(0.1f, 0.4f), 0, 9.8f, 0.12f);
+                Add(ParticleLook.Drop, at + o * (s * R(0.35f, 0.75f)), o * outward + way * (rise * 0.2f) + Vector3.UnitY * up, Water, bead * Bead(), up * 0.2f + R(0.1f, 0.4f), 0, 9.8f, 0.12f);
             }
             for (int i = 0; i < clusters; i++)
             {
@@ -90,7 +98,7 @@ namespace Chum.Presentation
             {
                 case FxBurst.SplashSmall: Splash(at, 0.30f * s, 4, 14, 4, 2, 2.3f * MathF.Sqrt(s)); break;
                 case FxBurst.SplashBig: Splash(at, 0.75f * s, 9, 50, 16, 6, 4.6f * MathF.Sqrt(s), Flat(dir)); break;
-                case FxBurst.BreachColumn: Splash(at, 1.9f * s, 16, 170, 60, 16, 8.2f * MathF.Sqrt(s), Flat(dir)); break;
+                case FxBurst.BreachColumn: Splash(at, 1.9f * s, 13, 230, 84, 16, 8.2f * MathF.Sqrt(s), Flat(dir)); break;
                 case FxBurst.Bubbles:
                     // Air that leaves a mouth: one after the other from the same place, so they climb as a thin column. Most are tiny.
                     int n = (int)(7 * s) + 3; for (int i = 0; i < n; i++) Bubble(at + Ball() * (0.02f * s), dir * 0.5f + Ball() * 0.12f, (0.0030f + 0.0210f * MathF.Pow(R(), 4)) * MathF.Sqrt(s), R(1.6f, 3.2f), i * 0.55f / n * R(0.7f, 1.3f)); break;
@@ -207,7 +215,7 @@ namespace Chum.Presentation
         static Vector3 Throw(in Curtain c, float u, out Vector3 o)
         {
             float k = (u + 1) * 0.5f * (Columns - 1), wild = MathF.Sin(k * 2.7f + c.Seed * 40) * 0.5f + MathF.Sin(k * 5.3f + c.Seed * 90) * 0.5f, a = c.Angle + c.Span * 0.5f * u + 0.05f * wild;
-            o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); return o * (c.Out * (1 + 0.15f * wild)) + Vector3.UnitY * (c.Up * (1 - 0.30f * u * u) * (1 + 0.22f * wild));
+            o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); return o * (c.Out * (1 + 0.15f * wild)) + Vector3.UnitY * (c.Up * (1 - 0.45f * u * u) * (1 + 0.12f * wild));
         }
 
         void Hang(Quads into, in Curtain c)

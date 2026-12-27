@@ -113,7 +113,7 @@ namespace ShotDump
         {
             if (matrices.Count == 0 || count == 0 || !Material(spec)) return;
             var d = new Dictionary<string, object> { ["material"] = spec.Name, ["mesh"] = mesh, ["first"] = first, ["count"] = count, ["cast"] = spec.CastsShadows };
-            if (matrices.Count == 1 && !instanced) d["matrix"] = Four(matrices[0]);
+            if (matrices.Count == 1 && !instanced && extra?.ContainsKey("instanceValues") != true) d["matrix"] = Four(matrices[0]);
             else { var a = matrices.ToArray(); d["instances"] = new long[] { Put<Matrix4x4>(a), a.Length }; }
             if (extra != null) foreach (var e in extra) d[e.Key] = e.Value;
             if (extra != null && extra.TryGetValue("instanceValues", out var iv)) d["instanceValues"] = ((Dictionary<string, Vector4[]>)iv).ToDictionary(k => k.Key, k => (object)new long[] { Put<Vector4>(k.Value), k.Value.Length });

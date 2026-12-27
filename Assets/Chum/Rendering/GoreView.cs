@@ -37,7 +37,7 @@ namespace Chum.Rendering
             }
 
             if (sim.GutCount + sim.SinewCount > 0) { guts ??= GoreDraw.NewGuts(sim); GoreDraw.Guts(sim, guts); ropes.Upload(guts, everywhere); ropes.Draw("Guts", ChumGraphics.Desktop); }
-            if (sim.Ink.StrandCount > 0) { quads.Clear(); sim.Ink.Build(quads); ink.Upload(quads.Mesh, everywhere); ink.Draw("Fx"); }
+            if (sim.Ink.StrandCount > 0) { quads.Clear(); sim.Ink.Build(quads); ink.Upload(quads.Mesh, everywhere); ink.Draw("Ink"); }
 
             foreach (var k in kinds) k.Count = 0;
             for (int i = 0; i < sim.ChunkCount; i++)

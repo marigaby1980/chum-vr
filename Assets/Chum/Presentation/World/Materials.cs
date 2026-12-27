@@ -41,7 +41,7 @@ namespace Chum.Presentation
         {
             Array_("_PropA", "Textures/Props/", PropLayers, "_A", true, 128, 128, 128, 255), Array_("_PropN", "Textures/Props/", PropLayers, "_N", false, 128, 128, 255, 255), Array_("_PropM", "Textures/Props/", PropLayers, "_M", false, 0, 255, 128, 60),
             Array_("_TerrainA", "Textures/Terrain/", TerrainLayers, "_A", true, 128, 128, 128, 255), Array_("_TerrainN", "Textures/Terrain/", TerrainLayers, "_N", false, 128, 128, 255, 255), Array_("_TerrainM", "Textures/Terrain/", TerrainLayers, "_M", false, 0, 255, 128, 60),
-            One("_ChumNoise", "Materials/Fx/noise"), One("_ChumRipples", "Materials/Fx/ripples"), One("_ChumCaustics", "Materials/Fx/caustics"), One("_ChumFoam", "Materials/Fx/foam"), One("_ChumSplats", "Materials/Fx/splats"),
+            One("_ChumNoise", "Materials/Fx/noise"), One("_ChumRipples", "Materials/Fx/ripples"), One("_ChumCaustics", "Materials/Fx/caustics"), One("_ChumFoam", "Materials/Fx/foam"), One("_ChumSplats", "Materials/Fx/splats"), One("_ChumHide", "Materials/Fx/hide"),
         };
 
         public static int CloudWidth(bool desktop) => desktop ? 4096 : 1536;
@@ -69,11 +69,12 @@ namespace Chum.Presentation
             new MaterialSpec { Name = "Terrain", Shader = "Chum/Terrain" },
             new MaterialSpec { Name = "Ocean", Shader = "Chum/Ocean", CastsShadows = false },
             new MaterialSpec { Name = "Sky", Shader = "Chum/Sky", CastsShadows = false },
-            new MaterialSpec { Name = "Gore", Shader = "Chum/Gore", Textures = Creature("gore_atlas") },
+            new MaterialSpec { Name = "Gore", Shader = "Chum/Gore", Textures = Creature("gore_atlas"), Values = new[] { V("_Fur", 0.27f, 0.10f, 0.03f, 1) } },     // without the 1 every torn-off limb would be white
             new MaterialSpec { Name = "Guts", Shader = "Chum/Guts" },
             new MaterialSpec { Name = "Blood", Shader = "Chum/Blood" },
             new MaterialSpec { Name = "Splat", Shader = "Chum/Splat", CastsShadows = false },
             new MaterialSpec { Name = "Fx", Shader = "Chum/Fx", CastsShadows = false },
+            new MaterialSpec { Name = "Ink", Shader = "Chum/Ink", CastsShadows = false },
             new MaterialSpec { Name = "Foam", Shader = "Chum/Foam", CastsShadows = false },
             new MaterialSpec { Name = "Motes", Shader = "Chum/Motes", CastsShadows = false },
             new MaterialSpec { Name = "Shafts", Shader = "Chum/Shafts", CastsShadows = false },
@@ -97,6 +98,8 @@ namespace Chum.Presentation
         {
             foreach (var m in All) if (string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) return m;
             string set = name.ToLowerInvariant();
+            // A monster under the knife keeps its own pictures (Tools/art/creatures/cuts.py).
+            if (set.StartsWith("carcass_", StringComparison.Ordinal)) { set = set.Substring(8); return new MaterialSpec { Name = name, Shader = "Chum/Carcass", Textures = Creature(set), Values = new[] { set == "hookmaw" ? V("_Body", 1.05f, 16) : set == "leviathan" ? V("_Body", 1.5f, 14) : V("_Body", 0.28f, 10) } }; }
             return new MaterialSpec { Name = name, Shader = "Chum/Creature", Textures = Creature(set), Values = set == "ape" ? new[] { V("_Fur", 0.27f, 0.10f, 0.03f, 1) } : set == "hookmaw" ? new[] { V("_Body", 1.05f) } : set == "leviathan" ? new[] { V("_Body", 1.5f) } : Array.Empty<(string, Vector4)>() };
         }
 

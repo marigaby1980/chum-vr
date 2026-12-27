@@ -195,6 +195,8 @@ namespace Chum.Core
             if (broken) { Vanish(l); return; }
             if (points && speed > SimTuning.EmbedSpeed && !m.Gone)
             {
+                // A point that bites turns inwards: nothing sticks to a hide by lying along it.
+                dir = SimMath.SafeNormalize(dir - 0.9f * Vector3.Transform(SimMath.SafeNormalize(new Vector3(bind.X, bind.Y, 0), Vector3.UnitY), m.S.Rotation), dir);
                 s.Motion = ItemMotion.Embedded; s.Frame = AnchorKind.Monster; s.FrameId = m.S.Id; s.Position = bind;
                 s.Rotation = Quaternion.Normalize(Quaternion.Conjugate(m.S.Rotation) * PointAlong(dir)); s.Velocity = Vector3.Zero; l.DiesAt = Now + SimTuning.ItemLifetime;
                 Emit(new GameEvent { Type = EventType.ItemEmbedded, A = s.Id, B = (int)AnchorKind.Monster, C = m.S.Id, P = world, V = dir });

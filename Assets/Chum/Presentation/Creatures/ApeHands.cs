@@ -65,6 +65,8 @@ namespace Chum.Presentation
                 case ItemId.LeviathanFang: return Handle(0.030f);
                 case ItemId.Lantern: return Handle(0.012f);
                 case ItemId.RipjawTooth: case ItemId.BallistaBolt: return Handle(0.017f);
+                case ItemId.BoneKnife: return Handle(0.016f);
+                case ItemId.GrappleHook: return Handle(0.018f);
                 case ItemId.WoodenSpear: case ItemId.BoneSpear: case ItemId.Paddle: return Handle(0.019f);
                 default: return Handle(0.021f);
             }

@@ -119,7 +119,7 @@ namespace Chum.Presentation
                 case MonsterAction.Circle: float c = t % 2.7f; return 0.10f + 0.30f * Smooth(2.0f, 2.3f, c) * Smooth(2.42f, 2.36f, c); // a snap at nothing, now and then
                 case MonsterAction.Rush: return MathF.Max(0.16f + 0.30f * Smooth(0, 0.7f, t), 0.95f * Smooth(reach * 4.0f, reach * 1.6f, distance));
                 case MonsterAction.Bite: return t < hit ? Smooth(0, hit * 0.55f, t) * (1 - Smooth(hit * 0.78f, hit, t)) : 0.10f * Smooth(hit * 1.3f, hit * 2, t);
-                case MonsterAction.Thrash: return 0.10f + 0.06f * MathF.Abs(MathF.Sin(t * 11));
+                case MonsterAction.Thrash: return 0.32f + 0.04f * MathF.Abs(MathF.Sin(t * 11)); // teeth in flesh do not quite meet
                 case MonsterAction.Feed: return 0.10f + 0.34f * MathF.Pow(MathF.Abs(MathF.Sin(t * MathF.PI * (kind == MonsterKind.Ripjaw ? 2.1f : 0.8f))), 0.7f);
                 case MonsterAction.Breach: return 0.95f * Smooth(0.0f, 0.25f, t) * (1 - 0.85f * Smooth(0.75f, 0.95f, t));
                 case MonsterAction.GrabHold: return 0.30f - 0.10f * MathF.Pow(MathF.Max(0, MathF.Sin(t * 6.3f)), 3) + 0.65f * Smooth(def.SwallowSeconds - 0.45f, def.SwallowSeconds - 0.15f, t) * Smooth(def.SwallowSeconds + 0.12f, def.SwallowSeconds, t);
@@ -199,7 +199,7 @@ namespace Chum.Presentation
             if (kind == MonsterKind.Leviathan) g = !alive ? 0 : strike ? 0.88f + 0.12f * MathF.Sin((float)(now * 9 % 1000)) : 0.07f + 0.04f * MathF.Sin((float)(now * 1.1 % 1000)); // coals; lit means it can be hurt there
             else g = !alive ? 0 : act == MonsterAction.Rush ? 0 : act == MonsterAction.Bite || act == MonsterAction.GrabHold ? 1 : 0.62f + 0.38f * MathF.Sin((float)(now * 1.6 % 1000) + m.Id) * (0.7f + 0.3f * Noise(now * 6, m.Id)); // the little light goes out: now it is coming
             glow = Ease(glow, g, alive ? 9 : 1.2f, dt); eyeGlow = Ease(eyeGlow, alive ? 0.75f + 0.25f * m.Rage01 : 0, alive ? 4 : 1.4f, dt); blood = Ease(blood, Clamp01((1 - m.Health01) * 0.8f), 1.5f, dt); wet = Ease(wet, m.Position.Y > 0.6f * rootScale && !alive ? 0.75f : 1, 0.5f, dt);
-            look = new CreatureLook { EyeGlow = eyeGlow, GlandGlow = m.HasLost(MonsterPart.Lure) ? 0 : glow, Wetness = wet, BloodCoat = blood, Flush = flush, Strip = Clamp01(m.ButcherStage / 4f) };
+            look = new CreatureLook { EyeGlow = eyeGlow, GlandGlow = m.HasLost(MonsterPart.Lure) ? 0 : glow, Wetness = wet, BloodCoat = blood, Flush = flush, Strip = act == MonsterAction.Carcass ? MathF.Max(0.02f, Clamp01(m.ButcherStage / 4f)) : 0 };
         }
     }
 }

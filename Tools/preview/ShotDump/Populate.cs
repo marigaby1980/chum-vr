@@ -201,7 +201,8 @@ namespace ShotDump
             {
                 var m = Model(MonsterTable.Get(c.Kind).Model); var a = AnimatorOf(c); if (m == null || a == null) continue;
                 if (CreatureParts.OnlyRibs(a.Look) && Model(CreatureParts.Ribs(m.Name)) != null) { Rigid(CreatureParts.Ribs(m.Name), Place(a.RootPosition, a.RootRotation, a.RootScale)); continue; }
-                Posed(m, a, LookOf(a, c.Wounds, 0, c.Position), null, c.Position);
+                if (CreatureParts.IsCarcass(a.Look) && Model(CreatureParts.Carcass(m.Name)) is GlbModel cut) Posed(cut, a, LookOf(a, c.Wounds, 0, c.Position), n => !CreatureParts.ShowsCut(n.Name, CreatureParts.Stage(a.Look)), c.Position);
+                else Posed(m, a, LookOf(a, c.Wounds, 0, c.Position), null, c.Position);
 #if CREATURES
                 if (a is MonsterAnimator ma && ma.GutCount > 1) { var g = Tubes.NewGuts(ma.GutCount); Tubes.Along(g, ma.Guts.AsSpan(0, ma.GutCount), ma.GutRadius, Tubes.GutSides, 0.28f, 0, 1); Out.Draw(Materials.Find("Guts"), Out.Mesh(g), new[] { Matrix4x4.Identity }, 0, g.IndexCount); }
 #endif
@@ -276,7 +277,7 @@ namespace ShotDump
             var q = new Quads(4000); GoreDraw.Droplets(gore.Droplets, gore.DropletCount, q); Quads("Blood", q.Mesh);
             var on = GoreDraw.NewSplats(gore.Splats.Length); GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, on); Quads("Splat", on);
             if (gore.GutCount + gore.SinewCount > 0) { var g = GoreDraw.NewGuts(gore); GoreDraw.Guts(gore, g); Quads("Guts", g); }
-            if (gore.Ink.StrandCount > 0) { q.Clear(); gore.Ink.Build(q); Quads("Fx", q.Mesh); }
+            if (gore.Ink.StrandCount > 0) { q.Clear(); gore.Ink.Build(q); Quads("Ink", q.Mesh); }
             foreach (var set in gore.Chunks.Take(gore.ChunkCount).GroupBy(c => c.Mesh))
                 Rigid(GoreMeshes.Names[set.Key], set.Select(c => GoreDraw.Place(c)).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(c => GoreDraw.Look(c)).ToArray() } });
             Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds, {gore.Ink.StrandCount} strands, {gore.SinewCount} sinews");

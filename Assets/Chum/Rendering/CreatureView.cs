@@ -19,9 +19,9 @@ namespace Chum.Rendering
 
         public SkeletonDef Skeleton { get; private set; } = new SkeletonDef();
 
-        string model; Transform[] bones = Array.Empty<Transform>(); readonly List<Material> own = new List<Material>(); readonly List<Renderer> body = new List<Renderer>(), heads = new List<Renderer>(), stumps = new List<Renderer>();
+        string model; Transform[] bones = Array.Empty<Transform>(); readonly List<Material> own = new List<Material>(); readonly List<Renderer> body = new List<Renderer>(), heads = new List<Renderer>(), stumps = new List<Renderer>(), carcass = new List<Renderer>();
         readonly System.Numerics.Vector4[] wounds = new System.Numerics.Vector4[8]; readonly float[] ages = new float[8];
-        GameObject ribs; bool shown = true, onlyRibs; uint fur; LimbFlags lost = (LimbFlags)255; int headLayer; MeshData gutTube; MeshFeed guts;
+        GameObject ribs; bool shown = true, onlyRibs; int cut = -1; uint fur; LimbFlags lost = (LimbFlags)255; int headLayer; MeshData gutTube; MeshFeed guts;
 
         public static CreatureView Create(string model, Transform parent)
         {
@@ -57,9 +57,11 @@ namespace Chum.Rendering
             r.sharedMaterials = m;
         }
 
-        void Stumps()
+        void Stumps() => Ride(CreatureParts.Stumps, stumps);
+
+        void Ride(string extra, List<Renderer> into)
         {
-            var g = ModelLibrary.Spawn(CreatureParts.Stumps, transform); if (g == null || !g.TryGetComponent(out ModelInfo info)) return;
+            var g = ModelLibrary.Spawn(extra, transform); if (g == null || !g.TryGetComponent(out ModelInfo info)) return;
             foreach (var part in info.Parts)
             {
                 if (part.Renderer is SkinnedMeshRenderer s)
@@ -68,7 +70,7 @@ namespace Chum.Rendering
                     var b = new Transform[info.BoneNames.Length]; for (int i = 0; i < b.Length; i++) { int k = Skeleton.Find(info.BoneNames[i]); b[i] = k >= 0 ? bones[k] : transform; }
                     s.bones = b; s.rootBone = transform;
                 }
-                Personal(part.Renderer); part.Renderer.enabled = false; stumps.Add(part.Renderer);
+                Personal(part.Renderer); part.Renderer.enabled = false; into.Add(part.Renderer);
             }
         }
 
@@ -77,8 +79,8 @@ namespace Chum.Rendering
 
         public void Apply(ICreatureAnimator animator, List<WoundMark> marks, double now)
         {
-            Animator = animator; bool visible = animator.RootScale > 0.0001f; var look = animator.Look; bool bare = CreatureParts.OnlyRibs(look);
-            if (visible != shown || bare != onlyRibs) { shown = visible; onlyRibs = bare; Show(); }
+            Animator = animator; bool visible = animator.RootScale > 0.0001f; var look = animator.Look; bool bare = CreatureParts.OnlyRibs(look); int stage = CreatureParts.IsCarcass(look) ? CreatureParts.Stage(look) : -1;
+            if (visible != shown || bare != onlyRibs || stage != cut) { shown = visible; onlyRibs = bare; cut = stage; Show(); }
             if (!visible) return;
             transform.SetPositionAndRotation(animator.RootPosition.ToUnity(), animator.RootRotation.ToUnity()); transform.localScale = Vector3.one * animator.RootScale;
             var pose = animator.Pose; int n = Mathf.Min(pose.Length, bones.Length);
@@ -104,7 +106,9 @@ namespace Chum.Rendering
 
         void Show()
         {
-            foreach (var r in body) r.enabled = shown && !onlyRibs;
+            if (cut >= 0 && carcass.Count == 0) Ride(CreatureParts.Carcass(model), carcass);
+            bool dead = cut >= 0 && carcass.Count > 0; foreach (var r in carcass) r.enabled = shown && dead && CreatureParts.ShowsCut(r.name, cut);
+            foreach (var r in body) r.enabled = shown && !onlyRibs && !dead;
             foreach (var r in stumps) r.enabled = shown && CreatureParts.Shows(r.name, lost);
             if (onlyRibs && ribs == null) { ribs = ModelLibrary.Spawn(CreatureParts.Ribs(model), transform); if (ribs == null) { foreach (var r in body) r.enabled = shown; return; } }
             if (ribs != null) ribs.SetActive(shown && onlyRibs);

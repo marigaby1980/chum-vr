@@ -30,7 +30,7 @@ namespace Chum.Presentation
             public readonly float[] Length = new float[3], Sag = new float[3];  // first bone of each finger, and how much it droops as modelled
             public float UpperLength, ForeLength;
             // what is remembered from frame to frame
-            public Vector3 Pole, ThumbNear = new Vector3(0.62f, 0.74f, -0.26f), ThumbFar = new Vector3(0.78f, 0.55f, -0.30f); public float Roll, Spread;
+            public bool Placed; public Vector3 Pole, ThumbNear = new Vector3(0.62f, 0.74f, -0.26f), ThumbFar = new Vector3(0.78f, 0.55f, -0.30f); public float Roll, Spread;
             public readonly float[] CurlA = new float[3], CurlB = new float[3];
             // how the hand closes on the thing it holds, worked out once when it takes it
             public ItemId Held; public readonly float[] WrapA = new float[3], WrapB = new float[3]; public Vector3 WrapNear, WrapFar;
@@ -42,8 +42,11 @@ namespace Chum.Presentation
             public Vector3 Plant, StepFrom; public int PlantRaft; public float Step = 1, Weight; public Vector3 Swing, SwingVelocity;
         }
 
-        /// <summary>The elbow turns about its outer side, like a real one, which keeps the arm as thick in the bend as it is straight.</summary>
-        const float ElbowPivot = 0.030f;
+        /// <summary>How far outside the bones the skin of the elbow folds. With the model's elbow this makes the outside of any bend a round one.</summary>
+        const float ElbowPivot = 0.018f;
+        /// <summary>Highest and lowest an upper arm points of its own accord: 31 and 46 degrees below the shoulders.</summary>
+        const float ElbowHigh = -0.52f, ElbowLow = -0.72f;
+        static readonly Vector3 elbowTo = Vector3.Normalize(new Vector3(0.35f, -0.10f, -0.93f)), elbowFrom = Vector3.Normalize(new Vector3(-0.75f, 0.50f, -0.43f)); // away from the body, up, forward
         const float FingerRadius = 0.0125f, TipSag = 9 * Deg;
         static readonly float[] tipLength = { 0.044f, 0.050f, 0.046f };
         const float AnkleHeight = 0.036f, JawShut = -2.2f * Deg, JawWide = 27 * Deg;
@@ -54,7 +57,7 @@ namespace Chum.Presentation
         readonly Arm[] arms; readonly Leg[] legs;
 
         bool started; Vector3 lastHead, lastVelocity; double lastNow; float lastHealth = 100;
-        float yaw, kick, jawOpen, wet, blood, flush, fear, swim, breath;
+        float yaw, kick, jawOpen, wet, blood, flush, fear, swim, breath; bool gone;
         Vector3 hang = -Vector3.UnitY, hangVelocity;
         double nextBlink, nextGlance; float glanceYaw, glancePitch, gazeYaw, gazePitch;
         Vector3 rootPosition; Quaternion rootRotation = Quaternion.Identity; float rootScale = 1; CreatureLook look;
@@ -113,7 +116,7 @@ namespace Chum.Presentation
             // ---- which way the body faces: with the head, pulled round a little by the hands
             var hz = Rotate(headRot, Vector3.UnitZ); var hy = Rotate(headRot, Vector3.UnitY); var flat = hz - hy * hz.Y; flat.Y = 0; if (flat.LengthSquared() < 1e-6f) flat = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw));
             float headYaw = MathF.Atan2(flat.X, flat.Z); var reachMid = (pose.HandL + pose.HandR) * 0.5f - eyes; reachMid.Y = 0; float pull = reachMid.Length() > 0.12f && !dying ? Math.Clamp(Wrap(MathF.Atan2(reachMid.X, reachMid.Z) - headYaw), -1.2f, 1.2f) * 0.35f * Smooth(0.12f, 0.4f, reachMid.Length()) : 0;
-            bool fresh = !started || Vector3.DistanceSquared(eyes, lastHead) > 9; if (fresh) { started = true; yaw = headYaw; hang = -Vector3.UnitY; hangVelocity = Vector3.Zero; lastVelocity = pose.Velocity; lastHealth = p.Health; foreach (var l in legs) { l.Weight = 0; l.Step = 1; l.Swing = Vector3.Zero; l.SwingVelocity = Vector3.Zero; l.Plant = eyes; } }
+            bool fresh = !started || Vector3.DistanceSquared(eyes, lastHead) > 9; if (fresh) { started = true; yaw = headYaw; hang = -Vector3.UnitY; hangVelocity = Vector3.Zero; lastVelocity = pose.Velocity; lastHealth = p.Health; foreach (var a in arms) a.Placed = false; foreach (var l in legs) { l.Weight = 0; l.Step = 1; l.Swing = Vector3.Zero; l.SwingVelocity = Vector3.Zero; l.Plant = eyes; } }
             float turn = Wrap(headYaw + pull - yaw); yaw = Wrap(yaw + turn * (1 - MathF.Exp(-9 * dt))); float over = Wrap(headYaw - yaw); if (MathF.Abs(over) > 1.1f) yaw = Wrap(headYaw - MathF.Sign(over) * 1.1f);
             var fwd = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)); var side = Vector3.Cross(Vector3.UnitY, fwd); int seed = p.Id * 31 + 7;
 
@@ -162,6 +165,7 @@ namespace Chum.Presentation
             PoseFace(p, headRot, now, dt, seed, dying, dyingFor, hunter, hunterDistance, eyes); if (lost(LimbFlags.Head)) rig.Cut(head);
 
             // ---- what the skin looks like
+            if (gone && !dying && !dead) { blood = 0; wet = 1; } gone = dying || dead; // the sea has washed whoever comes ashore again
             wet = water ? 1 : MathF.Max(world.Storm01 > 0.55f ? 0.7f : 0, wet - dt / 45); float hurt = Clamp01((1 - p.Health / 100) * 0.75f + (p.Bleeding > 0 ? 0.25f : 0) + (dying ? 0.6f : 0)); blood = hurt > blood ? Ease(blood, hurt, 6, dt) : Ease(blood, hurt, water ? 0.35f : 0.01f, dt);
             if (p.Health < lastHealth - 0.75f) flush = 1; lastHealth = p.Health; flush = MathF.Max(0, flush - dt * 5); look = new CreatureLook { Wetness = wet, BloodCoat = blood, Flush = flush };
             lastHead = pose.Head; lastNow = now; rootRotation = About(Vector3.UnitY, yaw); rootPosition = eyes - Vector3.UnitY * eyeMid.Y; rig.Export(rootPosition, rootRotation);
@@ -179,18 +183,36 @@ namespace Chum.Presentation
             var shift = dir * (0.075f * Smooth(0.45f, 0.80f, far)) + Vector3.UnitY * (0.035f * Smooth(0.0f, 0.5f, dir.Y)); var c = rig.At[a.Clavicle]; var bone = rig.Bind[a.Upper] - rig.Bind[a.Clavicle]; var rest = Rotate(trunk, Vector3.Normalize(bone)); var aim = Norm(shoulder + shift - c, rest);
             var axis = Vector3.Cross(rest, aim); float s = axis.Length(); var clav = s > 1e-4f ? Quaternion.Normalize(About(axis / s, MathF.Asin(MathF.Min(s, 1))) * trunk) : trunk; rig.Hang(a.Clavicle, clav);
             shoulder = c + aim * ((shoulder + shift - c).Length()); // the joint slides out a little as well as turning
-            // Elbows swing out to the side: up and back over hands that are on the ground, a little down behind hands held out in front.
-            // A hand turned thumb up lets its elbow sink, one turned over lifts it.
-            var thumb = Rotate(rot, a.Left ? Vector3.UnitX : -Vector3.UnitX); float low = Smooth(0.10f, 0.75f, -dir.Y); var want = outward + Vector3.UnitY * Lerp(-0.30f, 0.45f, low) - fwd * (0.28f + 0.14f * low) - thumb * 0.22f; a.Pole = Norm(Ease(a.Pole, Norm(want, outward), 16, dt), outward);
-            float upper = a.UpperLength, fore = a.ForeLength;
-            if (gone) { var d = Norm(palm - shoulder, outward); rig.Place(a.Upper, shoulder, Quaternion.Normalize(CreatureMath.Look(d, Perp(a.Pole, d, outward)) * a.UpperBind)); rig.Hang(a.Fore, rig.Turn[a.Upper]); rig.Hang(a.Hand, rig.Turn[a.Upper]); return far; }
-            var pole = a.Pole; Hinge(shoulder, wrist, upper, fore, ElbowPivot, pole, out var u, out var f, out var overU, out var overF, out float stretch);
-            float floor = Ground(world, (shoulder + wrist) * 0.5f + pole * 0.2f + Vector3.UnitY * 0.3f, out _) + 0.11f; // and never drag over it
-            for (int k = 0; k < 4 && shoulder.Y + u.Y * upper < floor; k++) { pole = Norm(pole + Vector3.UnitY * 0.5f, Vector3.UnitY); Hinge(shoulder, wrist, upper, fore, ElbowPivot, pole, out u, out f, out overU, out overF, out stretch); }
+            to = wrist - shoulder; float upper = a.UpperLength, fore = a.ForeLength, l = to.Length(); dir = Norm(to, outward); Fold(l, upper, fore, out float first, out float second, out float stretch);
+            var side = Swivel(a, world, shoulder, dir, l, first, trunk, upper, dt);
+            if (gone) { var d = Norm(palm - shoulder, outward); rig.Place(a.Upper, shoulder, Quaternion.Normalize(CreatureMath.Look(d, Perp(side, d, outward)) * a.UpperBind)); rig.Hang(a.Fore, rig.Turn[a.Upper]); rig.Hang(a.Hand, rig.Turn[a.Upper]); return far; }
+            // The skin should fold about a point near the outside of the elbow, as over a real one, or the bend goes flat like a hose. The
+            // forearm stays where two bones of fixed length put it; the upper arm leans in by a few degrees instead, which nobody can see.
+            float lean = first - MathF.Asin(MathF.Min(0.2f, ElbowPivot * (1 - MathF.Cos(first + second)) / upper)); var elbow = shoulder + (dir * MathF.Cos(first) + side * MathF.Sin(first)) * (upper * stretch);
+            Vector3 u = dir * MathF.Cos(lean) + side * MathF.Sin(lean), overU = side * MathF.Cos(lean) - dir * MathF.Sin(lean), f = dir * MathF.Cos(second) - side * MathF.Sin(second), overF = side * MathF.Cos(second) + dir * MathF.Sin(second);
             var upperTurn = Quaternion.Normalize(CreatureMath.Look(u, overU) * a.UpperBind); var foreTurn = Quaternion.Normalize(CreatureMath.Look(f, overF) * a.ForeBind);
             // the roll of the hand is shared out along the whole arm, so no joint is wrung like a towel
             float roll = a.Roll + Wrap(Twist(Quaternion.Conjugate(foreTurn) * handTurn, a.ForeAxis) - a.Roll); if (!(MathF.Abs(roll) < 4)) roll = Wrap(roll); a.Roll = roll; roll = Math.Clamp(roll, -2.8f, 2.8f);
-            rig.Place(a.Upper, shoulder, Quaternion.Normalize(upperTurn * About(a.UpperAxis, roll * 0.24f))); rig.Place(a.Fore, shoulder + u * (upper * stretch) + (overU - overF) * ElbowPivot, Quaternion.Normalize(foreTurn * About(a.ForeAxis, roll * 0.60f))); rig.Place(a.Hand, wrist, handTurn); return far;
+            rig.Place(a.Upper, shoulder, Quaternion.Normalize(upperTurn * About(a.UpperAxis, roll * 0.12f))); rig.Place(a.Fore, elbow, Quaternion.Normalize(foreTurn * About(a.ForeAxis, roll * 0.52f))); rig.Place(a.Hand, wrist, handTurn); return far;
+        }
+
+        /// <summary>
+        /// The side the elbow points to. It hangs 30 to 45 degrees below the line of the shoulders, outwards and a little back, so that from
+        /// anywhere one sees upper arm, forearm and hand one after the other. No rule for this can be smooth for every direction a hand can
+        /// take, so the two places where it is not lie where no hand gets: behind the shoulder and behind the head. The elbow points away
+        /// from the one and towards the other, along the circles that join them.
+        /// </summary>
+        Vector3 Swivel(Arm a, WorldState world, Vector3 shoulder, Vector3 dir, float l, float first, Quaternion trunk, float upper, float dt)
+        {
+            var d = Rotate(Quaternion.Conjugate(trunk), dir); d.X *= a.Side; var to = Vector3.Normalize(elbowTo - Vector3.UnitX * (0.35f * Smooth(0.44f, 0.26f, l))); // a hand at the ribs has its elbow behind it, as in rowing
+            var w = to / MathF.Max(1 - Vector3.Dot(d, to), 1e-3f) - elbowFrom / MathF.Max(1 - Vector3.Dot(d, elbowFrom), 1e-3f);
+            var b = Perp(w, d, Vector3.UnitX); b = Level(b, d, Vector3.UnitY, first, ElbowHigh, false, 1.5f); b = Level(b, d, Vector3.UnitY, first, ElbowLow, true, 1.8f); b.X *= a.Side; b = Rotate(trunk, b);
+            float floor = Ground(world, shoulder + dir * (upper * 0.5f) + b * 0.25f + Vector3.UnitY * 0.1f, out _) + 0.14f, need = (floor - shoulder.Y) / upper, under = need - dir.Y * MathF.Cos(first) - b.Y * MathF.Sin(first); // and never drags over the ground
+            if (under > 0) b = Level(Perp(b + Rotate(trunk, Vector3.UnitX * a.Side) * (0.8f * Clamp01(under * 5)), dir, b), dir, Vector3.UnitY, first, need, true, 4);
+            // It follows at the speed of an arm, whatever the hand does: from where it was, carried along with the hand, by the shorter way round.
+            var was = Rotate(trunk, a.Pole); was -= dir * Vector3.Dot(was, dir);
+            if (a.Placed && was.LengthSquared() > 1e-3f) { was = Vector3.Normalize(was); float off = MathF.Atan2(Vector3.Dot(Vector3.Cross(was, b), dir), Vector3.Dot(was, b)), step = Math.Clamp(off * (1 - MathF.Exp(-20 * dt)), -11 * dt, 11 * dt); b = Perp(Rotate(About(dir, step), was), dir, b); }
+            a.Placed = true; a.Pole = Rotate(Quaternion.Conjugate(trunk), b); return b;
         }
 
         void PoseFingers(Arm a, ItemId held, float grip, float trigger, bool touch, float far, Vector3 palm, Quaternion rot, WorldState world, double now, int seed, float dt)
@@ -217,7 +239,7 @@ namespace Chum.Presentation
                     float pull = Clamp01((trigger - 0.20f) / 0.75f); shut = i == 0 ? (touch ? MathF.Max(pull, grip * 0.85f) : pull) : grip; near = Lerp(near, 1.24f, shut); tip = Lerp(tip, 1.70f, shut);
                 }
                 a.CurlA[i] = Ease(a.CurlA[i], near, 26, dt); a.CurlB[i] = Ease(a.CurlB[i], tip, 26, dt);
-                float fan = i == 0 ? 0.10f * wide - 0.13f * shut : i == 1 ? 0.01f * wide - 0.03f * shut : -0.10f * wide + 0.15f * shut;
+                float fan = i == 0 ? 0.17f * wide - 0.13f * shut : i == 1 ? 0.03f * wide - 0.03f * shut : -0.15f * wide + 0.15f * shut;
                 rig.Bend(a.FingerA[i], Quaternion.Normalize(About(a.CurlAxis, a.CurlA[i]) * About(a.FanAxis, fan))); rig.Bend(a.FingerB[i], About(a.CurlAxis, a.CurlB[i]));
             }
             // the thumb: directions of its two bones, as along, across, back
@@ -245,22 +267,25 @@ namespace Chum.Presentation
         /// <summary>Closes the fingers on a thing until they lie on its surface.</summary>
         static void CloseOn(Arm a, in ApeHands.Hold h)
         {
+            // A finger here has two bones where a real one has three: only when it sinks into a thin handle does its tip come back to the palm.
+            float skin = FingerRadius - (h.Flat ? 0.004f : Lerp(0.0125f, 0.004f, Smooth(0.024f, 0.055f, h.Height)));
             for (int i = 0; i < 3; i++)
             {
-                float x = a.Knuckle[i].X, y = a.Knuckle[i].Z + h.Drop, near = Close(x, y, a.Length[i], -0.35f, 1.50f, h), tip = Close(x + MathF.Cos(near) * a.Length[i], y - MathF.Sin(near) * a.Length[i], tipLength[i], near - 0.10f, near + 1.85f, h);
+                float x = a.Knuckle[i].X, y = a.Knuckle[i].Z + h.Drop, near = Close(x, y, a.Length[i], -0.35f, 1.50f, skin, h), tip = Close(x + MathF.Cos(near) * a.Length[i], y - MathF.Sin(near) * a.Length[i], tipLength[i], near - 0.10f, near + 1.95f, skin, h);
                 a.WrapA[i] = near - a.Sag[i]; a.WrapB[i] = tip - near - TipSag;
             }
-            float big = Smooth(0.024f, 0.065f, h.Height); a.WrapNear = Vector3.Lerp(new Vector3(0.52f, 0.40f, -0.75f), new Vector3(0.35f, 0.62f, -0.70f), big); a.WrapFar = Vector3.Lerp(new Vector3(0.70f, 0.02f, -0.71f), new Vector3(0.45f, 0.30f, -0.84f), big);
+            // the thumb goes round the other way and lies over the forefinger; round a big thing it cannot get that far
+            float big = Smooth(0.024f, 0.065f, h.Height); a.WrapNear = Vector3.Lerp(new Vector3(0.26f, 0.20f, -0.94f), new Vector3(0.35f, 0.62f, -0.70f), big); a.WrapFar = Vector3.Lerp(new Vector3(0.74f, -0.26f, -0.62f), new Vector3(0.45f, 0.30f, -0.84f), big);
         }
 
         /// <summary>The angle at which a finger bone swinging down from (x, y) first touches the thing at the origin.</summary>
-        static float Close(float x, float y, float length, float from, float to, in ApeHands.Hold h)
+        static float Close(float x, float y, float length, float from, float to, float skin, in ApeHands.Hold h)
         {
             for (float a = from; a < to; a += 0.03f)
                 for (int k = 1; k <= 4; k++)
                 {
                     float l = length * k / 4, px = MathF.Abs(x + MathF.Cos(a) * l) - h.Length + h.Edge, py = MathF.Abs(y - MathF.Sin(a) * l) - h.Height + h.Edge, ox = MathF.Max(px, 0), oy = MathF.Max(py, 0);
-                    if (MathF.Sqrt(ox * ox + oy * oy) + MathF.Min(MathF.Max(px, py), 0) - h.Edge < FingerRadius) return a;
+                    if (MathF.Sqrt(ox * ox + oy * oy) + MathF.Min(MathF.Max(px, py), 0) - h.Edge < skin) return a;
                 }
             return to;
         }
@@ -296,14 +321,15 @@ namespace Chum.Presentation
             float loud = Clamp01(p.Loudness), open = JawShut + JawWide * MathF.Sqrt(Smooth(0.01f, 0.75f, loud)) * (0.78f + 0.22f * Noise(now * 9, seed + 60)); open = MathF.Max(open, JawShut + fear * (5 + 2.5f * MathF.Sin(breath)) * Deg); if ((p.Pose.Flags & PoseFlags.ConchAtMouth) != 0) open = 5 * Deg;
             if (dying) open = Lerp(JawWide * (0.95f + 0.05f * Noise(now * 14, seed + 61)), 13 * Deg, Smooth(1.2f, 2.6f, dyingFor)); jawOpen = Ease(jawOpen, open, 26, dt); rig.Bend(jaw, About(Vector3.UnitX, jawOpen));
 
-            // eyes: small jumps, or locked on whatever is coming
+            // eyes: small jumps, or locked on whatever is coming, and then nobody blinks
+            float alarm = hunter != null ? MathF.Max(fear, Smooth(12, 6, hunterDistance)) : fear;
             if (now >= nextGlance || now < nextGlance - 10) { int k = (int)((long)(now * 7) & 0xFFFFF); nextGlance = now + 0.7 + 1.9 * Hash(k + seed); glanceYaw = (Hash(k * 3 + seed) - 0.5f) * 26 * Deg; glancePitch = (Hash(k * 5 + seed) - 0.55f) * 14 * Deg; }
-            float gy = glanceYaw, gp = glancePitch; if (hunter != null && hunterDistance < 22 && fear > 0.25f) { var d = Rotate(Quaternion.Conjugate(turn), Norm(hunter.Position - eyes, Vector3.UnitZ)); if (d.Z > 0.2f) { gy = Math.Clamp(MathF.Atan2(d.X, d.Z), -30 * Deg, 30 * Deg); gp = Math.Clamp(-MathF.Asin(d.Y), -20 * Deg, 24 * Deg); } }
+            float gy = glanceYaw, gp = glancePitch; if (hunter != null && hunterDistance < 22 && alarm > 0.25f) { var d = Rotate(Quaternion.Conjugate(turn), Norm(hunter.Position - eyes, Vector3.UnitZ)); if (d.Z > 0.2f) { gy = Math.Clamp(MathF.Atan2(d.X, d.Z), -30 * Deg, 30 * Deg); gp = Math.Clamp(-MathF.Asin(d.Y), -20 * Deg, 24 * Deg); } }
             if (dying) { float r = Smooth(1.6f, 3, dyingFor); gy = Lerp(gy, 0.1f, r); gp = Lerp(gp, -26 * Deg, r); } gazeYaw = Ease(gazeYaw, gy, 38, dt); gazePitch = Ease(gazePitch, gp, 38, dt); var gaze = Quaternion.Normalize(About(Vector3.UnitY, gazeYaw) * About(Vector3.UnitX, gazePitch)); rig.Bend(eyeL, gaze); rig.Bend(eyeR, gaze);
 
             // lids: shut is 58 degrees down from where they are modelled
             if (now > nextBlink + 0.16 || now < nextBlink - 10) { int k = (int)((long)(now * 3) & 0xFFFFF); nextBlink = now + (Hash(k + seed * 3) < 0.15f ? 0.12 : 1.6 + 3.8 * Hash(k * 11 + seed)); }
-            float b = (float)(now - nextBlink), shut = b > 0 && b < 0.16f ? 1 - MathF.Abs(b / 0.08f - 1) : 0; float lid = Lerp(-9 * fear + gazePitch / Deg * 0.35f, 58, MathF.Min(1, shut * 1.6f)); if (p.Health < 25 && !dying) lid = MathF.Max(lid, 16 + 5 * Noise(now * 0.8, seed + 62)); if (dying) lid = Lerp(-12, 24, Smooth(1.8f, 3.4f, dyingFor));
+            float b = (float)(now - nextBlink), shut = b > 0 && b < 0.16f ? (1 - MathF.Abs(b / 0.08f - 1)) * (1 - alarm) : 0; float lid = Lerp(-9 * alarm + gazePitch / Deg * 0.35f, 58, MathF.Min(1, shut * 1.6f)); if (p.Health < 25 && !dying) lid = MathF.Max(lid, 16 + 5 * Noise(now * 0.8, seed + 62)); if (dying) lid = Lerp(-12, 24, Smooth(1.8f, 3.4f, dyingFor));
             var close = About(Vector3.UnitX, lid * Deg); rig.Bend(lidL, close); rig.Bend(lidR, close);
         }
 

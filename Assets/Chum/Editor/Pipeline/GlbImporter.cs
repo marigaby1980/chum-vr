@@ -73,9 +73,12 @@ namespace Chum.Editor.Pipeline
             if (g.Uv0.Length == n) m.SetUVs(0, Array.ConvertAll(g.Uv0, v => new Vector2(v.X, v.Y)));
 
             string shader = Materials.Find(g.Parts.Length > 0 ? g.Parts[0].Material : "").Shader;
-            if (shader == "Chum/Creature" || shader == "Chum/Gore")
+            if (shader == "Chum/Creature" || shader == "Chum/Gore" || shader == "Chum/Carcass")
+            {
                 // Wounds and fur are painted on in bind-pose space, which the shader cannot know once the bones have moved everything.
                 m.SetUVs(1, Array.ConvertAll(g.Positions, v => (skin != null ? v : Num.Vector3.Transform(v, node.ToModel)).ToUnity()));
+                if (shader == "Chum/Carcass") m.SetColors(Array.ConvertAll(g.Colors, c => new Color32(Byte(c.X), Byte(c.Y), Byte(c.Z), Byte(c.W))));
+            }
             else
             {
                 m.SetUVs(1, g.Uv1.Length == n ? Array.ConvertAll(g.Uv1, v => new Vector2(v.X, v.Y)) : new Vector2[n]);

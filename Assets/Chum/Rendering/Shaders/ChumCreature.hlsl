@@ -8,13 +8,16 @@ TEXTURE2D(_AlbedoTex); TEXTURE2D(_NormalTex); TEXTURE2D(_MaskTex); TEXTURE2D(_Gl
 SAMPLER(sampler_AlbedoTex);
 TEXTURE2D_ARRAY(_PropA); TEXTURE2D_ARRAY(_PropN);
 #define FLESH 14
+#if defined(CHUM_CARCASS)
+TEXTURE2D(_ChumHide);
+#endif
 
 CBUFFER_START(UnityPerMaterial)
     float4 _Fur;            // colour, 1 = has fur
     float4 _Look;           // eye glow, gland glow, wetness, blood
     float4 _Look2;          // flush, stripped to the bone, seconds, wound count
     float4 _GlowTint;
-    float4 _Body;           // radius of the trunk in bind space
+    float4 _Body;           // radius of the trunk in bind space, tiles of scales round it
     float4 _Wound0, _Wound1, _Wound2, _Wound3, _Wound4, _Wound5, _Wound6, _Wound7;   // place in bind space, radius
     float4 _WoundAge0, _WoundAge1;                                                   // seconds since each was made
 CBUFFER_END
@@ -32,6 +35,9 @@ struct Attributes
     float4 tangentOS : TANGENT;
     float2 uv : TEXCOORD0;
     float3 bind : TEXCOORD1;
+#if defined(CHUM_CARCASS)
+    half4 cut : COLOR;              // what this is (cuts.py), light that gets in, blood, 1 = scales
+#endif
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -47,6 +53,9 @@ struct Varyings
     half3 through : TEXCOORD5;
     half3 add : TEXCOORD6;
 #endif
+#if defined(CHUM_CARCASS)
+    half4 cut : TEXCOORD7;
+#endif
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -60,6 +69,9 @@ Varyings CreatureVert(Attributes i)
     o.positionWS = float4(P, water);
     o.positionCS = TransformWorldToHClip(P);
     o.uv = i.uv; o.bind = i.bind;
+#if defined(CHUM_CARCASS)
+    o.cut = i.cut;
+#endif
     o.normalWS = TransformObjectToWorldNormal(i.normalOS);
     o.tangentWS = half4(TransformObjectToWorldDir(i.tangentOS.xyz), i.tangentOS.w);
 #if defined(CHUM_QUEST)
@@ -68,56 +80,105 @@ Varyings CreatureVert(Attributes i)
     return o;
 }
 
-/// How far inside the nearest wound, in body radii (below 0: outside). fresh: 1 just now, 0 minutes ago. around: blood on the hide round it.
-float ChumWounds(float3 p, half ragged, out half fresh, out half around)
+/// How the skin round this pixel lies in the world and in bind space, from the picture's own derivatives. Taken once, outside every branch.
+struct ChumSkin { float3 px, py, qx, qy; };
+
+/// A step along the skin (world) as a step in bind space, however the body is bent, turned or scaled.
+float3 ChumToBind(ChumSkin k, float3 along)
+{
+    float a = dot(k.px, k.px), b = dot(k.px, k.py), c = dot(k.py, k.py), u = dot(k.px, along), v = dot(k.py, along);
+    return (k.qx * (c * u - b * v) + k.qy * (a * v - b * u)) / max(a * c - b * b, 1e-16);
+}
+
+/// Tilts a normal by a slope given in the directions of a picture's u and v.
+half3 ChumTilt(half3 n, ChumSkin k, float2 ux, float2 uy, half2 slope)
+{
+    float3 a = cross(k.py, n), b = cross(n, k.px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
+    return normalize(n + (T * slope.x + B * slope.y) * rsqrt(max(max(dot(T, T), dot(B, B)), 1e-30)));
+}
+
+/// Blood that runs from a wound in strings: each has its own length, thins on the way and ends in a drop. q: across, down, in radii of the wound.
+half ChumRuns(float2 q, float seed)
+{
+    float lane = q.x * 3.6 + 0.30 * sin(q.y * 2.3 + seed * 40), id = floor(lane), h = ChumHash(float2(id + 7, seed * 91 + 3)), reach = (0.7 + 2.9 * h * h) * saturate(1.25 - abs(id + 0.5) * 0.30);
+    float x = lane - id - 0.5 + (h - 0.5) * 0.45, thin = 0.27 - 0.17 * saturate(q.y / max(reach, 0.1)), to = q.y - reach;
+    float cord = min(thin - abs(x), -to * 2), drop = 0.19 - length(float2(x, to * (to > 0 ? 3.6 : 1.5))) - 9 * step(reach, 0.3);
+    return saturate(max(cord, drop) * 11 + 0.5) * saturate(q.y * 6 + 1);
+}
+
+/// The wound this pixel looks into: a bowl under the hide, met by the eye's own ray, so that it is deep in both eyes at once.
+struct ChumWound { half raw, deep, lit, fresh, around, run; half3 normal; float3 at; };
+
+ChumWound ChumWounds(float3 p, float3 P, half3 n, half3 V, ChumSkin k, half ragged, half fine)
 {
     float4 w[8] = { _Wound0, _Wound1, _Wound2, _Wound3, _Wound4, _Wound5, _Wound6, _Wound7 };
     float age[8] = { _WoundAge0.x, _WoundAge0.y, _WoundAge0.z, _WoundAge0.w, _WoundAge1.x, _WoundAge1.y, _WoundAge1.z, _WoundAge1.w };
-    float inside = -1; fresh = 0; around = 0;
-    int n = (int)_Look2.w;
-    for (int i = 0; i < n; i++)
+    ChumWound o = (ChumWound)0; float best = -9; float4 it = 0;
+    float3 T = normalize(cross(n, abs(n.y) < 0.9 ? half3(0, 1, 0) : half3(1, 0, 0))), S = cross(T, n), t = ChumToBind(k, T), s = ChumToBind(k, S), d3 = float3(n.x * n.y, n.y * n.y - 1, n.z * n.y);
+    float3 down = normalize(ChumToBind(k, d3) + 1e-6), across = normalize(ChumToBind(k, cross(n, d3)) + 1e-6);
+    int count = (int)_Look2.w;
+    for (int i = 0; i < count; i++)
     {
-        float d = length(p - w[i].xyz) / max(w[i].w, 1e-3) + (ragged - 0.5) * 0.7, k = (1 - d) * 0.5;
-        half young = exp(-age[i] / 45);
-        fresh = max(fresh, saturate(1.6 - d) * young);
-        inside = max(inside, k);
-        around = max(around, saturate((1.9 - d) * 0.8) * exp(-age[i] / 120));
+        float3 r = p - w[i].xyz; float R = max(w[i].w, 1e-3), d = length(r) / R + (ragged - 0.5) * 0.75 + (fine - 0.5) * 0.10; half young = exp(-age[i] / 45);
+        o.fresh = max(o.fresh, saturate(1.6 - d) * young); o.around = max(o.around, saturate((1.45 - d) * 1.4) * exp(-age[i] / 120));
+        float2 q = float2(dot(r, across), dot(r, down)) / R;
+        o.run = max(o.run, ChumRuns(float2(q.x, q.y - 0.45), frac(R * 57 + w[i].z)) * step(length(r), R * 4.5) * exp(-age[i] / 150));
+        if (1 - d > best) { best = 1 - d; it = float4(w[i].xyz, R); }
     }
-    return inside;
+    o.raw = saturate(best * 26 + 0.5); o.normal = n; o.at = p;
+    if (best < -0.05) return o;
+    // Bowl: a ball of radius b whose lowest point lies D under the middle of the wound.
+    float3 up = normalize(cross(s, t)); up *= dot(up, cross(k.qx, k.qy)) * dot(n, cross(k.px, k.py)) < 0 ? -1 : 1;
+    float R = it.w, D = R * 0.62, b = (R * R + D * D) / (2 * D); float3 C = it.xyz + up * (b - D), v = -(t * dot(V, T) + s * dot(V, S)); v = normalize(v - up * (max(dot(V, n), 0.12) * length(t)));
+    float3 c = p - up * dot(p - it.xyz, up) - C; float e = dot(c, v), far = -e + sqrt(max(e * e - dot(c, c) + b * b, 0)); float3 hit = c + v * far, m = -normalize(hit);
+    o.deep = saturate((dot(-hit, up) - (b - D)) / D) * saturate(best * 5); o.at = hit + C;
+    // The rim throws its shadow into it: follow the light back out and see whether it came in through the hole.
+    float3 L = _MainLightPosition.xyz, l = normalize(t * dot(L, T) + s * dot(L, S) + up * (dot(L, n) * length(t))), h = o.at - it.xyz; float rise = dot(l, up); h += l * (max(-dot(h, up), 0) / max(rise, 0.05)); o.lit = saturate((0.86 - length(h) / R) * 5) * saturate(rise * 8);
+    o.normal = normalize(T * dot(m, normalize(t)) + S * dot(m, normalize(s)) + n * max(dot(m, up), 0.05));
+    return o;
 }
 
-/// How far inside an opening where a butcher has cut the hide away, in body radii. Openings sit in a row along each flank, are cut one after
-/// the other and grow with every stage; between them, on the back and on the belly the hide stays.
-float ChumFlensed(float3 q, half cut, half ragged)
+#if defined(CHUM_CARCASS)
+/// Everything under the hide. uv: metres, y along the fibres' width. what: the code of cuts.py. slope goes to ChumTilt with the same uv.
+void ChumFlesh(float2 uv, float2 ux, float2 uy, half4 cut, out half3 colour, out half2 slope, out half smooth, out half thin)
 {
-    float side = q.x > 0 ? 0.0 : 0.55, z = (-q.z - 0.75) / 1.9 + side, k = max(floor(z), 0), about = atan2(abs(q.x), q.y) - 1.35;
-    float h = ChumHash(float2(k + 3, side * 9 + 2)), size = saturate(cut * 2.0 - 0.30 * k - 0.18 * h);
-    float2 g = float2((z - k - 0.5) * 1.9 + (h - 0.5) * 0.3, about + (h - 0.5) * 0.35), wide = float2(0.22 + 0.62 * size, 0.22 + 0.46 * size);
-    g.x += g.y * 0.35;                                          // the knife goes in at a slant
-    float2 d = abs(g) - wide + 0.24;
-    float inside = 0.24 - length(max(d, 0)) - min(max(d.x, d.y), 0) + (ragged - 0.5) * 0.26;
-    return size > 0.01 ? inside : -1;
+    half what = cut.r; float2 f = uv.yx * 1.9, fx = ux.yx * 1.9, fy = uy.yx * 1.9;
+    half4 n = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat, uv * 7, ux * 7, uy * 7), g = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat, uv * 23, ux * 23, uy * 23);
+    half3 fibre = SAMPLE_TEXTURE2D_ARRAY_GRAD(_PropA, sampler_TrilinearRepeat, f, FLESH, fx, fy).rgb; half2 tilt = SAMPLE_TEXTURE2D_ARRAY_GRAD(_PropN, sampler_TrilinearRepeat, f, FLESH, fx, fy).yx * 2 - 1;
+    half3 blood = lerp(half3(0.22, 0.004, 0.005), half3(0.055, 0.0015, 0.002), n.g);
+    UNITY_BRANCH
+    if (what < 0.68)
+    {
+        what += ((n.r - 0.5) * 0.050 + (g.g - 0.5) * 0.030) * saturate((what - 0.11) * 14);
+        // Fat is a heap of small pale lobes with red threads in the clefts; muscle is dark, with a pale skin where it meets the fat.
+        half lobe = saturate(lerp(g.b, n.b, 0.62) * 2.0 - 0.62), vein = saturate(1 - abs(n.g - 0.5) * 9) * saturate(g.r * 2.0 - 0.35);
+        half3 fat = lerp(half3(0.40, 0.085, 0.050), lerp(half3(0.62, 0.44, 0.24), half3(0.56, 0.29, 0.19), n.r), saturate(lobe * 1.5)); fat = lerp(fat, half3(0.26, 0.012, 0.012), vein * 0.85);
+        half3 meat = fibre * lerp(half3(0.20, 0.10, 0.12), half3(0.62, 0.34, 0.34), saturate(n.r * 1.5 - 0.25)); meat = lerp(meat, half3(0.40, 0.15, 0.11), saturate(1 - abs(n.r - 0.62) * 26) * 0.45);
+        half isFat = saturate((what - 0.165) * 50) * saturate((0.425 - what) * 40), isMeat = saturate((what - 0.425) * 34), isSkin = saturate((0.128 - what) * 90);
+        colour = lerp(half3(0.60, 0.42, 0.34), fat, isFat); colour = lerp(colour, half3(0.014, 0.026, 0.027), isSkin); colour = lerp(colour, meat, isMeat);
+        slope = lerp(half2(g.b - 0.5, g.r - 0.5) * 1.3, tilt * 1.5 + half2(n.r - 0.5, n.g - 0.5) * 0.7, isMeat); smooth = lerp(lerp(0.40, 0.56, isFat), 0.60 + 0.22 * n.a, isMeat); thin = lerp(0.42, 0.16, isMeat);
+    }
+    else if (what < 0.80)
+    {
+        half grain = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat, uv * float2(46, 6), ux * float2(46, 6), uy * float2(46, 6)).r;
+        colour = lerp(half3(0.56, 0.42, 0.25), half3(0.34, 0.15, 0.080), saturate(grain * 1.6 - 0.40)); colour = lerp(colour, half3(0.17, 0.010, 0.009), saturate(cut.b * 1.7 + n.r * 1.3 + g.g * 0.4 - 1.15)); slope = half2(grain - 0.5, g.g - 0.5) * 0.7; smooth = 0.55; thin = 0.12;
+    }
+    else if (what < 0.92)
+    {
+        half vein = saturate(1 - abs(n.r - 0.5) * 18), band = saturate(n.g * 1.8 - 0.5);
+        colour = lerp(half3(0.64, 0.30, 0.25), half3(0.40, 0.11, 0.11), band); colour = lerp(colour, half3(0.16, 0.02, 0.045), vein * 0.7); slope = half2(n.r - 0.5, g.g - 0.5) * 0.8; smooth = 0.86; thin = 0.4;
+    }
+    else { colour = blood; slope = half2(n.r - 0.5, n.g - 0.5) * 0.25; smooth = 0.93; thin = 0.1; }
+    // What has run over it, and what gathers where no light gets in.
+    half wet = cut.r > 0.92 ? 0 : saturate((cut.b * 1.25 + n.r * 0.85 + (0.55 - cut.g) * 0.45 - 1.02) * 5);
+    colour = lerp(colour, blood, wet * 0.88) * lerp(0.22, 1, saturate(cut.g * 1.25)); smooth = lerp(smooth, 0.88, wet); slope *= 1 - 0.5 * wet;
 }
-
-/// Turns a height (metres) into a tilt of the normal, with nothing but the picture's own derivatives.
-half3 ChumBump(half3 n, float3 P, float high)
-{
-    float3 px = ddx(P), py = ddy(P), a = cross(py, n), b = cross(n, px); float det = dot(px, a);
-    return normalize(abs(det) * n - (det < 0 ? -1 : 1) * (ddx(high) * a + ddy(high) * b));
-}
-
-/// Down along the skin and across it, as steps in bind space per metre, however the body is bent or turned.
-void ChumDownhill(float3 P, float3 q, half3 n, out float3 down, out float3 across)
-{
-    float3 px = ddx(P), py = ddy(P), qx = ddx(q), qy = ddy(q), T = float3(n.x * n.y, n.y * n.y - 1, n.z * n.y), S = cross(n, T);
-    float a = dot(px, px), b = dot(px, py), c = dot(py, py), k = 1 / max(a * c - b * b, 1e-16);
-    float u = dot(px, T), v = dot(py, T); down = (qx * (c * u - b * v) + qy * (a * v - b * u)) * k;
-    u = dot(px, S); v = dot(py, S); across = (qx * (c * u - b * v) + qy * (a * v - b * u)) * k;
-}
+#endif
 
 half4 CreatureFrag(Varyings i) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+    ChumSkin skin; skin.px = ddx(i.positionWS.xyz); skin.py = ddy(i.positionWS.xyz); skin.qx = ddx(i.bind); skin.qy = ddy(i.bind);
     half4 a = SAMPLE_TEXTURE2D(_AlbedoTex, sampler_TrilinearRepeat_Aniso8, i.uv);
     UNITY_BRANCH
     if (_Fur.w > 0.5)
@@ -144,62 +205,51 @@ half4 CreatureFrag(Varyings i) : SV_Target
     s.metallic = m.r; s.occlusion = m.g; s.smoothness = m.a;
     s.translucency = m.b * 0.32 * (1 - hair);
 
-    // ---- cut or torn open: hide, a pale rim of fat, dark striped muscle, ribs
-    half fresh = 0, around = 0, raw = 0, running = 0; float high = 0;
+    // ---- torn open
+    half fresh = 0, around = 0, raw = 0, running = 0, shine = 1;
+#if defined(CHUM_CARCASS)
+    // Close up the hide is scales, each lying over the next towards the tail, with pores between them; water stands on it in small puddles only.
+    float2 ux = ddx(i.uv), uy = ddy(i.uv), turn = float2(_Body.y * INV_TWO_PI, -1 / (0.43 * _Body.x)); float rr = max(dot(i.bind.xy, i.bind.xy), 1e-5);
+    float2 su = float2(atan2(i.bind.x, i.bind.y), i.bind.z) * turn, sx = float2((i.bind.y * skin.qx.x - i.bind.x * skin.qx.y) / rr, skin.qx.z) * turn, sy = float2((i.bind.y * skin.qy.x - i.bind.x * skin.qy.y) / rr, skin.qy.z) * turn;
+    half4 scale = SAMPLE_TEXTURE2D_GRAD(_ChumHide, sampler_TrilinearRepeat, su, sx, sy); half scaly = i.cut.a, puddle = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat, su * 0.31, sx * 0.31, sy * 0.31).r;
+    puddle = saturate((puddle + 0.10 * scale.b - 0.74) * 12); shine = 0.10 + 0.90 * puddle;
+    s.albedo *= lerp(1, (0.58 + 0.84 * scale.a) * lerp(0.42, 1.06, scale.b), scaly); s.smoothness = lerp(s.smoothness, 0.27 + 0.10 * scale.a, scaly); s.occlusion *= lerp(1, 0.6 + 0.4 * scale.b, scaly);
+    half2 slope = (scale.rg * 2 - 1) * scaly * (1 - 0.8 * puddle); t.xy *= lerp(1, 0.6, scaly);
     UNITY_BRANCH
-    if (_Look2.y > 0.01 || _Look2.w > 0.5)
+    if (i.cut.r > 0.05)
     {
-        float size = max(_Body.x, 0.05); float3 b = i.bind / size;
-        half ragged = noise.r * 0.65 + noise.b * 0.35;
+        half3 colour; half smooth, thin; ChumFlesh(i.uv, ux, uy, i.cut, colour, slope, smooth, thin);
+        s.albedo = colour; s.smoothness = smooth; s.metallic = 0; s.occlusion = i.cut.g; s.translucency = thin * i.cut.g; raw = 1; fresh = 1; shine = 0; sx = ux; sy = uy;
+    }
+#endif
+    UNITY_BRANCH
+    if (_Look2.w > 0.5 && raw < 0.5)
+    {
         // Outlines wander on the scale of the body, not of the skin's grain: a wound seen from afar is one hole, not a rash.
-        half4 broad = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(b.z * 0.31, atan2(b.x, b.y) * 0.27));
-        float inside = ChumWounds(i.bind, broad.r * 0.7 + broad.g * 0.2 + ragged * 0.1, fresh, around), flensed = -1; half ribs = 0.55 * step(0.33, inside);
-        if (_Look2.y > 0.01)
-        {
-            // A knife leaves a line that wanders a little, not a torn edge.
-            half wander = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(b.z * 0.13, atan2(b.x, b.y) * 0.11)).r;
-            flensed = ChumFlensed(b, _Look2.y, wander * 0.86 + noise.a * 0.14);
-            // What runs out of an opening goes downhill in separate streams that get thinner on the way.
-            float3 down, across; ChumDownhill(P, b, n, down, across);
-            half source = 0;
-            for (int k = 1; k <= 3; k++) { float way = 0.16 * k * k * size; source = max(source, saturate(ChumFlensed(b - down * way, _Look2.y, 0.5) * 14 + 0.5) * (1.12 - 0.27 * k)); }
-            half2 thread = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(dot(b, normalize(across + 1e-5)) * 0.62, dot(b, normalize(down + 1e-5)) * 0.07)).rb;
-            running = saturate((source - 0.16 - thread.x * 1.05) * 5) * saturate(source * 4);
-            fresh = max(fresh, 0.75 * step(0, flensed));
-            if (flensed > inside) { inside = flensed; ribs = saturate(_Look2.y * 2.6 - 0.55); }
-        }
-        raw = saturate(inside * 60 + 0.5);
-        half fat = saturate((inside - 0.012) * 40) * saturate((0.070 + 0.05 * broad.g + 0.015 * noise.g - inside) * 26);
-        // Muscle lies in slanting blocks with pale skin between them.
-        float block = b.z * 3.6 + abs(frac(atan2(b.x, b.y) * 0.5) - 0.5) * 3.0 + (noise.g - 0.5) * 0.45, f = frac(block);
-        half seam = saturate(1 - min(f, 1 - f) * 11);
-        half fibre = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(block * 0.55, atan2(b.x, b.y) * 0.16)).g;
-        half3 meat = lerp(half3(0.040, 0.0025, 0.003), half3(0.165, 0.011, 0.010), saturate(fibre * 1.7 - 0.35)) * (0.70 + 0.6 * noise.a);
-        meat = lerp(meat, half3(0.42, 0.17, 0.12), seam * 0.6);
-        // Ribs: pale bars round the body, and between them the dark of the inside.
-        float along = frac(b.z * 4.3 - 0.55 * atan2(abs(b.x), b.y) + 0.10 * broad.b) - 0.5; half bar = saturate((0.17 + 0.09 * broad.r - abs(along)) * 13), hollow = saturate((inside - 0.17 - 0.09 * noise.g) * 12) * ribs;
-        half3 bone = lerp(half3(0.70, 0.56, 0.38), half3(0.30, 0.020, 0.016), saturate(noise.b * 1.6 + abs(along) * 4.2 - 1.05)) * (0.8 + 0.3 * noise.a);
-        meat = lerp(meat, lerp(half3(0.030, 0.0015, 0.002), bone, bar), hollow);
-        meat = lerp(meat, lerp(half3(0.74, 0.50, 0.34), half3(0.60, 0.22, 0.16), noise.r * 0.45), fat);
-        meat *= lerp(0.45, 1, saturate((inside - 0.004) * 60));     // the shadow under the cut edge
-        meat = lerp(meat * half3(0.55, 0.40, 0.40), meat, max(fresh, hollow * 0.5));
-        s.albedo = lerp(s.albedo, meat, raw);
-        s.smoothness = lerp(s.smoothness, lerp(0.62 + 0.22 * noise.r, 0.50, max(fat, hollow * bar)) * lerp(0.6, 1, fresh), raw);
-        t = lerp(t, half3(0, 0, 1), raw * 0.85); s.metallic *= 1 - raw; hair *= 1 - raw;
-        s.occlusion *= lerp(1, lerp(0.85, 0.30 + 0.55 * bar, hollow), raw); s.translucency = max(s.translucency * (1 - raw), 0.22 * raw * (1 - hollow));
-        // The hide stands proud, the fat slopes down, ribs are round.
-        high = size * (0.055 * (1 - smoothstep(-0.03, 0.15, inside)) + raw * (0.010 * fibre - 0.012 * seam + hollow * (0.050 * sqrt(saturate(1 - ChumSq(along / 0.23))) - 0.045)) - 0.010 * smoothstep(-0.10, 0.0, inside) * (1 - raw));
-        n = ChumBump(n, P, high);
+        float size = max(_Body.x, 0.05); float3 b = i.bind / size; half4 broad = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_TrilinearRepeat, float2(b.z * 0.31, atan2(b.x, b.y) * 0.27), 0);
+        ChumWound w = ChumWounds(i.bind, P, n, V, skin, broad.r * 0.75 + broad.g * 0.25, noise.r * 0.6 + noise.a * 0.4); fresh = w.fresh; around = w.around; running = w.run * (1 - w.raw) * saturate((P.y - i.positionWS.w) * 3 + 0.5); raw = w.raw;
+        // Torn skin, a thread of fat that is not everywhere, then dark meat that sinks into its own blood.
+        float3 c = w.at / size; half4 grain = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_TrilinearRepeat, float2(c.z * 2.6 + c.y * 1.1, atan2(c.x, c.y) * 0.9), 0); half fibre = grain.g, lip = saturate(w.deep * 9), fat = saturate((w.deep - 0.02) * 30) * saturate((0.10 + 0.10 * broad.b - w.deep) * 14) * saturate(noise.r * 3 - 0.9);
+        half3 meat = lerp(half3(0.030, 0.0015, 0.002), half3(0.20, 0.010, 0.009), saturate(fibre * 1.8 - 0.35)) * lerp(1.15, 0.30, saturate(w.deep * 1.25)); meat = lerp(meat * lerp(0.35, 1, lip), half3(0.56, 0.24, 0.17), fat * 0.7); meat = lerp(meat * half3(0.55, 0.40, 0.40), meat, fresh) * lerp(1, 0.16 + 0.84 * w.lit, saturate(w.deep * 6));
+        s.albedo = lerp(s.albedo * (1 - 0.55 * around), meat, raw); s.smoothness = lerp(s.smoothness, (0.22 + 0.34 * noise.r * noise.r) * lerp(0.6, 1, fresh), raw); s.metallic *= 1 - raw; hair *= 1 - raw;
+        s.occlusion *= lerp(1, lerp(0.80, 0.12, saturate(w.deep * 1.4)), raw); s.translucency *= 1 - raw; t = lerp(t, half3(0, 0, 1), raw * 0.85); n = normalize(lerp(n, w.normal + (grain.rgb - 0.5) * 1.5, raw));     // torn, not turned on a lathe: a smooth bowl mirrors the sun as a ball
     }
     s.normal = normalize(mul(t, ChumFrame(n, half4(normalize(i.tangentWS.xyz), i.tangentWS.w))));
+#if defined(CHUM_CARCASS)
+    s.normal = ChumTilt(s.normal, skin, sx, sy, slope);
+#endif
 
     // ---- blood and water on top
     float over = P.y - i.positionWS.w;
-    half wet = max(look.z, max(saturate(1 - over * 2.5), saturate(_ChumTime.z * 2.5 - 1) * 0.7));
-    half blood = look.w * lerp(0.6, 1, saturate(fur.w)) * (_Look2.y > 0.01 ? 0.45 : 1) + 0.55 * around;     // hide sheds it, fur soaks it up
+    half wet = max(look.z, max(saturate(1 - over * 2.5), saturate(_ChumTime.z * 2.5 - 1) * 0.7)) * shine;
+    half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.55 * around;     // hide sheds it, fur soaks it up
     // It runs: long streaks down the flanks, so that hide always shows between them.
     half run = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 1.3, i.bind.y * 0.30 + i.bind.x * 0.2)).r;
     half k = saturate((blood * 1.05 - run * 0.95 - noise.a * 0.30 + 0.04) * 4) * saturate(blood * 4) * (over < -0.3 ? 0.35 : 1) * (1 - raw * 0.75);
+#if defined(CHUM_CARCASS)
+    // Here it comes from the openings, and gathers between the scales first.
+    k = saturate((i.cut.b * 1.5 + 0.35 * (1 - scale.b) - noise.r * 0.75 - 0.18) * 4) * saturate(i.cut.b * 8) * (1 - raw);
+#endif
     k = max(k, running * (1 - 0.65 * raw));
 #if defined(CHUM_GORE)
     // On a loose piece bone and fat keep some of their paleness, or it is one red lump.
@@ -217,7 +267,7 @@ half4 CreatureFrag(Varyings i) : SV_Target
 
     half3 c = ChumLight(s, P, V, i.positionWS.w);
 #if defined(CHUM_GORE)
-    c += ChumRaw(s.albedo, s.normal, -over) * (1 - hair * (1 - k));
+    c += ChumRaw(s.albedo, s.normal, -over) * (1 - 0.2 * hair * (1 - k));     // its fur says whose arm it is, in the blue shade under water too
 #else
     c += ChumRaw(s.albedo, s.normal, -over) * max(raw, k);
 #endif
@@ -225,6 +275,9 @@ half4 CreatureFrag(Varyings i) : SV_Target
     half rim = pow(saturate(1 - saturate(dot(n, V))), 3.2);
     half3 halo = ChumAmbient(lerp(n, half3(-V), 0.5)) + _MainLightColor.rgb * (0.30 * saturate(dot(n, _MainLightPosition.xyz) * 0.5 + 0.5) * saturate(0.55 - dot(V, _MainLightPosition.xyz) * 0.6)) * step(0, over);
     c += halo * rim * lerp(0.10 * wet, 0.62, hair * (1 - 0.6 * wet)) * lerp(0.5, s.albedo * 2.2 + 0.05, hair) * s.occlusion;
+    // A pale coat in full sun stops at four fifths of white, so that its strands stay visible.
+    half lit = max(ChumLum(c), 1e-3), more = max(lit - 0.40, 0), pale = saturate(1.6 * min(fur.r, min(fur.g, fur.b)) / max(max(fur.r, max(fur.g, fur.b)), 1e-3) - 0.6);
+    c *= lerp(1, (lit - more + more / (1 + more * 4.4)) / lit, hair * pale);
 #if defined(CHUM_QUEST)
     c = c * i.through + i.add;
 #else

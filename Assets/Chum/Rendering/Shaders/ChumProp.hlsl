@@ -101,6 +101,7 @@ half4 PropFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     half rain = saturate(_ChumTime.z * 2.5 - 1) * saturate(0.35 + n.y), wet = max(max(saturate(1 - over * 3.2) * step(-1.5, over), rain), _Surface.x);
     half open = (1 - s.metallic) * (1 - s.smoothness * 0.6);
     s.albedo *= 1 - 0.42 * wet * open;
+    s.smoothness *= 1 - 0.42 * saturate(n.y) * (1 - s.metallic);     // dry decks are matt: only water makes them shine
     s.smoothness = lerp(s.smoothness, max(s.smoothness, 0.82 - 0.25 * (1 - m.b)), wet);
     half4 patches = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, P.xz * 0.7 + P.y * 0.9);
     // Where the sea keeps slapping it, wood is black and slimy: a ragged band that ends a hand above the water.
@@ -110,6 +111,9 @@ half4 PropFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     s.occlusion *= lerp(1, saturate(n.y * 0.7 + 0.42), saturate(-over * 6));
     half drops = saturate(_ChumTime.z * 2.5 - 1.25) * saturate(n.y * 1.6 - 0.5) * step(0, over) * saturate(1.3 - distance(P, _WorldSpaceCameraPos) * 0.09);
     if (drops > 0.01) { half3 ring = ChumRainRings(P.xz * 1.3); s.normal = normalize(s.normal + half3(ring.x, 0, ring.y) * (0.5 * drops)); s.albedo = lerp(s.albedo, 0.75, saturate(ring.z * drops * 0.8)); }
+
+    // A low sun rakes over the grain of planks and logs and lights their edges, so that everything on a deck throws its long shadow over it.
+    float3 low = _MainLightPosition.xyz; s.normal = normalize(s.normal + half3(low.x, 0, low.z) * (0.16 * saturate(n.y) * saturate(1 - low.y * 2.5)));
 
     // Blood runs into the low places first.
     half blood = _Surface.z;

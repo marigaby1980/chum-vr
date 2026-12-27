@@ -273,7 +273,26 @@ def splats():
     save("splats.png", sheet)
 
 
-ALL = dict(splats=splats, noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
+def hide():
+    """Scales of a dead monster for Chum/Carcass, lying over each other towards +v. R, G slope, B how open to the light, A tone."""
+    from scipy.ndimage import gaussian_filter
+    n, rows, cols = 512, 16, 12; v, u = (np.mgrid[0:n, 0:n] + 0.5) / n; r = np.random.default_rng(12)
+    u = u * cols + 0.55 * (norm01(fbm(n, 2, 12, 2.6, 21)) - 0.5); v = v * rows + 0.60 * (norm01(fbm(n, 2, 12, 2.6, 22)) - 0.5)
+    size, tone, lift, bent = (r.uniform(a, b, (rows, cols)) for a, b in ((0.86, 1.10), (0.0, 1.0), (0.75, 1.25), (-0.10, 0.10)))
+    high, shade, edge, done = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n), bool)
+    for dr in range(-2, 2):                                       # the scale nearest the head lies on top
+        row = np.floor(v).astype(int) + dr
+        for dc in (0, 1, -1):
+            x0 = u - 0.5 * (row % 2); col = np.floor(x0).astype(int) + dc; i, k = row % rows, col % cols; x = (x0 - col - 0.5) / (0.66 * size[i, k]) + bent[i, k]; y = v - row
+            rim = 1.28 * size[i, k] * np.sqrt(np.clip(1 - np.abs(x) ** 2.4, 0, 1)); on = (np.abs(x) < 1) & (y < rim) & ~done; q = np.clip(rim - y, 0, 3)
+            h = lift[i, k] * (0.95 - 0.42 * q) - 0.20 * x * x + 0.018 * np.sin(q * 34 + 3 * x * x) * np.clip(q * 3, 0, 1) - 0.25 * np.exp(-(q / 0.07) ** 2)
+            high[on], shade[on], edge[on] = h[on], tone[i, k][on], np.exp(-q[on] / 0.10); done |= on
+    fine = fbm(n, 24, 200, 1.4, 23); pores = worley(n, 40, 24)[..., 0]; high += 0.10 * (norm01(fine) - 0.5) - 0.16 * np.clip(1 - norm01(pores) * 5, 0, 1); high = gaussian_filter(high, 0.7, mode="wrap")
+    gx, gy = ((np.roll(high, -1, a) - np.roll(high, 1, a)) * 0.5 for a in (1, 0)); open_ = np.clip(0.80 + 2.1 * (high - gaussian_filter(high, 9, mode="wrap")), 0, 1)
+    save("hide.png", np.dstack([np.clip(0.5 - gx * 3.2, 0, 1), np.clip(0.5 - gy * 3.2, 0, 1), open_, np.clip(0.30 + 0.34 * shade + 0.22 * edge + 0.22 * (norm01(fine) - 0.5), 0, 1)]))
+
+
+ALL = dict(hide=hide, splats=splats, noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[1:] or ALL:

@@ -15,7 +15,7 @@ namespace Chum.Presentation
 
         // ------------------------------------------------------------------ blood on wood
 
-        public static MeshData NewSplats(int max) => new MeshData(max * 24, max * 66, false, true, 2);
+        public static MeshData NewSplats(int max) => new MeshData(max * 32, max * 90, false, true, 2);
 
         /// <summary>Lays every splat on what it fell on: round each log, flat on each plank, and nothing over the gaps between them.</summary>
         public static void Splats(Splat[] s, int count, GoreWorld world, MeshData into)
@@ -33,7 +33,7 @@ namespace Chum.Presentation
 
         // The boards of raft_plank_deck, measured on the model: where one ends and the next begins, from the middle of the cell.
         static readonly float[] seams = { -0.75f, -0.478f, -0.236f, 0.066f, 0.287f, 0.549f, 0.75f };
-        const float LogStep = 0.3f, LogRadius = 0.15f, LogSide = 0.125f, Seam = 0.011f, HalfCell = Tuning.CellSize / 2;
+        const float LogStep = 0.3f, LogRadius = 0.15f, LogSide = 0.1485f, Seam = 0.011f, HalfCell = Tuning.CellSize / 2;
 
         static void Cell(MeshData into, in Splat p, RaftState r, CellKind kind, float mx, float mz)
         {
@@ -43,10 +43,11 @@ namespace Chum.Presentation
                 for (int k = -2; k <= 2; k++)
                 {
                     float mid = mx + k * LogStep, a = MathF.Max(mid - LogSide, x0), b = MathF.Min(mid + LogSide, x1); if (b - a < 0.004f) continue;
-                    int n = 1 + (int)((b - a) / 0.055f); if (into.VertexCount + 2 * n + 2 > into.Positions.Length || into.IndexCount + 6 * n > into.Indices.Length) return;
+                    // Even steps round the log, down to where it touches the next one: a smear has no bare strips in it.
+                    float turn = MathF.Asin((a - mid) / LogRadius), end = MathF.Asin((b - mid) / LogRadius); int n = 1 + (int)((end - turn) / 0.42f); if (into.VertexCount + 2 * n + 2 > into.Positions.Length || into.IndexCount + 6 * n > into.Indices.Length) return;
                     for (int i = 0; i <= n; i++)
                     {
-                        float x = a + (b - a) * i / n, d = x - mid, up = MathF.Sqrt(LogRadius * LogRadius - d * d), y = up - LogRadius - 0.004f; var normal = new Vector3(d, up, 0) / LogRadius;
+                        float q = turn + (end - turn) * i / n, x = mid + LogRadius * MathF.Sin(q), y = LogRadius * MathF.Cos(q) - LogRadius - 0.004f; var normal = new Vector3(MathF.Sin(q), MathF.Cos(q), 0);
                         int v = Vertex(into, p, r, new Vector3(x, y, z0), normal); Vertex(into, p, r, new Vector3(x, y, z1), normal); if (i > 0) into.Quad(v - 2, v - 1, v + 1, v);
                     }
                 }
@@ -85,14 +86,31 @@ namespace Chum.Presentation
 
         // ------------------------------------------------------------------ guts
 
-        const int SinewPoints = 7, SinewSides = 5;
-        public static MeshData NewGuts(GoreSim sim) { int g = sim.GutPoints.Length, k = sim.Sinews.Length * 2 * SinewPoints; return new MeshData(g * (Tubes.GutSides + 1) + k * (SinewSides + 1), g * Tubes.GutSides * 6 + k * SinewSides * 6, true, false, 1); }
+        const int SinewPoints = 13, SinewSides = 5, GutSteps = 4, GutSides = 8;
+        public static MeshData NewGuts(GoreSim sim) { int g = sim.GutPoints.Length, k = sim.Sinews.Length * 2 * SinewPoints; return new MeshData(g * GutSteps * (GutSides + 1) + k * (SinewSides + 1), g * GutSteps * GutSides * 6 + k * SinewSides * 6, true, false, 1); }
 
         public static void Guts(GoreSim sim, MeshData into)
         {
             into.Clear();
-            for (int i = 0; i < sim.GutCount; i++) { ref var g = ref sim.Guts[i]; if (g.Count > 1) Tubes.Along(into, new ReadOnlySpan<Vector3>(sim.GutPoints, g.First, g.Count), g.Radius, Tubes.GutSides, 0.28f, 0, 1); }
+            for (int i = 0; i < sim.GutCount; i++) { ref var g = ref sim.Guts[i]; if (g.Count > 1) Gut(into, new ReadOnlySpan<Vector3>(sim.GutPoints, g.First, g.Count), g.Radius, i * 2.7f, sim.Settings.MaxDroplets < 1000 ? 2 : GutSteps); }
             for (int i = 0; i < sim.SinewCount; i++) { Strand(into, sim.Sinews[i], 0); Strand(into, sim.Sinews[i], 1); }
+        }
+
+        static void Gut(MeshData m, ReadOnlySpan<Vector3> p, float radius, float seed, int steps)
+        {
+            int n = p.Length, rings = (n - 1) * steps + 1, first = m.VertexCount; if (first + rings * (GutSides + 1) > m.Positions.Length || m.IndexCount + (rings - 1) * GutSides * 6 > m.Indices.Length) return;
+            var up = Vector3.UnitY; float along = 0; var last = p[0];
+            for (int j = 0; j < rings; j++)
+            {
+                // A uniform B-spline: rounder than the points it follows, so that no joint of the rope shows.
+                int i = Math.Min(j / steps, n - 2); float u = j / (float)steps - i, v = 1 - u; Vector3 b = p[i], c = p[i + 1], a = i > 0 ? p[i - 1] : 2 * b - c, d = i + 2 < n ? p[i + 2] : 2 * c - b;
+                float wa = v * v * v / 6, wb = (3 * u * u * u - 6 * u * u + 4) / 6, wc = (3 * v * v * v - 6 * v * v + 4) / 6, wd = u * u * u / 6; var at = a * wa + b * wb + c * wc + d * wd;
+                var t = (c - a) * (v * v * 0.5f + u * v * 0.5f) + (d - b) * (u * u * 0.5f + u * v * 0.5f); t = t.LengthSquared() < 1e-12f ? Vector3.UnitZ : Vector3.Normalize(t);
+                var side = Vector3.Cross(up, t); side = Vector3.Normalize(side.LengthSquared() < 1e-6f ? Vector3.Cross(MathF.Abs(t.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ, t) : side); up = Vector3.Cross(t, side); along += Vector3.Distance(at, last); last = at;
+                float x = along / radius, pinch = MathF.Pow(0.5f + 0.5f * MathF.Sin(x * 0.62f + seed + 1.3f * MathF.Sin(x * 0.21f)), 6), r = radius * (1.10f + 0.22f * MathF.Sin(x * 0.29f + seed * 2) - 0.42f * pinch) * MathF.Min(1, 0.35f + 0.65f * MathF.Min(j, rings - 1 - j) / steps);
+                for (int k = 0; k <= GutSides; k++) { float q = k * 2 * MathF.PI / GutSides; var o = side * MathF.Cos(q) + up * MathF.Sin(q); int w = m.VertexCount++; m.Positions[w] = at + o * r; m.Normals[w] = o; m.Uv0[w] = new Vector4(k / (float)GutSides, along, j / (float)(rings - 1), 0); }
+                if (j > 0) for (int k = 0; k < GutSides; k++) { int w = first + (j - 1) * (GutSides + 1) + k; m.Quad(w, w + 1, w + GutSides + 2, w + GutSides + 1); }
+            }
         }
 
         /// <summary>Flesh under strain: thick where it is still attached, thin in the middle, slack when nothing pulls.</summary>
@@ -116,6 +134,6 @@ namespace Chum.Presentation
 
         /// <summary>_Chunk in Chum/Gore: fur colour and how bloody.</summary>
         public static Vector4 Look(in Chunk c) => new Vector4(c.Tint == 0 ? new Vector3(0.2f, 0.1f, 0.05f) : Materials.Linear(c.Tint), c.Blood);
-        public static Matrix4x4 Place(in Chunk c) => Matrix4x4.CreateScale(c.Scale) * Matrix4x4.CreateFromQuaternion(c.Rotation) * Matrix4x4.CreateTranslation(c.Position);
+        public static Matrix4x4 Place(in Chunk c) => Matrix4x4.CreateScale(c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 - 0.32f * c.Crush)) * Matrix4x4.CreateFromQuaternion(c.Rotation) * Matrix4x4.CreateTranslation(c.Position);
     }
 }

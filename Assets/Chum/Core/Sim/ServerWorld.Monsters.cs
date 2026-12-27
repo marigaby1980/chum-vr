@@ -585,7 +585,7 @@ namespace Chum.Core
             if (m.S.Action == MonsterAction.Dying && Now >= m.Until)
             { SetAction(m, MonsterAction.Carcass); m.Until = Now + SimTuning.CarcassLifetime; CallToCarcass(m); }
             var pos = m.S.Position; float r = m.Radius; bool sinking = m.S.Action == MonsterAction.Carcass && Now >= m.Until;
-            m.FinDepth = r * 0.35f;
+            m.FinDepth = r * 0.07f;             // gas in the belly: it floats high enough to be cut up from a deck
             m.Dir = SimMath.RotateTowards(m.Dir, SimMath.SafeNormalize(SimMath.Flat(m.Dir), Vector3.UnitZ), 0.8f * dt);
             m.Speed = SimMath.Approach(m.Speed, 0, 3 * dt);
             float top = sea.Height(pos.X, pos.Z, OceanWaves.ShoreFactor(m.DepthHere)) - m.FinDepth; var drift = WorldGen.Current(pos.X, pos.Z);
@@ -593,7 +593,8 @@ namespace Chum.Core
             var next = pos + (m.Dir * m.Speed + m.Shove + new Vector3(drift.X * 0.7f, m.Air.Y, drift.Y * 0.7f)) * dt;
             m.Shove *= MathF.Max(0, 1 - 1.2f * dt);
             Constrain(m, pos, ref next, r);
-            m.Roll += (MathF.PI - m.Roll) * MathF.Min(1, 1.3f * dt);
+            m.Roll += (1.9f - m.Roll) *         // on its side with a flank up; Tools/art/creatures/cuts.py opens and sags it for that
+                MathF.Min(1, 1.3f * dt);
             m.S.Velocity = (next - pos) / dt; m.S.Position = next; m.S.Rotation = SimMath.Look(m.Dir, m.Roll);
             m.Trail.Follow(next); m.Trail.Straighten(next, m.Dir, MathF.Min(1, 0.9f * dt));
             if (sinking && (pos.Y < -m.DepthHere + r + 0.3f || pos.Y < -25 || Now > m.Until + 40)) m.Gone = true;
