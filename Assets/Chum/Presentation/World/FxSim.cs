@@ -221,7 +221,7 @@ namespace Chum.Presentation
         }
 
         const int Columns = 7, Rows = 5;
-        readonly Vector3[] net = new Vector3[Columns * Rows]; readonly float[] left = new float[Rows];
+        readonly Vector3[] net = new Vector3[Columns * Rows], across = new Vector3[Columns * Rows]; readonly float[] left = new float[Rows];
 
         /// <summary>How the water leaves at one place along a sheet, u = -1 .. 1: every place a little differently, the middle hardest.</summary>
         static Vector3 Throw(in Curtain c, float u, out Vector3 o)
@@ -239,15 +239,20 @@ namespace Chum.Presentation
                 var v = Throw(c, k / (Columns - 1f) * 2 - 1, out var o);
                 for (int j = 0; j < Rows; j++) { float t = c.Age - left[j], power = 1 - 0.28f * j / (Rows - 1); net[k * Rows + j] = c.At + o * c.Radius + new Vector3(v.X, 0, v.Z) * t + Vector3.UnitY * (v.Y * power * t - 4.9f * t * t - 0.05f); }
             }
+            for (int k = 0; k < Columns; k++)
+                for (int j = 0; j < Rows; j++)
+                {
+                    var n = Vector3.Cross(net[Math.Min(k + 1, Columns - 1) * Rows + j] - net[Math.Max(k - 1, 0) * Rows + j], net[k * Rows + Math.Min(j + 1, Rows - 1)] - net[k * Rows + Math.Max(j - 1, 0)]);
+                    float l = n.Length(); across[k * Rows + j] = l > 1e-6f ? n / l : Vector3.UnitY;
+                }
             float round = (c.Radius + c.Out * c.Age * 0.6f) * c.Span / (Columns - 1), strength = c.Strength * MathF.Min(1, (1 - age) * 3.5f) * MathF.Min(1, c.Age * 14);
             for (int k = 0; k + 1 < Columns; k++)
                 for (int j = 0; j + 1 < Rows; j++)
                 {
-                    int a = k * Rows + j; var n = Vector3.Cross(net[a + Rows] - net[a], net[a + 1] - net[a]); float l = n.Length(); n = l > 1e-6f ? n / l : Vector3.UnitY;
                     for (int q = 0; q < 4; q++)
                     {
                         int kk = k + (q == 1 || q == 2 ? 1 : 0), jj = j + (q > 1 ? 1 : 0); float end = MathF.Min(kk, Columns - 1 - kk) / (Columns - 1f) * 2;
-                        into.Corner(q, net[kk * Rows + jj], n, kk * round, left[jj] * c.Up, c.Seed, new Vector4(age, jj / (Rows - 1f), end, strength), (float)ParticleLook.Sheet);
+                        into.Corner(q, net[kk * Rows + jj], across[kk * Rows + jj], kk * round, left[jj] * c.Up, c.Seed, new Vector4(age, jj / (Rows - 1f), end, strength), (float)ParticleLook.Sheet);
                     }
                 }
         }

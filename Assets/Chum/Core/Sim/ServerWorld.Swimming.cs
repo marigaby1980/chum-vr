@@ -57,7 +57,7 @@ namespace Chum.Core
             {
                 Def = def; Dir = dir; Health = def.Health * scale; Speed = def.CruiseSpeed;
                 S = new MonsterState { Id = id, Kind = def.Kind, Position = at, Rotation = SimMath.Look(dir), Scale = scale };
-                Trail = new SwimTrail(def.TailLength * scale, def.Kind == MonsterKind.Leviathan ? 72 : 24);
+                Trail = SwimTrail.Of(def, scale);
                 Trail.Reset(at, dir);
                 FinDepth = Radius * 1.4f;
             }
@@ -116,7 +116,7 @@ namespace Chum.Core
             float lean = Math.Clamp(-turn * 0.16f, -0.7f, 0.7f);
             m.Roll += (lean - m.Roll) * MathF.Min(1, 5 * dt);
             m.S.Rotation = SimMath.Look(m.Dir, m.Roll);
-            m.Trail.Follow(next);
+            m.Trail.Follow(m.S, dt);
         }
 
         /// <summary>Turns away from water too shallow to swim in and noses up before the sea bed does it the hard way.</summary>
@@ -236,8 +236,8 @@ namespace Chum.Core
                     if (Vector3.DistanceSquared(a.S.Position, b.S.Position) > reach * reach) continue;
                     Nudge(a, b, b.S.Position, touch, care, true);
                     // Also mind the other one's flank, not just its nose.
-                    Nudge(a, b, b.Trail.At(b.S.Position, b.Def.TailLength * b.S.Scale * 0.35f, out _), touch, care, false);
-                    Nudge(b, a, a.Trail.At(a.S.Position, a.Def.TailLength * a.S.Scale * 0.35f, out _), touch, care, false);
+                    Nudge(a, b, b.Trail.Roughly(b.S.Position, b.Def.TailLength * b.S.Scale * 0.35f), touch, care, false);
+                    Nudge(b, a, a.Trail.Roughly(a.S.Position, a.Def.TailLength * a.S.Scale * 0.35f), touch, care, false);
                 }
             }
         }

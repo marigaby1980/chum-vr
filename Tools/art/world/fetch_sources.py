@@ -3,11 +3,12 @@ Usage: CHUM_TEX_SRC=/some/scratch/dir python3 fetch_sources.py"""
 import io
 import json
 import os
+import tempfile
 import urllib.request
 import zipfile
 
 UA = {'User-Agent': 'Mozilla/5.0 (texture-fetch)'}
-DEST = os.environ.get('CHUM_TEX_SRC', '/tmp/claude-0/s/128217579826/scratchpad/world/dl/src')
+DEST = os.environ.get('CHUM_TEX_SRC', os.path.join(tempfile.gettempdir(), 'chum-texture-sources'))
 AMBIENTCG = ['Wood062', 'Wood050', 'Rock058', 'Rock062', 'Rock022', 'Metal056C', 'Metal064', 'Metal021', 'Leather014',
              'Ground060', 'Ground093C', 'Ground055S', 'Ground068', 'Grass007']
 POLYHAVEN = ['palm_tree_bark', 'rock_boulder_cracked', 'brown_mud_leaves_01', 'marble_cliff_03', 'coral_mud_01', 'coral_fort_wall_01']

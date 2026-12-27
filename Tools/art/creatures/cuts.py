@@ -14,7 +14,7 @@ from scipy.ndimage import gaussian_filter1d, map_coordinates
 from lib import glb, mesh
 from lib.build import MODELS
 from lib.mesh import unit
-from lib.native import BVH, fbm
+from lib.native import BVH, decimate_uv, fbm
 
 f, PI = np.float32, np.pi
 REST = 1.9          # how far a dead monster rolls over, ServerWorld.Monsters.Drift: one flank looks up. Blood runs away from there.
@@ -33,7 +33,7 @@ KINDS = dict(
         [], [(-2.0, 1.50, .42, .48, .14, 0, (3.9,)), (-3.3, 1.30, .34, .40, .12, 0, (2.4,))],
         [(-2.0, 1.90, .66, .80, .21, 1, (3.9, 5.7)), (-3.35, 1.34, .50, .58, .17, 1, (5.2,)), (-4.45, 1.95, .36, .42, .13, 0, (4.0,))],
         [(-2.5, 1.62, 1.15, .86, .22, 1, (3.5, 4.9, .3)), (-4.35, 1.55, .52, .52, .14, 0, (4.0,))])),
-    leviathan=dict(k=3.0, cap=9, near=.13, far=.60, ribs=(-3.0, -.40, -33.0, .052), stages=(
+    leviathan=dict(most=(13500, 20500), k=3.0, cap=9, near=.13, far=.60, ribs=(-3.0, -.40, -33.0, .052), stages=(
         [], [(-5.5, 1.50, .55, .60, .16, 0, (3.9,)), (-10.5, 1.30, .50, .55, .15, 0, (2.4,)), (-16.0, 1.6, .5, .5, .14, 0, (4.4,))],
         [(-5.5, 1.62, .95, .85, .24, 1, (3.6, 5.6)), (-10.5, 1.32, .85, .75, .22, 1, (4.3,)), (-16.0, 1.62, .80, .66, .20, 1, (2.2,)), (-22.0, 1.45, .60, .55, .16, 0, (3.9,))],
         [(-6.0, 1.62, 1.7, .95, .26, 1, (3.5, 4.9, .3)), (-11.0, 1.40, 1.5, .90, .25, 1, (4.3, 2.6)), (-16.5, 1.62, 1.3, .80, .22, 1, (2.2, 5.2)), (-22.0, 1.45, 1.1, .68, .18, 1, (3.9,)), (-28.0, 1.55, .7, .5, .14, 0, (4.6,))])))
@@ -183,6 +183,16 @@ def opening(G, T, c, seed, ribs, k, stage):
         n_ = T.n(path[:, 2].astype(float), ang); path = path + n_ * np.where(q[:, 2] > 0, rad * .25, 0)[:, None]; G.pipe(path, rad, .85, .25 + .4 * np.maximum(along(t, .9, seed + 51), 0), n_, 9)
 
 
+def lighter(m, want, name=None):
+    """The same piece with fewer triangles. No corner is invented: each keeps its place in its picture, its weights and its colour."""
+    from scipy.spatial import cKDTree
+    F, V = m["F"].reshape(-1, 3).astype(int), m["V"]; _, first, weld = np.unique(np.round(V * 2e4).astype(np.int64), axis=0, return_index=True, return_inverse=True); weld = weld.ravel(); Fw = weld[F]; ok = (Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 2] != Fw[:, 0]); F, Fw = F[ok], Fw[ok]
+    if want < len(F):
+        q, U = decimate_uv(V[first], Fw.astype(np.int32), m["UV"][F], int(want)); q = q.reshape(-1, 3); key = lambda w, uv: np.concatenate([w[:, None] * 100., uv], 1)
+        F = cKDTree(key(weld, m["UV"])).query(key(q.ravel(), U.reshape(-1, 2)))[1].reshape(-1, 3)
+    u, i = np.unique(F, return_inverse=True); return {**{k: m[k][u] for k in ("V", "N", "UV", "T", "W", "C")}, "F": i.reshape(-1, 3).astype(np.uint32), "material": m["material"], "name": name or m["name"]}
+
+
 def carcass(kind, K):
     src = glb.read(MODELS / f"{kind}.glb"); m = src["meshes"][0]; V, N, UV, TG, F = (np.asarray(m["V"], float), np.asarray(m["N"], float), np.asarray(m["UV"], float), np.asarray(m["T"], float), m["F"].reshape(-1, 3).astype(int))
     nb = len(src["bones"]); W = np.zeros((len(V), nb)); np.add.at(W, (np.repeat(np.arange(len(V)), 4), m["J"].ravel().astype(int)), m["Wt"].ravel()); k = K["k"]
@@ -214,6 +224,8 @@ def carcass(kind, K):
             both = BVH(np.concatenate([P, Pf]).astype(f), np.concatenate([Fs, Ff + len(P)])); solid = Cf[:, 0] < .95; ao = both.ao((Pf + Nf * .0015 * k).astype(f), Nf.astype(f), 64, .15 * k); Cf[:, 1] = np.where(solid, np.clip(ao * 1.15, .03, 1), 1)
             Th = np.concatenate([unit(np.cross(Nf, np.cross([0, 0, 1.], Nf)) + 1e-6), np.ones((len(Pf), 1))], 1); n0 = len(P); P, Nh, Ch, Fs = np.concatenate([P, Pf]), np.concatenate([Nh, Nf]), np.concatenate([Ch, Cf]), np.concatenate([Fs, Ff + n0]); add(f"cut{stage}", P, Nh, np.concatenate([M[:, 4:6], Uf]), np.concatenate([M[:, 6:10], Th]), Fs, np.concatenate([M[:, 13:], Wf]), Ch)
         else: add(f"cut{stage}", P, Nh, M[:, 4:6], M[:, 6:10], Fs, M[:, 13:], Ch)
+    if "most" in K: meshes = [lighter(q, K["most"][q["name"] != "rest"]) for q in meshes]
+    meshes += [lighter(q, len(q["F"]) / 3, q["name"] + "_LOD1") for q in meshes]
     path = MODELS / f"carcass_cut_{kind}.glb"; glb.write(path, meshes, src["bones"]); print(path.name, f"{path.stat().st_size / 1e6:.2f} MB", ", ".join(f"{q['name']} {len(q['F'])}" for q in meshes))
 
 

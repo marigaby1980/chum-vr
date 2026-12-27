@@ -38,6 +38,29 @@ public class ContactShadeTests
         }
     }
 
+    /// <summary>Six seconds to get out: whoever looks up from the water has to see where the raft is.</summary>
+    [Fact]
+    public void From_below_a_raft_is_one_dark_shape_and_from_above_it_is_not_there()
+    {
+        var w = Sea(out var r); var s = new ContactShade(); r.Position = new Vector3(200, OceanWaves.Height(200, -300, 0, 0) + 0.2f, -300); var q = new Quads(400);
+        s.Hulls(w, r.Position + Vector3.UnitY); s.Build(q); Assert.Equal(0, q.Count); s.Hulls(w, r.Position - Vector3.UnitY * 60); s.Build(q); Assert.Equal(0, q.Count);
+        s.Hulls(w, r.Position + new Vector3(4, -3, 2)); s.Build(q); Assert.Equal(3, q.Count);
+        // Every point of the raft is as dark as any other, seams included; a hand's breadth beyond its edge there is light again.
+        float Dark(float x, float z)
+        {
+            float d = 0;
+            for (int i = 0; i < q.Count; i++)
+            {
+                Vector3 a = r.ToLocal(q.Mesh.Positions[4 * i]), b = r.ToLocal(q.Mesh.Positions[4 * i + 2]); if (x < a.X || x > b.X || z < a.Z || z > b.Z) continue;
+                var c = q.Mesh.Colors[4 * i]; var uv = q.Mesh.Uv0[4 * i]; float dx = System.MathF.Max(System.MathF.Abs(uv.X + x - a.X) - c.X, 0), dz = System.MathF.Max(System.MathF.Abs(uv.Y + z - a.Z) - c.Y, 0), k = System.Math.Clamp(1 - System.MathF.Sqrt(dx * dx + dz * dz) / c.Z, 0, 1);
+                d = 1 - (1 - d) * (1 - k * k * (3 - 2 * k) * c.W);
+            }
+            return d;
+        }
+        for (float x = -0.7f; x < 2.2f; x += 0.1f) for (float z = -0.7f; z < 2.2f; z += 0.1f) if (r.Cells.ContainsKey(RaftBuilding.CellAt(new Vector3(x, 0, z)))) Assert.InRange(Dark(x, z), 0.80f, 1);
+        Assert.InRange(Dark(-0.80f, 0), 0.3f, 0.85f); Assert.Equal(0, Dark(-1.1f, 0)); Assert.Equal(0, Dark(1.1f, 1.1f));
+    }
+
     [Fact]
     public void On_the_beach_it_follows_the_ground()
     {

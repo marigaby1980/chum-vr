@@ -37,6 +37,12 @@ def plates(V, seed=11):
     S = np.concatenate([PLATES, PLATES[PLATES[:, 0] > .01] * f([-1, 1, 1])]); q = V + np.stack([fbm(V, 9, 3, seed + i) for i in range(3)], 1) * f(.022); a, b, i = seeds(q, S); return (b - a) * .5, i
 
 
+def gums(S, bone):
+    """A collar of flesh round the root of every tooth."""
+    for kind, base, d, L, R, *_, b in teeth()[0]:
+        if b == bone and base[0] > 0: u = np.sign(d[1]); q = np.array(base) + np.array([0, u * (.013 if kind is FANG else .009), 0]); S.add(ell(q, [R * 1.75, .010, R * 1.75]), .006, both=True)
+
+
 def skull(h):
     S = sdf.Sculpt([0, -.26, -.24], [.23, .40, .64], h, half=True)
     S.add(loft([(-.20, 0, .02, .138, .215, .19, 2.4, .10), (-.06, 0, .02, .152, .225, .19, 2.4, .12), (.05, 0, .02, .146, .205, .120, 2.5, .16), (.16, 0, .015, .130, .175, .090, 2.6, .22), (.27, 0, .008, .108, .142, .066, 2.6, .24),
@@ -59,7 +65,7 @@ def skull(h):
     S.sub(loft([(-.24, 0, -.11, .098, .09, .30, 2.2), (.02, 0, -.10, .100, .075, .30, 2.2), (.15, 0, -.085, .088, .062, .30, 2.2), (.30, 0, -.072, .064, .048, .3, 2.2), (.45, 0, -.066, .044, .036, .3, 2.2), (.535, 0, -.060, .026, .020, .3, 2.2), (.56, 0, -.06, .008, .008, .3, 2)]), .010)
     # everything below the lip line goes: a curtain following LIP
     def under(x, y, z): return (y - LIP(z)) * f(.95)
-    cut = (under, np.array([-1, -1, .045], f), np.array([1, .1, 1], f)); S.sub(cut, .008)
+    cut = (under, np.array([-1, -1, .045], f), np.array([1, .1, 1], f)); S.sub(cut, .008); gums(S, "head")
     return S.mesh()
 
 
@@ -74,7 +80,7 @@ def jaw(h):
     S.sub(loft([(-.14, 0, -.09, .088, .20, .050, 2.2), (.05, 0, -.08, .098, .20, .062, 2.2), (.20, 0, -.072, .088, .20, .070, 2.2), (.35, 0, -.066, .068, .20, .064, 2.2), (.50, 0, -.060, .048, .2, .046, 2.2), (.60, 0, -.045, .024, .2, .026, 2.2), (.625, 0, -.04, .008, .2, .01, 2)]), .010)
     # tongue: a barbed slab
     S.add(loft([(-.02, 0, -.135, .050, .030, .03, 2), (.10, 0, -.122, .052, .026, .03, 2), (.25, 0, -.112, .040, .020, .03, 2), (.38, 0, -.100, .026, .014, .02, 2), (.45, 0, -.094, .010, .007, .01, 2)]), .012)
-    S.sub(tube([[0, -.098, .06], [0, -.090, .25], [0, -.086, .42]], .005), .010)
+    S.sub(tube([[0, -.098, .06], [0, -.090, .25], [0, -.086, .42]], .005), .010); gums(S, "jaw")
     return S.mesh()
 
 
@@ -102,14 +108,15 @@ BODY_CUTS = [[[.13, .14 - i * .055, -.42 - i * .035], [.135, .06 - i * .06, -.56
 
 
 def bone_detail(V, F, seed, cuts, seeds_at=None):
-    """Fused plates: open sutures, growth rings, pores, chips and claw marks. Returns the finished surface and what to paint."""
+    """Hide over fused plates: sutures, folds, pores, chips and claw marks. Returns the finished surface and what to paint."""
     if seeds_at is None: d, i = plates(V, seed)
     else: S = np.concatenate([seeds_at, seeds_at * f([-1, 1, 1])]); q = V + np.stack([fbm(V, 9, 3, seed + i) for i in range(3)], 1) * f(.02); a, b, i = seeds(q, S); d = (b - a) * .5
-    r = np.random.default_rng(seed); lift = r.uniform(-.0022, .0026, 64)[i]; edge = d + fbm(V, 60, 3, seed + 3) * .0025; h = lift * smoothstep(0, .010, edge) - .0052 * np.exp(-np.maximum(edge, 0) ** 2 / .0022 ** 2)
-    h += .0010 * np.sin(d * 2 * np.pi / .0085 + fbm(V, 14, 3, seed + 5) * 5) * smoothstep(.004, .012, d) * smoothstep(.055, .02, d) # growth rings follow the edges
-    p = pits(V, 85, .0055, seed + 7) * smoothstep(-.1, .35, fbm(V, 9, 2, seed + 8)); h -= .0024 * p; crack = smoothstep(.80, .95, fbm(V * f([1, 1, .55]), 16, 3, seed + 9, "ridged")) * smoothstep(.0, .3, fbm(V, 5, 2, seed + 10)); h -= .0020 * crack
+    r = np.random.default_rng(seed); lift = r.uniform(-.0014, .0018, 64)[i]; edge = d + fbm(V, 60, 3, seed + 3) * .0025; h = lift * smoothstep(0, .010, edge) - .0036 * np.exp(-np.maximum(edge, 0) ** 2 / .0026 ** 2)
+    # skin drawn over the bone: folds that fork and die out, no two the same distance apart, and pores in patches
+    q = V + np.stack([fbm(V, 11, 3, seed + 20 + i) for i in range(3)], 1) * f(.030); fold = smoothstep(.70, .97, fbm(q * f([1, .62, 1.25]), 15, 3, seed + 5, "ridged")) * smoothstep(-.25, .25, fbm(V, 7, 2, seed + 6)); fine = smoothstep(.66, .95, fbm(q * f([1, 1.3, .7]), 46, 3, seed + 14, "ridged")) * smoothstep(-.2, .3, fbm(V, 10, 2, seed + 15)); h -= .0026 * fold + .0010 * fine
+    p = np.maximum(pits(V, 85, .0055, seed + 7) * smoothstep(-.1, .35, fbm(V, 9, 2, seed + 8)), .7 * pits(V, 170, .0032, seed + 16) * smoothstep(-.3, .2, fbm(V, 8, 2, seed + 17))); h -= .0020 * p; crack = smoothstep(.80, .95, fbm(V * f([1, 1, .55]), 16, 3, seed + 9, "ridged")) * smoothstep(.0, .3, fbm(V, 5, 2, seed + 10)); h -= .0020 * crack
     h += .0016 * fbm(V, 24, 4, seed + 11) + .0007 * fbm(V, 95, 3, seed + 12); g, sc = gash(V, cuts, .0075, .0062); h += g; H = displace(V, F, h)
-    return H, dict(groove=np.clip(np.exp(-np.maximum(edge, 0) ** 2 / .0045 ** 2) + crack * .8 + p * .5, 0, 1), scar=sc, plate=((i * 37) % 11 / 10).astype(f))
+    return H, dict(groove=np.clip(np.exp(-np.maximum(edge, 0) ** 2 / .0045 ** 2) * .8 + crack * .8 + p * .5 + fold * .45 + fine * .18, 0, 1), scar=sc, plate=((i * 37) % 11 / 10).astype(f))
 
 
 def flank(V): return np.sign(V[:, 1]) * np.abs(V[:, 1]) # signed height, kept for readability
@@ -123,14 +130,14 @@ def gill_front(q): return .034 * (1 - (2 * q - 1) ** 2) # the slits bow towards 
 
 def body_detail(V, F):
     y, z = V[:, 1], V[:, 2]; back = smoothstep(-.12, -.30, z); s = z + .55 * np.abs(np.abs(y) - .085 * smoothstep(-1.9, -.4, z)) + fbm(V, 5, 2, 31) * .02 # W-shaped muscle blocks
-    c = np.abs(np.sin(s * np.pi / .062)); h = .0045 * (c ** .55 - .7) * back * smoothstep(-1.92, -1.5, z) * (.6 + .4 * fbm(V, 4, 2, 32)) * (1 - .85 * smoothstep(.060, .012, np.abs(V[:, 0])) * (y > 0)); a, b, i = worley(V * f([1, 1.25, .72]), 62, 1, 33); h += .0011 * smoothstep(0, .006, b - a) * smoothstep(-.3, .4, fbm(V, 6, 2, 34)); h += .0020 * fbm(V * f([1, 1, .45]), 20, 4, 35) + .0006 * fbm(V, 110, 2, 36)
+    c = np.abs(np.sin(s * np.pi / .062)); h = .0045 * (c ** .55 - .7) * back * smoothstep(-1.92, -1.5, z) * (.6 + .4 * fbm(V, 4, 2, 32)) * (1 - .45 * smoothstep(.060, .012, np.abs(V[:, 0])) * (y > 0)); a, b, i = worley(V * f([1, 1.25, .72]), 62, 1, 33); h += .0011 * smoothstep(0, .006, b - a) * smoothstep(-.3, .4, fbm(V, 6, 2, 34)); ridge = smoothstep(.075, .015, np.abs(V[:, 0])) * (y > 0) * back; h += ridge * (.0065 * fbm(V * f([1.6, 1, 1]), 17, 3, 37) - .0030 * smoothstep(.70, .96, fbm(V, 34, 3, 38, "ridged"))); h += .0020 * fbm(V * f([1, 1, .45]), 20, 4, 35) + .0006 * fbm(V, 110, 2, 36)
     # bony studs down the lateral line and along both edges of the back
     stud = np.zeros(len(V), f); r = np.random.default_rng(8)
     for side in (1, -1):
         for k in range(17):
             zz = -.36 - k * .088 + r.uniform(-.015, .015)
-            for yy, sz in ((.0 + r.uniform(-.006, .006), .021), (.62, .016)):
-                w = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.024, .056, .086, .112, .132, .143]); u = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.06, .098, .152, .205, .24, .24]); py = yy * u; px = side * w * (1 - min(abs(yy), .98) ** 2.4) ** (1 / 2.4); size = sz * r.uniform(.6, 1.15) * (.55 + .45 * u / .24)
+            for yy, sz in ((.0 + r.uniform(-.03, .03), .019 * (r.random() < .8)),):
+                w = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.024, .056, .086, .112, .132, .143]); u = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.06, .098, .152, .205, .24, .24]); py = yy * u; px = side * w * (1 - min(abs(yy), .98) ** 2.4) ** (1 / 2.4); size = max(sz, .001) * r.uniform(.5, 1.2) * (.55 + .45 * u / .24)
                 e = (V - f([px, py, zz])) * f([1, 1.35, .72]); d = np.linalg.norm(e, axis=1); m = d < size * 1.6; t = np.clip(1 - (d[m] / size) ** 2, 0, 1); stud[m] = np.maximum(stud[m], np.sqrt(t) * (1 if yy < .1 else .42)) # those on the back stay low and dull, or they flash like tiles
     h += .0085 * stud; g, sc = gash(V, BODY_CUTS, .0105, .0070); h += g
     slit = np.zeros(len(V), f); q = np.clip((.125 - y) / .28, 0, 1); inside = smoothstep(.0, .06, q) * smoothstep(1., .94, q)
@@ -147,13 +154,14 @@ def teeth():
     """Two crowded rows top and bottom, no two alike; the long ones slide past the outside of the other jaw."""
     r = np.random.default_rng(23); out = []
     def row(z0, z1, step, X, Y, up, bone, lens, inset, fangs, scale):
+        z = z0 + r.uniform(0, step); places = []
+        while z < z1: places.append(z); z += step * r.uniform(.72, 1.32)
         for side in (1, -1):
-            z = z0 + r.uniform(0, step)
-            while z < z1:
+            for z in places:
                 big = next((l for a, l in fangs if abs(a - z) < step * .5), 0); L = (big or np.interp(z, [z0, z1], lens) * r.uniform(.5, 1.4)) * scale * (r.uniform(.88, 1.08) if big else 1); fr = np.clip((z - .42) / .2, 0, 1)
-                x = float(X(z)) - inset; base = [side * x, float(Y(z)) - up * .006, z]; d = [side * (.20 + .10 * r.uniform(-1, 1)) * (1 - fr * .4), up, .10 + fr * .30 + r.uniform(-.20, .20)]; broken = r.uniform(.25, .55) if r.random() < (.16 if big else .10) else 0
-                out.append((FANG if big else NEEDLE, base, d, L, (.0105 if big else .0062) * (.75 + L * 4.0) * r.uniform(.9, 1.15), r.uniform(.10, .30) * (1 if r.random() < .85 else -1), [-side * .3, 0, -1], broken, bone)); z += step * r.uniform(.72, 1.32)
-    row(.125, .58, .036, LW, LIP, -1, "head", (.030, .058), .004, [(.525, .100), (.43, .082), (.30, .066)], 1); row(.12, .65, .036, LWJ, JTOP, 1, "jaw", (.028, .060), .004, [(.625, .135), (.555, .085), (.46, .108), (.33, .078), (.21, .060)], 1)
+                sink = .017 if big else .012; L += sink - .006; x = float(X(z)) - inset; base = [side * x, float(Y(z)) - up * sink, z]; d = [side * (.20 + .10 * r.uniform(-1, 1)) * (1 - fr * .4), up, .10 + fr * .30 + r.uniform(-.20, .20)]; broken = r.uniform(.25, .55) if r.random() < (.16 if big else .10) else 0
+                out.append((FANG if big else NEEDLE, base, d, L, (.0105 if big else .0062) * (.75 + L * 4.0) * r.uniform(.9, 1.15), r.uniform(.10, .30) * (1 if r.random() < .85 else -1), [-side * .3, 0, -1], broken, bone))
+    row(.125, .58, .036, LW, LIP, -1, "head", (.030, .058), .010, [(.525, .100), (.43, .082), (.30, .066)], 1); row(.12, .65, .036, LWJ, JTOP, 1, "jaw", (.028, .060), .013, [(.625, .135), (.555, .085), (.46, .108), (.33, .078), (.21, .060)], 1)
     row(.18, .52, .046, LW, lambda z: LIP(z) + .010, -1, "head", (.020, .034), .026, [], 1); row(.18, .58, .046, LWJ, lambda z: JTOP(z) - .010, 1, "jaw", (.020, .034), .026, [], 1); return out, r
 
 
@@ -179,7 +187,7 @@ def build(h=.0025):
         lv, lt, _ = decimate(V, F, tris, imp); lv, lt = parts.visible(lv, lt, [(bv, bf)], .012) if name == "skull" else (lv, lt); fn = mesh.face_normals(lv, lt); c = lv[lt].mean(1); w = smoothstep(.2, .6, fn[:, 1] * up) * (np.abs(c[:, 0]) < np.interp(c[:, 2], [.05, .35, .6], [.115, .078, .03]))
         lab = np.where(w > .5, 0, np.where(np.abs(fn[:, 1]) > .80, 1 + (fn[:, 1] > 0), np.where(fn[:, 0] > 0, 3, 4))); m.add(name, lv, lt, rigid(len(lv), bone, n), charts=lab, cage=.014, hi=[dict(V=H, F=F, attr=A)], lod=.24, density=1.18, ao_dist=.16, sees=("body",) if name == "skull" else ())
     # ------------------------------ body: even loops, so the swimming wave bends it cleanly. Its uv is cut low on the flanks: a seam along the spine shows as a line
-    hb, Ab = body_detail(bv, bf); zs = -np.concatenate([np.linspace(.02, .30, 5), np.linspace(.38, 1.55, 13), np.linspace(1.64, 1.98, 5)]); G = parts.rings(bv, bf, [(0, .0, z) for z in zs], 18, power=.85); F, U, ch = parts.ring_mesh(G, [6, 12]); V = G.reshape(-1, 3).astype(f); F2 = parts.outward(V, F)
+    hb, Ab = body_detail(bv, bf); zs = -np.concatenate([np.linspace(.02, .30, 5), np.linspace(.38, 1.55, 18), np.linspace(1.64, 1.98, 5)]); G = parts.rings(bv, bf, [(0, .0, z) for z in zs], 18, power=.85); F, U, ch = parts.ring_mesh(G, [6, 12]); V = G.reshape(-1, 3).astype(f); F2 = parts.outward(V, F)
     if F2 is not F: U = U[:, ::-1]
     m.add("body", V, F2, spine(V), U, ch, cage=.022, hi=[dict(V=hb, F=bf, attr=Ab)], lod=.36, sees=("skull",), ao_dist=.10)
     # throat you look down when the mouth opens
@@ -217,7 +225,7 @@ def build(h=.0025):
         m.add(name, q["A"], q["F"], W, q["uv"], cage=.010, copies=cp, hi=[q["hi"]], lod=lod, density=density, ao_dist=.03)
     z = np.array([-.17, -.27, -.37, -.47, -.57, -.67, -.77, -.87, -.98]); L = np.array([.19, .31, .385, .40, .37, .33, .265, .19, .11]); an = np.radians([14, 24, 31, 36, 41, 45, 49, 54, 58]); y0 = back_line(z)[0] - .022; roots = np.stack([z * 0, y0, z], 1); tips = roots + np.stack([z * 0, np.cos(an) * L, -np.sin(an) * L], 1)
     mix = lambda bone, a: lambda V, t: spine(V) * (1 - (smoothstep(.05, 1, t) * a)[:, None]) + rigid(len(V), bone, n) * (smoothstep(.05, 1, t) * a)[:, None]
-    fin("sail", parts.Fan(roots, tips, [[0, .02, .05]] * 9, [.010, .012, .012, .012, .011, .010, .009, .008, .006], [(.18, .24), (.14, .30), (.62, .34), (.16, .22), (.28, .20), (.22, .55), (.30, .20), (.18, .35)], billow=.010, seed=2), [0, .35, .70, 1], mix("dorsal", .62), lod=.45)
+    fin("sail", parts.Fan(roots, tips, [[0, .02, .05]] * 9, [.010, .012, .012, .012, .011, .010, .009, .008, .006], [(.13, .20, .15), (.12, .24, .20), (.30, .58, .28), (.11, .19, .13), (.17, .25, .15), (.16, .30, .46), (.20, .27, .17), (.15, .30, .27)], billow=.014, seed=2), [0, .35, .70, 1], lambda V, t: mix("dorsal", 1)(V, t * np.interp(V[:, 2], [-1.25, -.75, -.55], [0, .16, .62])), lod=.45)
     roots = np.linspace([.112, -.095, -.150], [.104, -.150, -.262], 6); tips = np.array([[.42, -.285, -.40], [.385, -.345, -.50], [.315, -.365, -.545], [.255, -.345, -.545], [.195, -.300, -.505], [.150, -.240, -.430]]); full = lambda bone: lambda V, t: spine(V) * (1 - smoothstep(.0, .16, t))[:, None] + rigid(len(V), bone, n) * smoothstep(.0, .16, t)[:, None]
     fin("pectoral", parts.Fan(roots, tips, [[.03, .045, .02]] * 6, [.012, .010, .008, .007, .006, .005], [(.10, .16), (.20, .12), (.45, .22), (.14, .24), (.30, .22)], billow=.006, seed=5), [0, .4, .75, 1], full("fin_l"), mirror=True)
     z = np.array([-1.17, -1.25, -1.33, -1.42]); b = back_line(z); L = np.array([.10, .15, .13, .07]); an = np.radians([30, 40, 50, 58]); roots = np.stack([z * 0, b[0] - .012, z], 1); fin("dorsal2", parts.Fan(roots, roots + np.stack([z * 0, np.cos(an) * L, -np.sin(an) * L], 1), [[0, .01, .02]] * 4, .007, [(.2,), (.35,), (.2,)], seed=8), [0, .5, 1], mix("spine7", 0), lod=0)
@@ -237,7 +245,7 @@ def paint(b, name="ripjaw", folder=TEXTURES):
     bars = smoothstep(.15, .55, fbm(np.stack([P[:, 0] * .5, P[:, 1] * 1.2, z * 7.5], 1), 1.0, 3, 21) + .25 * t) * smoothstep(-.55, .15, t); c = lerp(c, c * srgb("#6d8a86") * .8, bars * .75) # broken ambush stripes
     c = lerp(c, c * 1.35 + srgb("#5f7f70") * .06, mottle(flow, .05, 5, .4) * .45 * (1 - bars)); c = hsv_jitter(c, fbm(P, 11, 3, 6) * 1.6, fbm(P, 6, 3, 7) * .5, fbm(flow, 30, 4, 8) * .30); c = lerp(c, srgb("#8d9a84") * .8, spots(flow, .022, 9, .22) * smoothstep(-.4, .3, t) * .5)
     c = lerp(c, c * .55, a["muscle"] * 0 + smoothstep(.55, .1, a["muscle"]) * is_["body"] * .55); sm = .60 + .10 * fbm(P, 40, 3, 10) - .10 * bars - .28 * smoothstep(.10, .65, t); thin = np.full(n, .28, f)
-    st = a["stud"]; c = lerp(c, ramp(st, (0, "#3a4c48"), (.5, "#7d8272"), (1, "#c0b799")), smoothstep(.12, .45, st)); sm = sm - .12 * smoothstep(.2, .6, st)
+    st = a["stud"]; c = lerp(c, ramp(st, (0, "#33453f"), (.5, "#55625a"), (1, "#857f6c")), smoothstep(.12, .45, st) * .8); sm = sm - .20 * smoothstep(.2, .6, st) - .22 * smoothstep(.09, .02, np.abs(P[:, 0])) * smoothstep(.4, .8, t)
     # ------------------------------ fused bone: same dark back, worn to old ivory on every edge
     bone = is_["skull"] | is_["jaw"]; hb = np.where(is_["jaw"], -.25, 0) + (P[:, 1] + .02) / .24 + fbm(P, 6, 4, 13) * .55 + (a["plate"] - .5) * .55; k = ramp(hb, (-1.0, "#857a64"), (-.45, "#72705f"), (.0, "#5a645a"), (.45, "#40554f"), (.95, "#223a3a")); wear = np.clip(smoothstep(.15, .9, cur + fbm(P, 45, 3, 14) * .5) + smoothstep(.35, 1.1, wide) * .6, 0, 1)
     k = lerp(k, srgb("#cdbf9d"), wear * .72 * smoothstep(-.6, .3, fbm(P, 9, 3, 15) + .35)); k = lerp(k, k * srgb("#7c5a3a") * 1.5, mottle(P, .035, 16, .3) * .35); k = lerp(k, srgb("#1a1712"), np.clip(a["groove"], 0, 1) * .80); k = lerp(k, k * srgb("#8aa06a") * 1.2, smoothstep(.1, .5, fbm(P, 13, 4, 17) + cav * .5) * .35); k = hsv_jitter(k, fbm(P, 20, 3, 18) * 1.4, 0 * z, fbm(P, 55, 3, 19) * .26)
@@ -253,8 +261,8 @@ def paint(b, name="ripjaw", folder=TEXTURES):
     g = np.clip(np.maximum(a["gill"] * is_["body"], a["gill"] * np.sum([is_[f"flapin{i}"] for i in range(4)], 0)), 0, 1); comb = .5 + .5 * np.sin(P[:, 1] * 2 * np.pi / .0065 + fbm(P, 30, 2, 41) * 2); c = lerp(c, ramp(comb + fbm(P, 30, 3, 31) * .5, (0, "#5b0d10"), (.5, "#a82a24"), (1, "#d9584a")), smoothstep(.15, .6, g)); sm = lerp(sm, .84, smoothstep(.2, .6, g)); thin = np.maximum(thin, g)
     fl = np.sum([is_[f"flap{i}"] for i in range(4)], 0) > 0; e = a["flap"]; c = np.where(fl[:, None], over(c, "#b3382e", smoothstep(.72, 1, e + fbm(P, 40, 3, 32) * .3) * .85), c)
     # ------------------------------ fins: smoky skin, bony spines, ragged pale edges
-    fins = np.sum([is_[i] for i in ("sail", "pectoral", "dorsal2", "anal", "pelvic", "tailfin")], 0) > 0; near, along, edge = a["fin"][:, 0], a["fin"][:, 1], a["fin"][:, 2]; ray = fbm(np.stack([P[:, 0] * 40, near * 26, along * 2.0], 1), 1, 3, 33); m = ramp(along + ray * .25 + fbm(P, 14, 3, 34) * .35, (0, "#1d383b"), (.45, "#3b5b57"), (.8, "#7d5a4e"), (1.05, "#a5604f")); m = m * (1 + .5 * ray)[:, None]
-    vein = smoothstep(.84, .96, fbm(np.stack([near * 9, along * 5, P[:, 2] * 9], 1), 1.3, 3, 35, "ridged")) * smoothstep(.06, .2, near); m = over(m, "#5e1b1c", vein * .55); m = over(m, "#c9b18f", smoothstep(.93, 1, edge) * .5); sp = smoothstep(.10, .035, near); m = lerp(m, ramp(along + fbm(P, 50, 3, 36) * .3, (0, "#3d4e49"), (.5, "#8f8a72"), (1, "#d6c9a6")), sp * .9); c = np.where(fins[:, None], m, c); sm = np.where(fins, .62 + .1 * ray, sm); thin = np.where(fins, 1 - sp * .8, thin)
+    fins = np.sum([is_[i] for i in ("sail", "pectoral", "dorsal2", "anal", "pelvic", "tailfin")], 0) > 0; near, along, edge = a["fin"][:, 0], a["fin"][:, 1], a["fin"][:, 2]; ray = fbm(np.stack([P[:, 0] * 40, near * 26, along * 2.0], 1), 1, 3, 33); m = ramp(along + ray * .35 + fbm(P, 14, 3, 34) * .45, (0, "#1a3032"), (.45, "#35524e"), (.8, "#6e4d43"), (1.05, "#8c4e41")); m = m * (1 + .8 * ray)[:, None] * (1 - .35 * smoothstep(.1, .5, fbm(P, 22, 3, 45)))[:, None]
+    vein = smoothstep(.84, .96, fbm(np.stack([near * 9, along * 5, P[:, 2] * 9], 1), 1.3, 3, 35, "ridged")) * smoothstep(.06, .2, near); m = over(m, "#5e1b1c", vein * .55); m = over(m, "#8d7a62", smoothstep(.93, 1, edge) * .35); sp = smoothstep(.10, .035, near); m = lerp(m, ramp(along + fbm(P, 50, 3, 36) * .3, (0, "#2c3b37"), (.5, "#5d5b4b"), (1, "#8b8069")), sp * .85); c = np.where(fins[:, None], m, c); sm = np.where(fins, .46 + .1 * ray, sm); thin = np.where(fins, .85 * (1 - sp * .8), thin)
     # ------------------------------ teeth: stained roots, chipped yellow ivory, glassy tips
     tooth = is_["fang"] | is_["needle"]; u = a["tooth"]; str_ = fbm(P * f([260, 26, 260]), 1, 3, 37); q = ramp(u + str_ * .10, (0, "#7d4230"), (.06, "#b08c5c"), (.18, "#dcca9e"), (.45, "#efe6ca"), (1, "#fbf7ea")); q = q * (1 + .16 * str_)[:, None]; q = over(q, "#6f4a2a", smoothstep(.75, .95, fbm(P * f([130, 16, 130]), 1, 3, 38, "ridged")) * .5 * (1 - u)); c = np.where(tooth[:, None], q, c); sm = np.where(tooth, .74 + .1 * u, sm); thin = np.where(tooth, 0, thin)
     # ------------------------------ grime, contact shadow, blood round the mouth

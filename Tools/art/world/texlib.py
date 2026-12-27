@@ -1,12 +1,13 @@
 """Seamless texture toolkit: every operation here wraps at the tile edge, so nothing downstream can introduce a seam."""
 import os
+import tempfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
 N = 1024
-SRC = os.environ.get('CHUM_TEX_SRC', '/tmp/claude-0/s/128217579826/scratchpad/world/dl/src')
+SRC = os.environ.get('CHUM_TEX_SRC', os.path.join(tempfile.gettempdir(), 'chum-texture-sources'))
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 OUT = os.path.join(_ROOT, 'Assets/Chum/Resources/Chum/Textures')
 

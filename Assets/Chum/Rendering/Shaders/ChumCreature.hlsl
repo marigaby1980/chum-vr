@@ -242,6 +242,13 @@ half4 CreatureFrag(Varyings i) : SV_Target
     // ---- blood and water on top
     float over = P.y - i.positionWS.w;
     half wet = max(look.z, max(saturate(1 - over * 2.5), saturate(_ChumTime.z * 2.5 - 1) * 0.7)) * shine;
+#if !defined(CHUM_CARCASS) && !defined(CHUM_GORE)
+    // Bare hide: water stands in broad patches on what faces the sky and runs off the rest, or every wart throws a spark. Under water
+    // there is no film at all and next to no shine. Eyes stay bright everywhere.
+    half bare = saturate(1 - fur.w) * saturate((0.93 - m.a) * 25), sunk = saturate(-over * 3);
+    half pond = saturate((SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 0.37 + i.bind.y * 0.11, i.bind.x * 0.43) / max(_Body.x, 0.12)).r - 0.46) * 6) * saturate(n.y * 1.5 + 0.15);
+    s.smoothness *= lerp(1, lerp(lerp(0.66, 1, pond), 0.42, sunk), bare * (1 - raw)); wet *= lerp(1, lerp(0.30, 1, pond) * (1 - sunk), bare);
+#endif
     half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.55 * around;     // hide sheds it, fur soaks it up
     // It runs: long streaks down the flanks, so that hide always shows between them.
     half run = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 1.3, i.bind.y * 0.30 + i.bind.x * 0.2)).r;
@@ -262,10 +269,18 @@ half4 CreatureFrag(Varyings i) : SV_Target
     s.metallic *= 1 - k;
 
     half4 e = SAMPLE_TEXTURE2D(_GlowTex, sampler_TrilinearRepeat_Aniso8, i.uv);
-    // Glow map alpha: 1 = eye, 0 = gland (lure, gill sacs).
-    s.emission = e.rgb * _GlowTint.rgb * lerp(look.y * 2.8, look.x * 3.0, e.a) + half3(0.9, 0.10, 0.06) * (_Look2.x * (0.15 + 0.5 * pow(saturate(1 - saturate(dot(s.normal, V))), 2)));
+    // Glow map alpha: 1 = eye, 0 = gland (lure, gill sacs). What lies between is the blur along a seam and belongs to the gland.
+    e.a = smoothstep(0.70, 0.98, e.a);
+    // A gland is hottest in its middle and lit by nothing but itself, least of all by the lamp that stands for it: or it is a white disc.
+    half facing = saturate(dot(n, V)), gland = saturate(max(e.g, e.b) * 12 - 0.4) * (1 - e.a) * saturate(look.y * 4); s.albedo *= 1 - 0.95 * gland; s.translucency *= 1 - gland;
+    s.emission = e.rgb * _GlowTint.rgb * lerp(look.y * 2.8 * lerp(0.10, 1.7, facing * facing * facing), look.x * 3.0, e.a) + half3(0.9, 0.10, 0.06) * (_Look2.x * (0.15 + 0.5 * pow(saturate(1 - saturate(dot(s.normal, V))), 2)));
 
+#if defined(CHUM_CARCASS) || defined(CHUM_GORE)
     half3 c = ChumLight(s, P, V, i.positionWS.w);
+#else
+    // A flank that the sun only grazes shadows itself in steps, like a stack of paper: the shadow is looked up a finger's breadth outside the hide.
+    half3 c = ChumLight(s, P + normalize(i.normalWS) * (bare * clamp(0.10 * _Body.x, 0.02, 0.05)), V, i.positionWS.w);
+#endif
 #if defined(CHUM_GORE)
     c += ChumRaw(s.albedo, s.normal, -over) * (1 - 0.2 * hair * (1 - k));     // its fur says whose arm it is, in the blue shade under water too
 #else

@@ -167,12 +167,12 @@ namespace ShotDump
         }
 
         /// <summary>Sails the raft through the last few seconds with everybody standing on it.</summary>
-        static void Sail(Stage s, RaftState r, float yaw, Vector3 velocity, float seconds, Action<float> more = null, float freeboard = 0.12f)
+        static void Sail(Stage s, RaftState r, float yaw, Vector3 velocity, float seconds, Action<float> more = null)
         {
             var end = r.Position; var crew = new Dictionary<byte, PlayerPose>(); foreach (var p in s.World.Players.Values) if (p.Pose.FrameRaft == r.Id) crew[p.Id] = p.Pose;
             s.Run(seconds, t =>
             {
-                r.Position = end + velocity * t; r.Velocity = velocity; s.Float(r, yaw, freeboard);
+                r.Position = end + velocity * t; r.Velocity = velocity; s.Float(r, yaw);
                 foreach (var c in crew) s.World.Players[c.Key].Pose = Carry(c.Value, r);
                 more?.Invoke(t);
             });

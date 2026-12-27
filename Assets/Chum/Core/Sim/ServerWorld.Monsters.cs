@@ -596,7 +596,7 @@ namespace Chum.Core
             m.Roll += (1.9f - m.Roll) *         // on its side with a flank up; Tools/art/creatures/cuts.py opens and sags it for that
                 MathF.Min(1, 1.3f * dt);
             m.S.Velocity = (next - pos) / dt; m.S.Position = next; m.S.Rotation = SimMath.Look(m.Dir, m.Roll);
-            m.Trail.Follow(next); m.Trail.Straighten(next, m.Dir, MathF.Min(1, 0.9f * dt));
+            m.Trail.Straighten(next, m.Dir, MathF.Min(1, 0.9f * dt)); m.Trail.Follow(m.S, dt);
             if (sinking && (pos.Y < -m.DepthHere + r + 0.3f || pos.Y < -25 || Now > m.Until + 40)) m.Gone = true;
         }
 

@@ -71,32 +71,32 @@ namespace Chum.Presentation
         public void Update(MonsterState m, WorldState world, double now, float dt)
         {
             dt = float.IsNaN(dt) ? 0 : Math.Clamp(dt, 0, 0.1f); var at = m.Position; var rot = Quaternion.Normalize(m.Rotation); if (float.IsNaN(at.X + at.Y + at.Z + rot.X + rot.W)) return; float size = Math.Clamp(m.Scale, 0.05f, 10);
-            var fwd = Rotate(rot, Vector3.UnitZ); if (trailScale != size) { trails[0] = new SwimTrail(def.TailLength * size, kind == MonsterKind.Leviathan ? 72 : 24); trailScale = size; started = false; }
+            var fwd = Rotate(rot, Vector3.UnitZ); if (trailScale != size) { trails[0] = SwimTrail.Of(def, size); trailScale = size; started = false; }
             var trail = trails[0]; bool fresh = !started || Vector3.DistanceSquared(at, lastPosition) > 36 * size * size + 400; if (fresh) { trail.Reset(at, fwd); started = true; lastPosition = at; lastYaw = MathF.Atan2(fwd.X, fwd.Z); lastHealth = m.Health01; jaw01 = 0.05f; lureVelocity = Vector3.Zero; lureTip = Vector3.Zero; gutsOut = false; }
-            trail.Follow(at); float t = (float)Math.Clamp(now - m.ActionStart, 0, 1e6); var act = m.Action; bool dying = act == MonsterAction.Dying, corpse = act == MonsterAction.Carcass, alive = !dying && !corpse;
+            float t = (float)Math.Clamp(now - m.ActionStart, 0, 1e6); var act = m.Action; bool dying = act == MonsterAction.Dying, corpse = act == MonsterAction.Carcass, alive = !dying && !corpse;
             rig.Size = size; rootPosition = at; rootRotation = rot; rootScale = size;
 
             // ---- pace: the tail beats as fast as the animal swims, and it leans into its turns
             float vel = m.Velocity.Length(); if (float.IsNaN(vel) || vel > 60) vel = 0; speed = Ease(speed, vel, 6, dt); float yawNow = MathF.Atan2(fwd.X, fwd.Z); if (dt > 1e-4f) turnRate = Ease(turnRate, Math.Clamp(Wrap(yawNow - lastYaw) / dt, -4, 4), 6, dt); lastYaw = yawNow;
             float length = def.Length * size, hz = MathF.Max(kind == MonsterKind.Ripjaw ? 0.7f : kind == MonsterKind.Hookmaw ? 0.33f : 0.09f, speed / (length * (kind == MonsterKind.Leviathan ? 0.30f : 0.62f))); if (act == MonsterAction.Thrash || act == MonsterAction.GrabHold) hz = MathF.Max(hz, kind == MonsterKind.Ripjaw ? 3.2f : 1.4f); if (act == MonsterAction.Stagger) hz *= 1.6f;
             if (!alive) hz = dying ? 1.5f * MathF.Exp(-t * 2f / def.DyingSeconds) * (kind == MonsterKind.Leviathan ? 0.4f : 2) : 0; beat += dt * hz * 2 * MathF.PI; if (beat > 1000 * MathF.PI) beat -= 1000 * MathF.PI;
-            float amount = act switch { MonsterAction.Rush => 0.8f, MonsterAction.Bite => 0.55f, MonsterAction.Thrash => 1.15f, MonsterAction.GrabHold => 1.0f, MonsterAction.Coil => 0.35f, MonsterAction.Stagger => 1.3f, MonsterAction.Dying => 1.1f * Smooth(1, 0.4f, t / def.DyingSeconds), MonsterAction.Carcass => 0.05f, _ => 0.75f + 0.25f * Smooth(0, def.CruiseSpeed, speed) }; wave = Ease(wave, amount, 5, dt);
+            float amount = act switch { MonsterAction.Rush => 0.8f, MonsterAction.Bite => 0.55f, MonsterAction.Thrash => 1.15f, MonsterAction.GrabHold => 1.0f, MonsterAction.Coil => 0.35f, MonsterAction.Stagger => 1.3f, MonsterAction.Dying => 1.1f * Smooth(1, 0.4f, t / def.DyingSeconds), MonsterAction.Carcass => 0.05f, _ => 0.75f + 0.25f * Smooth(0, def.CruiseSpeed, speed) }; wave = Ease(wave, amount * (1 - 0.55f * Smooth(0.6f, 2.2f, trail.Bend)), 5, dt); // a body bent like a bow has no room left to beat
 
             // ---- roll: the server banks the animal in turns and turns it belly up when it dies; the body follows the head like a wrung towel
             var level = Norm(Vector3.Cross(Vector3.UnitY, fwd), Rotate(rot, Vector3.UnitX)); var top = Rotate(rot, Vector3.UnitY); float rollNow = MathF.Atan2(-Vector3.Dot(top, level), Vector3.Dot(top, Vector3.Cross(fwd, level))); if (fresh) { roll = rollNow; rollRate = 0; }
             if (dt > 1e-4f) rollRate = Ease(rollRate, Math.Clamp(Wrap(rollNow - roll) / dt, -8, 8), 8, dt); roll = rollNow; if (!alive) trail.Straighten(at, Norm(new Vector3(fwd.X, 0, fwd.Z), fwd), MathF.Min(1, 0.9f * dt));
-            float wring = -rollRate * (kind == MonsterKind.Ripjaw ? 0.16f : kind == MonsterKind.Hookmaw ? 0.30f : 0.75f); var spin = About(Vector3.UnitZ, dying && kind == MonsterKind.Ripjaw ? 0.35f * MathF.Sin(t * 14) * MathF.Exp(-t * 2) : 0);
+            trail.Follow(m, dt); float wring = -rollRate * (kind == MonsterKind.Ripjaw ? 0.16f : kind == MonsterKind.Hookmaw ? 0.30f : 0.75f); var spin = About(Vector3.UnitZ, dying && kind == MonsterKind.Ripjaw ? 0.35f * MathF.Sin(t * 14) * MathF.Exp(-t * 2) : 0);
 
             // ---- head
             var target = Vector3.Zero; bool hasTarget = false; if (world.Players.TryGetValue(m.TargetPlayer, out var prey) && prey.Life != LifeState.Dead) { target = prey.Pose.Head; hasTarget = true; } else if (m.TargetRaft != 0 && world.Rafts.TryGetValue(m.TargetRaft, out var raft)) { target = raft.Position; hasTarget = true; }
             float shake = 0, nod = 0; switch (act) { case MonsterAction.Thrash: shake = 0.42f * MathF.Sin(t * 2 * MathF.PI * (kind == MonsterKind.Ripjaw ? 3.6f : 1.3f)); nod = 0.10f * MathF.Sin(t * 9); break; case MonsterAction.GrabHold: shake = 0.16f * MathF.Sin(t * 5.5f) + 0.08f * Noise(now * 4, m.Id); nod = 0.10f * MathF.Sin(t * 3.1f) - 0.12f; break; case MonsterAction.Feed: shake = 0.14f * Noise(now * 3.2, m.Id); nod = 0.12f * MathF.Sin(t * 5); break; case MonsterAction.Stagger: shake = 0.4f * MathF.Exp(-t * 3) * MathF.Sin(t * 16); nod = -0.35f * MathF.Exp(-t * 2.5f); break; case MonsterAction.Bite: nod = -0.20f * Smooth(0, 0.5f, t / def.BiteHitTime) * Smooth(1.25f, 1.0f, t / def.BiteHitTime) + 0.10f * Smooth(0.9f, 1, t / def.BiteHitTime) * Smooth(2.2f, 1.2f, t / def.BiteHitTime); break; case MonsterAction.Coil: nod = -0.25f + 0.08f * MathF.Sin(t * 1.3f); break; case MonsterAction.Dying: shake = 0.3f * Noise(now * 5, m.Id) * MathF.Exp(-t * 3 / def.DyingSeconds); nod = -0.25f * MathF.Exp(-t * 2 / def.DyingSeconds); break; default: shake = -0.10f * wave * MathF.Sin(beat + 0.5f); break; }
             var headTurn = Quaternion.Normalize(rot * spin * About(Vector3.UnitY, shake) * About(Vector3.UnitX, nod)); int root = rig.Parent[head]; if (root >= 0) rig.Place(root, at, rot); rig.Place(head, at, headTurn);
 
-            // ---- trunk along the path swum; the frame is the one MonsterBody uses, so hits and pictures agree
-            var rootUp = Rotate(rot, Vector3.UnitY); float back = def.TailLength;
+            // ---- trunk along the path swum; SwimTrail keeps it from folding, and MonsterBody asks the same trail, so hits and pictures agree
+            float back = def.TailLength;
             foreach (int b in trunk)
             {
-                float s = -rig.Bind[b].Z, u = s / back; var p = trail.At(at, MathF.Max(s, 0) * size, out var f); var right = Norm(Vector3.Cross(rootUp, f), Rotate(rot, Vector3.UnitX)); var up = Vector3.Cross(f, right);
+                float s = -rig.Bind[b].Z, u = s / back; trail.Frame(m, MathF.Max(s, 0) * size, out var p, out var f, out var right, out var up);
                 float phase = beat - u * 2 * MathF.PI * (kind == MonsterKind.Leviathan ? 2.2f : 0.85f), swing = wave * (kind == MonsterKind.Leviathan ? 0.030f * MathF.Min(1, u * 4) : 0.085f * u * MathF.Sqrt(u)) * back * size; p += right * (swing * MathF.Sin(phase)); float k = wave * (kind == MonsterKind.Leviathan ? 0.34f * MathF.Min(1, u * 4) : 0.62f * u); var yaw = About(Vector3.UnitY, k * MathF.Cos(phase)); // the slope of the wave
                 float late = Math.Clamp(wring * u, -2.2f, 2.2f);
                 var turn = Quaternion.Normalize(Axes(right, up, f) * yaw * About(Vector3.UnitZ, late)); var lift = new Vector3(rig.Bind[b].X, rig.Bind[b].Y, 0) * size; rig.Place(b, p + Rotate(turn, lift), turn);
@@ -199,7 +199,8 @@ namespace Chum.Presentation
             if (kind == MonsterKind.Leviathan) g = !alive ? 0 : strike ? 0.88f + 0.12f * MathF.Sin((float)(now * 9 % 1000)) : 0.07f + 0.04f * MathF.Sin((float)(now * 1.1 % 1000)); // coals; lit means it can be hurt there
             else g = !alive ? 0 : act == MonsterAction.Rush ? 0 : act == MonsterAction.Bite || act == MonsterAction.GrabHold ? 1 : 0.62f + 0.38f * MathF.Sin((float)(now * 1.6 % 1000) + m.Id) * (0.7f + 0.3f * Noise(now * 6, m.Id)); // the little light goes out: now it is coming
             glow = Ease(glow, g, alive ? 9 : 1.2f, dt); eyeGlow = Ease(eyeGlow, alive ? 0.75f + 0.25f * m.Rage01 : 0, alive ? 4 : 1.4f, dt); blood = Ease(blood, Clamp01((1 - m.Health01) * 0.8f), 1.5f, dt); wet = Ease(wet, m.Position.Y > 0.6f * rootScale && !alive ? 0.75f : 1, 0.5f, dt);
-            look = new CreatureLook { EyeGlow = eyeGlow, GlandGlow = m.HasLost(MonsterPart.Lure) ? 0 : glow, Wetness = wet, BloodCoat = blood, Flush = flush, Strip = act == MonsterAction.Carcass ? MathF.Max(0.02f, Clamp01(m.ButcherStage / 4f)) : 0 };
+            look = new CreatureLook { EyeGlow = eyeGlow * (kind == MonsterKind.Hookmaw && !m.HasLost(MonsterPart.Lure) ? 1 + 1.6f * glow * Clamp01(-0.5f * m.Position.Y) : 1), // its own lamp shines in its eyes
+                GlandGlow = m.HasLost(MonsterPart.Lure) ? 0 : glow, Wetness = wet, BloodCoat = blood, Flush = flush, Strip = act == MonsterAction.Carcass ? MathF.Max(0.02f, Clamp01(m.ButcherStage / 4f)) : 0 };
         }
     }
 }

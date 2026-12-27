@@ -44,6 +44,7 @@ Shader "Chum/Fx"
                 if (kind == SHEET || kind == SHADE) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
                 else P = ChumBillboard(i.positionOS.xyz, i.a.xy, i.a.z, i.b.xyz, kind == DROP ? 0.55 : kind == SPRAY ? 0.10 : kind == SPARK ? 0.10 : kind == FLAME ? 0.30 : 0, i.a.w, along);
                 float water = P.y < 6 ? ChumWaterHeight(i.positionOS.xz) : 0;
+                if (kind == SHADE && along.y < -0.5) P.y = min(P.y, water - 0.08); // a raft from below: just under the surface, or the sea hides it
                 o.positionWS = float4(P, water); o.positionCS = TransformWorldToHClip(P);
                 o.uv = float4(i.a.xy, seed, i.a.z); o.color = i.color; o.axis = half4(along, i.b.w);
                 ChumMedium(P, water, o.through, o.add);
@@ -108,13 +109,14 @@ Shader "Chum/Fx"
                     half4 n = Noise(float2(u.x * 0.42, u.y * 0.050 + foot * 0.13) + seed * 5.3), m = Noise(float2(u.x * 1.35, u.y * 0.42 + foot * 0.45) + seed * 2.1);
                     half body = n.r * 0.48 + m.g * 0.52, lace = m.b * 0.6 + n.a * 0.4, edge = saturate(i.color.b * 2.6);
                     half need = 0.08 + 0.46 * age + 0.62 * saturate(1 - foot * 2.4) + 0.55 * (1 - edge) + 0.95 * saturate(foot * 3.4 - 2.4);     // it melts into the sea at its foot
-                    half cover = saturate((body - need) * 3.6) * saturate(foot * 3.6 + 0.12);     // the lip is hardly there: it ends in drops, not in a sharp edge like ice
+                    half cover = saturate((body - need) * 2.5) * saturate(foot * 2.4 + 0.04);     // the lip is hardly there: it ends in drops, not in a sharp edge like ice
                     half white = saturate(0.30 + (body - need) * -1.2 + lace * 1.15 + age * 0.35 - foot * 0.25);
                     half facing = abs(dot(i.axis.xyz, _MainLightPosition.xyz));
                     half3 bolt = _ChumFlash.w > 0.01 ? ChumFlashOn(i.axis.xyz * (dot(i.axis.xyz, _ChumFlash.xyz) < 0 ? -1 : 1), V) * (0.05 + 0.65 * lace * lace) : 0;
                     half3 foam = half3(0.88, 0.93, 0.95) * (bolt + sky * 0.80 + sun * (0.26 + 0.34 * facing + 0.9 * forward));
                     half3 clear = half3(0.42, 0.72, 0.74) * (sky * 0.55 + sun * (0.10 + 0.9 * forward));
-                    half a = cover * lerp(0.42, 0.93, white) * i.color.a * fade;
+                    // Seen from its edge a curtain would be a splinter of glass, so there it thins out and leaves the word to the drops.
+                    half a = cover * lerp(0.42, 0.93, white) * i.color.a * fade * smoothstep(0.06, 0.50, abs(dot(normalize(i.axis.xyz + 1e-4), V)));
                     c = half4(lerp(clear, foam, white) * a, a);
                 }
                 else if (kind == FLAME)

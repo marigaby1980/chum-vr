@@ -88,7 +88,7 @@ namespace Chum.Game
 
         public void Step(BodyPose body, in PlayerPose pose, double now, float dt)
         {
-            var w = play.World; Structures(w, body.Head); Items(w, body, dt); Beasts(w, now, dt); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
+            var w = play.World; fx.Shade.Hulls(w, body.Head); Structures(w, body.Head); Items(w, body, dt); Beasts(w, now, dt); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
         }
 
         void Structures(WorldState w, System.Numerics.Vector3 eye)

@@ -18,7 +18,7 @@ namespace Chum.Presentation
         const float Far = 12, Fading = 4, OnDeck = 0.006f, OnSand = 0.022f;
         readonly Patch[] all = new Patch[72]; int count;
         public int Count => count;
-        public void Clear() => count = 0;
+        public void Clear() => count = hullCount = 0;
 
         // ------------------------------------------------------------------ who throws one
 
@@ -64,6 +64,33 @@ namespace Chum.Presentation
 
         void Add(in Patch p) { if (p.Strength > 0.01f && count < all.Length) all[count++] = p; }
 
+        const int MostHulls = 6, MostSquares = 160; const float HullSoft = 0.24f, HullDark = 0.86f;
+        readonly RaftState[] hulls = new RaftState[MostHulls]; int hullCount;
+
+        /// <summary>Rafts seen from under water. The sea hides what is above its surface, so between the waves only a few loose logs would be left of the way out.
+        /// One soft dark shape just below the surface, wherever that is at the moment, makes a raft of them again.</summary>
+        public void Hulls(WorldState w, Vector3 eye)
+        {
+            hullCount = 0; if (eye.Y > OceanWaves.Height(eye.X, eye.Z, w.Time, w.Storm01) + 0.1f) return;
+            foreach (var kv in w.Rafts) if (hullCount < MostHulls && Vector3.DistanceSquared(kv.Value.Position, eye) < 50 * 50) hulls[hullCount++] = kv.Value;
+        }
+
+        void Hull(Quads into, RaftState r, ref int left)
+        {
+            const float h = Tuning.CellSize / 2;
+            foreach (var kv in r.Cells)
+            {
+                if (left-- <= 0) return; var c = kv.Key.LocalCentre; Span<float> cut = stackalloc float[4], box = stackalloc float[4]; // -x +x -z +z
+                for (int i = 0; i < 4; i++)
+                {
+                    int side = (i & 1) * 2 - 1; bool on = r.Cells.ContainsKey(new CellCoord(kv.Key.X + (i < 2 ? side : 0), kv.Key.Z + (i < 2 ? 0 : side))); float at = i < 2 ? c.X : c.Z;
+                    cut[i] = at + side * (on ? h : h + HullSoft); box[i] = at + side * (on ? h * 3 : h); // where it goes on, the edge is out of sight behind the neighbour
+                }
+                float mx = (box[0] + box[1]) / 2, mz = (box[2] + box[3]) / 2; var shape = new Vector4((box[1] - box[0]) / 2, (box[3] - box[2]) / 2, HullSoft, HullDark);
+                for (int k = 0; k < 4; k++) { float x = cut[k == 1 || k == 2 ? 1 : 0], z = cut[k > 1 ? 3 : 2]; into.Corner(k, r.ToWorld(new Vector3(x, 0, z)), -Vector3.UnitY, x - mx, z - mz, 0, shape, (float)ParticleLook.Shade); }
+            }
+        }
+
         // ------------------------------------------------------------------ what lies below
 
         /// <summary>The deck or the ground straight under a point, if it is within reach. at is in the raft's own space on a raft.</summary>
@@ -83,7 +110,7 @@ namespace Chum.Presentation
         /// <summary>Writes the patches and forgets them. They belong under everything else that is in the mesh.</summary>
         public void Build(Quads into)
         {
-            const float s = Tuning.CellSize;
+            const float s = Tuning.CellSize; int left = MostSquares; for (int i = 0; i < hullCount; i++) { Hull(into, hulls[i], ref left); hulls[i] = null; } hullCount = 0;
             for (int i = 0; i < count; i++)
             {
                 ref var p = ref all[i]; float hx = p.Half.X + p.Soft, hz = p.Half.Y + p.Soft, c = p.Along.X, d = p.Along.Y, ex = MathF.Abs(c) * hx + MathF.Abs(d) * hz, ez = MathF.Abs(d) * hx + MathF.Abs(c) * hz;

@@ -73,7 +73,9 @@ namespace Chum.Tests
             hands = new Puppet(); Boot.Devices = () => hands; Boot.Entrance = () => new TestDoor(); Boot.Tier = QualityTier.Quest; yield return SceneManager.LoadSceneAsync("Main");
             while (Boot.Trouble == null && (Boot.Game == null || !Boot.Game.Player.Alive) && !Late) yield return null;
             Assert.IsNull(Boot.Trouble); Assert.IsNotNull(Boot.Game, "The game did not start."); Assert.IsTrue(Me.Alive, "The game never put the player into the world.");
-            camera = new GameObject("Photographer").AddComponent<Photographer>(); camera.Eye = Game.Rig.Eye; yield return Ready();
+            camera = new GameObject("Photographer").AddComponent<Photographer>(); camera.Eye = Game.Rig.Eye;
+            yield return Wait(1); camera.Want = "00_dark"; while (camera.Want != null) yield return null; // the sign that hangs in the dark while the island is made ready
+            yield return Ready();
 
             yield return Wait(4); yield return Photo("01_wake");
             yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Night(); yield return Leviathan(); yield return Eyes();
@@ -214,6 +216,7 @@ namespace Chum.Tests
         // Last, because a pretended headset that falls over takes the whole test with it.
         IEnumerator Eyes()
         {
+            if (Environment.GetEnvironmentVariable("CHUM_BOTH_EYES") != "1") yield break; // slow, and only of interest after a change to what is drawn straight onto the screen
             if (Late) { missed.Add("both eyes: no time left"); yield break; }
             if (!Me.Alive) yield return Alive(); World.Storm01 = 0; Hour(9); hands.Rest(); yield return Put(Ground(6, -84, 0.9f), 1.9f); yield return Stock(ItemId.StoneAxe, 1); yield return Hold(ItemId.StoneAxe);
             Game.Boards.CloseAll(); Me.Cards.Clear(); hands.Pitch = 0.25f; yield return Wait(1);

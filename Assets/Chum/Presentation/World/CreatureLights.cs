@@ -36,6 +36,7 @@ namespace Chum.Presentation
         public static string Carcass(string model) => "carcass_cut_" + model;
         static readonly string[] stages = { "cut0", "cut1", "cut2", "cut3" };
         public static int Stage(in CreatureLook look) => System.Math.Clamp((int)(look.Strip * 4 + 0.05f), 0, 3);
-        public static bool ShowsCut(string node, int stage) => node == "rest" || node == stages[stage];
+        public static bool ShowsCut(string node, int stage) => Is(node, "rest") || Is(node, stages[stage]);
+        static bool Is(string node, string piece) => node.StartsWith(piece, System.StringComparison.Ordinal) && (node.Length == piece.Length || string.CompareOrdinal(node, piece.Length, "_LOD", 0, 4) == 0);
     }
 }

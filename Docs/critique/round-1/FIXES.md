@@ -24,7 +24,7 @@ Owns the shaders Ocean, ChumOcean.hlsl, Sky, Clouds, Terrain, Leaf, Prop, Rain, 
 
 ## Boards
 Owns Presentation/Ui, Ui.shader and Chum.Game.
-0. Four hook-ups agreed with the drawing code, still missing in Chum.Game: see HANDOVER.md, Hook-ups
+0. Four hook-ups agreed with the drawing code, still missing in Chum.Game: see CODE.md, "Agreements" and "A frame"
 1. Icons, counts and bars stay in their slots: pack_open/1
 2. Load card with numbers and a pointer: pack_open/2; contrast: pack_open/3; body map: pack_open/4; item card: pack_open/5
 3. Hands never cover controls: crafting/2; card states, pill, names: crafting/3 4 5; held items hidden: crafting/6

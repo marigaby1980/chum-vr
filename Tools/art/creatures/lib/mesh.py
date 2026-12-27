@@ -146,4 +146,4 @@ def corner_tangents(V, F, N, uvc):
     sg = det > 0; key = np.concatenate([F.reshape(-1, 1), np.round(uvc.reshape(-1, 2) * 65536).astype(np.int64), np.repeat(sg, 3)[:, None]], 1); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); m = inv.max() + 1
     s = np.stack([np.bincount(inv, np.repeat(S[:, c], 3), m) for c in range(3)], 1)[inv]; t = np.stack([np.bincount(inv, np.repeat(T[:, c], 3), m) for c in range(3)], 1)[inv]
     n = N[F.ravel()]; x = s - n * (n * s).sum(1, keepdims=True); bad = np.linalg.norm(x, axis=1) < 1e-9; x[bad] = np.cross(n[bad], np.where(np.abs(n[bad][:, 1:2]) < 0.9, [[0, 1, 0]], [[1, 0, 0]])); x = unit(x)
-    w = np.where((np.cross(n, x) * t).sum(1) < 0, -1, 1); return np.concatenate([x, w[:, None]], 1).reshape(-1, 3, 4).astype(f)
+    w = np.where(np.repeat(sg, 3), 1, -1); return np.concatenate([x, w[:, None]], 1).reshape(-1, 3, 4).astype(f)

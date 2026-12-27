@@ -104,8 +104,11 @@ def blend_normals(a, b):
 
 
 def save(path, img, size=None):
-    img = np.clip(img, 0, 1); im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), {3: "RGB", 4: "RGBA"}[img.shape[2]])
-    if size and size != im.width: im = im.resize((size, size), Image.BOX)
+    img = np.clip(img, 0, 1)
+    if size and size != img.shape[1]:
+        # Every channel by itself. An image library takes the fourth one for opacity and wipes the colour wherever it is 0: that once put out every lure.
+        k = img.shape[1] // size; assert k * size == img.shape[1] == img.shape[0]; img = img.reshape(size, k, size, k, -1).mean((1, 3))
+    im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), {3: "RGB", 4: "RGBA"}[img.shape[2]])
     im.save(path, optimize=False, compress_level=9)
 
 

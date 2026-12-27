@@ -121,13 +121,15 @@ namespace Chum.Game
         }
 
         // Every animal's bent body, rebuilt here the way the server builds it, so that blows land where they are seen to.
+        float trailed;
         void Trails()
         {
+            float dt = Math.Clamp(play.Time - trailed, 0, 0.1f); trailed = play.Time;
             foreach (var kv in play.World.Monsters)
             {
                 var m = kv.Value; var def = MonsterTable.Get(m.Kind); if (def == null) continue;
-                if (!trails.TryGetValue(kv.Key, out var t)) { trails[kv.Key] = t = new SwimTrail(def.TailLength * m.Scale, 24); t.Reset(m.Position, Vector3.Transform(Vector3.UnitZ, m.Rotation)); }
-                t.Follow(m.Position);
+                if (!trails.TryGetValue(kv.Key, out var t)) { trails[kv.Key] = t = SwimTrail.Of(def, m.Scale); t.Reset(m.Position, Vector3.Transform(Vector3.UnitZ, m.Rotation)); }
+                t.Follow(m, dt);
             }
             if (trails.Count <= play.World.Monsters.Count) return;
             scratch.Clear(); foreach (var kv in trails) if (!play.World.Monsters.ContainsKey(kv.Key)) scratch.Add(kv.Key);

@@ -189,7 +189,7 @@ namespace Chum.Core
             {
                 var at = r.S.ToWorld(kv.Key.LocalCentre);
                 for (float z = 0; z < m.Def.TailLength; z += 1.4f)
-                    if (SimMath.FlatDistanceSquared(m.Trail.At(m.S.Position, z, out _), at) < reach * reach) { squeezed.Add(kv.Key); break; }
+                    if (SimMath.FlatDistanceSquared(m.Trail.At(m.S, z, out _), at) < reach * reach) { squeezed.Add(kv.Key); break; }
             }
             PushRaft(r, r.Centre + outward * r.Reach, along * (r.Mass * 0.5f));
             for (int i = 0; i < squeezed.Count; i++) if (r.S.Cells.ContainsKey(squeezed[i])) DamageCell(r, squeezed[i], m.Def.CoilDamage * 0.5f, m.S.Id, r.S.ToWorld(squeezed[i].LocalCentre), outward * 2);

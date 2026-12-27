@@ -104,7 +104,7 @@ namespace Chum.Core
             PartMultiplier = hookmawWeak,
             Parts = new[]
             {
-                new PartSphere(MonsterPart.Lure, 0, 1.55f, 2.3f, 0.32f), new PartSphere(MonsterPart.MouthInside, 0, -0.15f, 1.35f, 0.6f),
+                new PartSphere(MonsterPart.Lure, 0, 1.68f, 2.20f, 0.32f), new PartSphere(MonsterPart.MouthInside, 0, -0.15f, 1.35f, 0.6f),
                 new PartSphere(MonsterPart.Eye, -0.8f, 0.55f, 0.95f, 0.24f), new PartSphere(MonsterPart.Eye, 0.8f, 0.55f, 0.95f, 0.24f),
                 new PartSphere(MonsterPart.Gills, -0.95f, -0.1f, -0.7f, 0.42f), new PartSphere(MonsterPart.Gills, 0.95f, -0.1f, -0.7f, 0.42f),
                 new PartSphere(MonsterPart.Jaw, 0, -0.65f, 1.05f, 0.8f), new PartSphere(MonsterPart.Head, 0, 0.15f, 0.55f, 1.15f),

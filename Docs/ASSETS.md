@@ -45,6 +45,14 @@ Bind pose: monsters lie straight along -Z from the head joint at the origin, sno
 Gore pieces: the names in `Presentation/Contracts/Gore.cs` (`GoreMeshes.Names`), material `Gore`, texture set `gore_atlas_{A,N,M}`. Ape pieces match the ape's proportions so they read as *that* arm.
 Also `carcass_ribs_ripjaw`, `carcass_ribs_hookmaw` (what is left at butcher stage 4).
 
+Cut-up carcasses: `rest` is always drawn, one of `cut0`..`cut3` with it (the butcher stage); bones as in the whole monster, material `carcass_<kind>`, `<node>_LOD1` for the far view. Only `rest` and one cut are drawn at once; triangles of the two together, from the lightest cut to the heaviest:
+
+| Model | LOD0 | LOD1 |
+|---|---|---|
+| carcass_cut_ripjaw | 8-19k | 2.5-6.5k |
+| carcass_cut_hookmaw | 15-29k | 5-10k |
+| carcass_cut_leviathan | 16-34k | 5-11.5k |
+
 ## Items - origin at the grip, +Y runs up the handle to the business end, +Z is the cutting edge or front. Loose things: origin at the centre, resting pose +Y up. 150-900 triangles.
 
 `item_<snake_case of ItemId>` for every ItemId: item_wood (0.30 m split log), item_palm_fiber, item_stone (0.15 m), item_coconut (0.14 m), item_sea_grapes, item_obsidian, item_scrap_metal, item_raw_meat, item_bone, item_hide,

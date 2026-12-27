@@ -30,15 +30,16 @@ Nothing is given to it, and the tester's commands are switched off.
 06:18  1.0 s in the water: noticed. Shapes come up from the dark.
 06:21  3.9 s: 7 fins are circling.
 06:24  6.5 s: the safe time is over.
-06:24  6.5 s: bitten for 18, and that was the left leg. Health 82.
-06:25  7.2 s: bitten for 18. Health 63.
-06:25  8.1 s: bitten for 18, and that was the right leg. Health 44.
-06:26  8.8 s: bitten for 18. Health 23.
-06:27  9.6 s: bitten for 18. Health 3.
+06:24  6.5 s: bitten for 18. Health 82.
+06:25  7.4 s: bitten for 18, and that was the right leg. Health 64.
+06:26  8.2 s: bitten for 18, and that was the left leg. Health 44.
+06:26  8.9 s: bitten for 18, and that was the left arm. Health 24.
+06:27  9.6 s: bitten for 18. Health 4.
+06:28  10.5 s: bitten for 18, and that was the right arm. Health 0.
 06:28  Eaten by Ripjaws after a life of 6.5 minutes. Everything it carried is floating in a bag.
 06:36  Wakes up on the beach 8.0 s later with empty hands, all limbs back, health 100.
-07:21  Swims 13 m out to the bag, empties it and is back on the beach 8.9 s after the splash, having used 88% of the safe time. Not a scratch: health 100.
-07:21  Has back what was in the bag: 2 wood, 4 stone, 1 coconut, 4 bone, 1 hide, 3 ripjaw tooth, 1 rope, 4 plank, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear, 2 cooked meat.
+07:21  Swims 13 m out to the bag, empties it and is back on the beach 8.9 s after the splash, having used 87% of the safe time. Not a scratch: health 100.
+07:21  Has back what was in the bag: 2 wood, 4 stone, 1 coconut, 4 bone, 1 hide, 3 ripjaw tooth, 1 rope, 4 plank, 1 stone axe, 1 bone knife, 1 paddle, 2 wooden spear, 2 cooked meat. Lost for good: builder's hammer, which was in a hand that got bitten off.
 07:21  End of part 1. 1 Ripjaw killed, eaten 1 time, 1 raft on the beach.
 
 PART 2: THREE APES AND THE LEVIATHAN
@@ -53,7 +54,7 @@ Building, loading, aiming, shooting, cutting up, climbing and lighting the beaco
 00:34  The Leviathan has 48% of its health left after 8 hits. The raft has lost 0 squares.
 00:43  The Leviathan has 23% of its health left after 13 hits. The raft has lost 0 squares.
 00:50  The Leviathan is dead: 21 bolts shot, 19 hits, 43 s of fighting, 0 squares of raft lost.
-01:18  Kiki cuts it open: 6 scales, 2 fangs and the heart, still beating.
-01:18  Back on the beach (this is where the voyage home was skipped).
-01:45  Climbs to the idol on the peak, 31 m up, in 28 s.
-01:46  Puts the heart into the idol. The beacon burns. The game is won.
+01:15  Kiki cuts it open: 6 scales, 2 fangs and the heart, still beating.
+01:15  Back on the beach (this is where the voyage home was skipped).
+01:43  Climbs to the idol on the peak, 31 m up, in 28 s.
+01:44  Puts the heart into the idol. The beacon burns. The game is won.

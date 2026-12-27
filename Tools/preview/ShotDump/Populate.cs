@@ -31,9 +31,10 @@ namespace ShotDump
             World.Rafts[r.Id] = r; return r;
         }
 
-        /// <summary>Lays a raft on the waves the way buoyancy would.</summary>
-        public void Float(RaftState r, float yaw, float freeboard = 0.12f)
+        /// <summary>Lays a raft on the waves the way buoyancy would, as high as the game lets it float with this crew and these buildings.</summary>
+        public void Float(RaftState r, float yaw)
         {
+            float load = RaftBuilding.StructureMass(World, r.Id); foreach (var p in World.Players.Values) if (p.Pose.FrameRaft == r.Id) load += RaftBuilding.ApeMass + 10; float freeboard = RaftBuilding.Freeboard(load / MathF.Max(1, RaftBuilding.Capacity(r)));
             float h = Tuning.CellSize / 2, y = 0; Vector3 side = Vector3.Zero, ahead = Vector3.Zero; int n = 0;
             var q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
             foreach (var c in r.Cells.Keys)
@@ -245,7 +246,7 @@ namespace ShotDump
 
         void Water()
         {
-            foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh);
+            foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh); Fx.Shade.Hulls(World, Eye);
             foreach (var s in World.Structures.Values) Fx.Shade.Structure(World, s, Eye); foreach (var p in World.Players.Values) if (p.Life != LifeState.Dead) Fx.Shade.Ape(World, p, Eye);
             var q = new Quads(4000); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
