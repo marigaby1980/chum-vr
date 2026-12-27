@@ -74,7 +74,7 @@ namespace Chum.Tests
             while (Boot.Trouble == null && (Boot.Game == null || !Boot.Game.Player.Alive) && !Late) yield return null;
             Assert.IsNull(Boot.Trouble); Assert.IsNotNull(Boot.Game, "The game did not start."); Assert.IsTrue(Me.Alive, "The game never put the player into the world.");
             camera = new GameObject("Photographer").AddComponent<Photographer>(); camera.Eye = Game.Rig.Eye;
-            yield return Wait(1); camera.Want = "00_dark"; while (camera.Want != null) yield return null; // the sign that hangs in the dark while the island is made ready
+            for (int i = 0; i < 20; i++) yield return null; camera.Want = "00_dark"; while (camera.Want != null) yield return null; // the sign that hangs in the dark while the island is made ready; pictures come slowly here, so count them and not the seconds
             yield return Ready();
 
             yield return Wait(4); yield return Photo("01_wake");

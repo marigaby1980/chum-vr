@@ -161,7 +161,7 @@ Shader "Chum/Sky"
                     half3 shred = SAMPLE_TEXTURE2D_LOD(_ChumNoise, sampler_LinearRepeat, q * 3.7, 0).rgb - 0.5;
                     #endif
                     half4 cloud = ChumCloudLayer(normalize(d + float3(rag) * 0.030 + float3(shred) * 0.013), 0);
-                    half much = 1 - ChumCloudLayer(d, 5).a, rim = cloud.a * (1 - cloud.a) * 4;
+                    half much = 1 - ChumCloudLayer(d, 5).a + rag.b * 0.30, rim = cloud.a * (1 - cloud.a) * 4; // frayed, or the big pixels of that mip cut the cloud off along a ruler
                     half bite = saturate(rim * (0.55 + shred.g * 2.6 + rag.r * 1.4)) * 0.75;
                     cloud = lerp(half4(0, 0, 0, 1), cloud, smoothstep(0.10, 0.34, much) * (1 - bite));
                     half silver = exp(-ang * 5) * saturate(cloud.a * (1 - cloud.a) * 4);

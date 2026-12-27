@@ -38,6 +38,8 @@ namespace Chum.Relay
         public NetworkConnection Accept() => driver.Accept();
         public NetworkConnection Connect() => driver.Connect();
         public void Disconnect(NetworkConnection c) { if (driver.IsCreated) driver.Disconnect(c); }
+        /// <summary>Closes for good. The driver only tells the other side in its next update; without that one they would stare at somebody who is gone until the line times out.</summary>
+        public void HangUp() { if (!driver.IsCreated) return; Receive(); Flush(); driver.Dispose(); }
         public void Receive() => driver.ScheduleUpdate().Complete();
         public void Flush() => driver.ScheduleFlushSend().Complete();
         public void Dispose() { if (driver.IsCreated) driver.Dispose(); }
@@ -169,7 +171,7 @@ namespace Chum.Relay
             return false;
         }
 
-        void End() { foreach (var guest in guests) driver.Disconnect(guest.Line); guests.Clear(); closed = true; driver.Dispose(); }
+        void End() { foreach (var guest in guests) driver.Disconnect(guest.Line); guests.Clear(); closed = true; driver.HangUp(); }
 
         Guest Welcome(NetworkConnection line)
         {
@@ -229,7 +231,7 @@ namespace Chum.Relay
             backlog.Send(driver, line, data, delivery);
         }
 
-        void Close() { over = true; driver.Disconnect(line); driver.Flush(); driver.Dispose(); }
+        void Close() { over = true; driver.Disconnect(line); driver.HangUp(); }
         public void Dispose() { if (!over) Close(); }
     }
 

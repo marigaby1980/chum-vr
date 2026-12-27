@@ -227,7 +227,7 @@ namespace Chum.Game
         // Plain darkness in a headset looks like a crash. After half a second of it something says what is going on; it hangs where you look, not on your nose.
         void InTheDark(float dt)
         {
-            bool waiting = fade > 0.97f && (!play.Live || !landed); darkFor = waiting ? darkFor + dt : 0; bool show = darkFor > 0.5f;
+            bool waiting = fade > 0.97f && (!play.Live || !landed); darkFor = waiting ? darkFor + Mathf.Min(Time.unscaledDeltaTime, 0.25f) : 0; bool show = darkFor > 0.5f;
             if (show)
             {
                 float heading = BodyZones.Heading(rig.Head.rotation.ToNumerics()); if (!dark.Open) { darkHeading = heading; darkCard = new DarkCard(); }

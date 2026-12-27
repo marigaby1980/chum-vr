@@ -25,7 +25,7 @@ def platform(target, fmt=-1, compression=1, overridden=0, size=2048):
             f"    textureCompression: {compression}\n    compressionQuality: 50\n    crunchedCompression: 0\n    allowsAlphaSplitting: 0\n    overridden: {overridden}\n"
             "    ignorePlatformSupport: 0\n    androidETC2FallbackOverride: 0\n    forceMaximumCompressionQuality_BC6H_BC7: 0\n")
 
-BC7, ASTC5, ASTC6 = 25, 49, 50   # UnityEditor.TextureImporterFormat
+RGBA32, BC7, ASTC5, ASTC6 = 4, 25, 49, 50   # UnityEditor.TextureImporterFormat
 
 def texture(rel):
     stem = Path(rel).stem
@@ -38,6 +38,9 @@ def texture(rel):
     kind = 10 if ui else 0
     size = 1024 if "/Textures/Props/" in rel or "/Textures/Terrain/" in rel else 2048
     if ui: plats = platform("DefaultTexturePlatform", compression=0)
+    elif rel.endswith("/Fx/noise.png"):
+        # Four noises that have nothing to do with each other: no block format can hold that, and blood on the glass, which blows it up, shows every block.
+        plats = platform("DefaultTexturePlatform", compression=0) + platform("Standalone", RGBA32, 0, 1) + platform("Android", RGBA32, 0, 1)
     else:
         plats = (platform("DefaultTexturePlatform", compression=2, size=size) + platform("Standalone", BC7, 2, 1, size)
                  + platform("Android", ASTC5 if normal else ASTC6, 2, 1, size))

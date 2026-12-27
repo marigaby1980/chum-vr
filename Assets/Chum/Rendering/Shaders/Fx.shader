@@ -73,8 +73,15 @@ Shader "Chum/Fx"
                 if (kind == SHADE)
                 {
                     // Under something that stands there: q metres from its middle, color its half size, how far the dark reaches, how dark.
-                    half k = saturate(1 - length(max(abs(q) - i.color.rg, 0)) / i.color.b);
-                    c = half4(0, 0, 0, k * k * (3 - 2 * k) * i.color.a);
+                    half2 reach = i.color.rg; half dark = i.color.a;
+                    if (i.axis.y < -0.5)
+                    {
+                        // A raft from below: five round logs to a square, side by side, none quite as long as the next, and light in the cracks. seed is where across the raft.
+                        float at = seed / 0.3 + 0.5; half side = abs(frac(at) - 0.5) * 2, near = saturate(1.6 - fwidth(at) * 4);
+                        reach.y += (ChumHash(float2(floor(at), sign(q.y))) - 0.7 - side * side * 0.6) * 0.20 * near; dark *= 1 - near * (0.16 * side * side + 0.42 * ChumHash(float2(floor(at + 0.5), 7)) * smoothstep(0.78, 1, side));
+                    }
+                    half k = saturate(1 - length(max(abs(q) - reach, 0)) / i.color.b);
+                    c = half4(0, 0, 0, k * k * (3 - 2 * k) * dark);
                 }
                 else if (kind == PUFF || kind == SMOKE)
                 {

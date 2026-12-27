@@ -25,6 +25,8 @@ namespace Chum.Editor.Pipeline
             // Normal maps stay plain linear pictures: the shaders unpack them themselves, and Unity's own kind would swap the channels on some platforms.
             s.sRGBTexture = !(normal || mask || ui || assetPath.Contains("/Materials/Fx/")); s.mipmapEnabled = true; s.readable = false; s.filterMode = FilterMode.Trilinear; s.aniso = ui || icon ? 1 : 8; s.wrapMode = ui || icon || creature ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; s.alphaIsTransparency = icon;
             t.SetTextureSettings(s); t.maxTextureSize = size; t.textureCompression = ui ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ; if (ui) return;
+            // Four noises that have nothing to do with each other: no block format can hold that, and blood on the glass, which blows it up, shows every block.
+            if (assetPath.EndsWith("/Fx/noise.png", StringComparison.Ordinal)) { t.textureCompression = TextureImporterCompression.Uncompressed; On(t, "Standalone", TextureImporterFormat.RGBA32, size); On(t, "Android", TextureImporterFormat.RGBA32, size); return; }
             On(t, "Standalone", TextureImporterFormat.BC7, size); On(t, "Android", normal ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6, size);
         }
 

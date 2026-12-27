@@ -7,6 +7,7 @@ A survival game for VR headsets, for up to eight players. You are an ape on a tr
 | | |
 |---|---|
 | ![The island](Docs/photos/island.jpg) | ![The pack](Docs/photos/pack.jpg) |
+| ![Under water](Docs/photos/deep.jpg) | ![The camp at night](Docs/photos/night.jpg) |
 
 These are photos of the game running in Unity, taken by Unity's build service.
 

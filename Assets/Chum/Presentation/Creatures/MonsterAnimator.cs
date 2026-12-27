@@ -21,7 +21,7 @@ namespace Chum.Presentation
         readonly int[] trunk, finL, finR, lure; readonly int[] partBone = new int[10]; readonly Vector3[] partAt = new Vector3[10];
         readonly SwimTrail[] trails = new SwimTrail[1]; float trailScale = -1;
 
-        bool started; Vector3 lastPosition; double lastNow, lastAction = -1; float beat, wave = 1, speed, turnRate, lastYaw, jaw01, jawFrom, flush, lastHealth = 1, glow, eyeGlow = 1, blood, roll, rollRate, sail = 0.5f, wet = 1, eyeYaw, eyePitch;
+        bool started; Vector3 lastPosition; double lastNow, lastAction = -1; float beat, wave = 1, speed, turnRate, lastYaw, jaw01, jawFrom, awash, flush, lastHealth = 1, glow, eyeGlow = 1, blood, roll, rollRate, sail = 0.5f, wet = 1, eyeYaw, eyePitch;
         Vector3 lureTip, lureVelocity; readonly Vector3[] guts = new Vector3[GutPoints], gutsBefore = new Vector3[GutPoints]; bool gutsOut;
         Vector3 rootPosition; Quaternion rootRotation = Quaternion.Identity; float rootScale = 1; CreatureLook look;
 
@@ -103,7 +103,7 @@ namespace Chum.Presentation
             }
             rig.Bend(tail, Quaternion.Normalize(About(Vector3.UnitY, 0.38f * wave * MathF.Cos(beat - 2 * MathF.PI * 0.85f - 0.9f)))); // the tail fin drags behind its root
 
-            PoseJaws(m, act, t, target, hasTarget, dt, now); PoseFins(m, act, t, now, dt); PoseEyes(headTurn, at, target, hasTarget && alive, now, dt, m.Id); if (lure[0] >= 0) PoseLure(headTurn, size, now, m.Id, dt, alive);
+            PoseJaws(m, act, t, target, hasTarget, dt, now, world); PoseFins(m, act, t, now, dt); PoseEyes(headTurn, at, target, hasTarget && alive, now, dt, m.Id); if (lure[0] >= 0) PoseLure(headTurn, size, now, m.Id, dt, alive);
 
             if (m.HasLost(MonsterPart.FinLeft)) rig.Cut(finL[0]); if (m.HasLost(MonsterPart.FinRight)) rig.Cut(finR[0]); if (m.HasLost(MonsterPart.Tail)) rig.Cut(tail); if (m.HasLost(MonsterPart.Lure)) rig.Cut(lure[1]);
             PoseGuts(m, dt, alive); Shade(m, act, t, now, dt, alive); lastPosition = at; lastNow = now; rig.Export(rootPosition, rootRotation);
@@ -117,7 +117,7 @@ namespace Chum.Presentation
             {
                 case MonsterAction.Investigate: return 0.08f;
                 case MonsterAction.Circle: float c = t % 2.7f; return 0.10f + 0.30f * Smooth(2.0f, 2.3f, c) * Smooth(2.42f, 2.36f, c); // a snap at nothing, now and then
-                case MonsterAction.Rush: return MathF.Max(0.16f + 0.30f * Smooth(0, 0.7f, t), 0.95f * Smooth(reach * 4.0f, reach * 1.6f, distance));
+                case MonsterAction.Rush: return MathF.Max(0.16f + 0.30f * Smooth(0, 0.7f, t), Lerp(0.95f, 0.46f, awash) * Smooth(reach * 4.0f, reach * 1.6f, distance)); // half out of the water it bares its teeth: further open, the lower half of the threat would be under water
                 case MonsterAction.Bite: return t < hit ? Smooth(0, hit * 0.55f, t) * (1 - Smooth(hit * 0.78f, hit, t)) : 0.10f * Smooth(hit * 1.3f, hit * 2, t);
                 case MonsterAction.Thrash: return 0.32f + 0.04f * MathF.Abs(MathF.Sin(t * 11)); // teeth in flesh do not quite meet
                 case MonsterAction.Feed: return 0.10f + 0.34f * MathF.Pow(MathF.Abs(MathF.Sin(t * MathF.PI * (kind == MonsterKind.Ripjaw ? 2.1f : 0.8f))), 0.7f);
@@ -133,8 +133,9 @@ namespace Chum.Presentation
             }
         }
 
-        void PoseJaws(MonsterState m, MonsterAction act, float t, Vector3 target, bool hasTarget, float dt, double now)
+        void PoseJaws(MonsterState m, MonsterAction act, float t, Vector3 target, bool hasTarget, float dt, double now, WorldState world)
         {
+            awash = Ease(awash, act == MonsterAction.Rush && kind == MonsterKind.Ripjaw ? Smooth(-0.55f, -0.15f, (m.Position.Y - OceanWaves.Height(m.Position.X, m.Position.Z, now, world.Storm01)) / rig.Size) : 0, 6, dt);
             float open = Gape(m, act, t, hasTarget ? Vector3.Distance(target, m.Position) : 1e3f, now);
             if (m.ActionStart != lastAction) { lastAction = m.ActionStart; jawFrom = jaw01; }
             // a bite runs on the clock, so the jaws meet on the very frame the damage lands; everything else eases

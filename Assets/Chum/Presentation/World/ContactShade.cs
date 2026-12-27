@@ -87,7 +87,7 @@ namespace Chum.Presentation
                     cut[i] = at + side * (on ? h : h + HullSoft); box[i] = at + side * (on ? h * 3 : h); // where it goes on, the edge is out of sight behind the neighbour
                 }
                 float mx = (box[0] + box[1]) / 2, mz = (box[2] + box[3]) / 2; var shape = new Vector4((box[1] - box[0]) / 2, (box[3] - box[2]) / 2, HullSoft, HullDark);
-                for (int k = 0; k < 4; k++) { float x = cut[k == 1 || k == 2 ? 1 : 0], z = cut[k > 1 ? 3 : 2]; into.Corner(k, r.ToWorld(new Vector3(x, 0, z)), -Vector3.UnitY, x - mx, z - mz, 0, shape, (float)ParticleLook.Shade); }
+                for (int k = 0; k < 4; k++) { float x = cut[k == 1 || k == 2 ? 1 : 0], z = cut[k > 1 ? 3 : 2]; into.Corner(k, r.ToWorld(new Vector3(x, 0, z)), -Vector3.UnitY, x - mx, z - mz, x, shape, (float)ParticleLook.Shade); }
             }
         }
 
