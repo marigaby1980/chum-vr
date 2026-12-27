@@ -54,7 +54,7 @@ namespace Chum.Tests
             public bool Look(bool on, float dt, List<LanGame> into) => false;
         }
 
-        const float Longest = 900; // seconds for everything; the build machine is slow and its minutes are counted
+        const float Longest = 480; // seconds for everything; the build machine is slow and its minutes are counted
         Puppet hands; Photographer camera; float end; readonly List<string> missed = new List<string>();
         static GameLoop Game => Boot.Game; static Play Me => Boot.Game.Player; static WorldState World => Boot.Game.Player.World;
         bool Late => Time.realtimeSinceStartup > end;
@@ -80,6 +80,8 @@ namespace Chum.Tests
 
             Debug.Log("##CHUMFACT all: " + camera.Taken + " pictures" + (missed.Count > 0 ? ", missed: " + string.Join("; ", missed) : ""));
             Assert.Greater(camera.Taken, 6, "Too few pictures: " + string.Join("; ", missed));
+            // The build service skips the long part, making the game file, when a test fails. Handy when only the pictures are wanted.
+            if (Environment.GetEnvironmentVariable("CHUM_ONLY_PICTURES") == "1") Assert.Fail("The pictures are done. This run was only for them, so it stops here.");
         }
 
         // ------------------------------------------------------------------ the scenes
