@@ -111,13 +111,3 @@ SINCE LAST ROUND (35 of 58 fixed, 21 partly, 2 not fixed):
 - New faults this round: arm stumps (hunt/1, hunted/2, raft_dusk/1), the see-through swell (hunted/1), and the folded ripjaw body (gore_death/1).
 
 VERDICT: SEND BACK. Visual, feel and completeness are still at 3, with nine major issues in five images. raft_dusk, underwater, pack_open, crafting and storm_night have no major issue left. Best returns, in order: crew elbows (four images at once), the cuts and hide in butcher.jpg, the swell and lower jaw in hunted.jpg, the bite and folded body in gore_death.jpg, and dry sand (three images).
----
-
-9. **Optional Next Step:**
-   - First remove my own two non-crop leftovers with one Bash call: `rm -rf /tmp/claude-0/s/128217579826/scratchpad/critic/round-2/crops/crop.py /tmp/claude-0/s/128217579826/scratchpad/critic/round-2/crops/__pycache__` (task rule: "Do not write files other than crops").
-   - Then, as the last step, call `SubagentHandback({message: <the full critique text between the two --- lines above, starting at "# Critique, round 2">})`. Task quote: "Your final message must be the complete critique in the shape brief.md asks for, and nothing else." and "when your work is complete, call SubagentHandback({message: <your full report>}). The call ends your run, so make it your last step." No further image inspection is needed.
-
-If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /root/.claude/projects/-home-user/4a09a4e0-3a85-5296-8423-965ca11eedd0/subagents/agent-a2eb12d23d585a75b.jsonl
-Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
-
-The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
