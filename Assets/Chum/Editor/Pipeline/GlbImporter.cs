@@ -108,7 +108,7 @@ namespace Chum.Editor.Pipeline
                     foreach (var p in info.Parts) if (p.Lod > 0 && p.Lod <= l) { string b = p.Renderer.name.Substring(0, p.Renderer.name.Length - 5); replaced.Add(b); all |= !Array.Exists(info.Parts, q => q.Lod == 0 && q.Renderer.name == b); }
                     if (!all) foreach (var p in info.Parts) if (p.Lod == 0 && !replaced.Contains(p.Renderer.name)) on.Add(p.Renderer);
                 }
-                levels[l] = new LOD(l == count - 1 ? 0 : l == 0 ? 0.16f : 0.05f, on.ToArray());
+                levels[l] = new LOD(l == count - 1 ? 0 : l == 0 ? 0.10f : 0.03f, on.ToArray());
             }
             var group = root.AddComponent<LODGroup>(); group.SetLODs(levels); group.localReferencePoint = info.Bounds.center; group.size = Mathf.Max(info.Bounds.size.x, Mathf.Max(info.Bounds.size.y, info.Bounds.size.z));
         }

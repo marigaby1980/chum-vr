@@ -137,7 +137,6 @@ namespace Chum.Editor
 #endif
             foreach (var layer in new Dictionary<int, string> { { 6, "Locomotion" }, { 7, "Grabbable" }, { 8, "PlayerBody" }, { 9, "Creature" }, { 10, "Gore" }, { 11, "Board" }, { 12, "OwnHead" } }) Need(LayerMask.LayerToName(layer.Key) == layer.Value, "Layer " + layer.Key + " should be called " + layer.Value + ".");
             foreach (string file in new[] { "Chum/Textures/Ui/ui_atlas", "Chum/Textures/Ui/ui_metrics" }) Need(Resources.Load(file) != null, "Assets/Chum/Resources/" + file + " is missing.");
-            foreach (string name in new[] { "Chum/Ui", "Chum/Ghost" }) Need(Shader.Find(name) != null, "The shader " + name + " is missing or does not compile.");
             foreach (string path in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath)) { var shader = AssetDatabase.LoadAssetAtPath<Shader>(path); Need(shader != null && !ShaderUtil.ShaderHasError(shader), "The shader " + path + " does not compile."); }
             Headset(BuildTargetGroup.Android, "Android", bad); Headset(BuildTargetGroup.Standalone, "PC", bad);
             var quest = FeatureHelpers.GetFeatureWithIdForBuildTarget(BuildTargetGroup.Android, Quest); Need(quest != null && quest.enabled, "The OpenXR feature 'Meta Quest Support' is not switched on for Android.");

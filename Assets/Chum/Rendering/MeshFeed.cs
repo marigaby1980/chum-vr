@@ -70,11 +70,11 @@ namespace Chum.Rendering
             at += 4;
         }
 
-        /// <summary>Draws it this frame, in world space, for every camera.</summary>
-        public void Draw(string material, bool shadows = false, int layer = 0)
+        /// <summary>Draws it this frame, in world space.</summary>
+        public void Draw(string material, bool shadows = false, Camera only = null)
         {
             if (!Any) return;
-            var how = new RenderParams(ChumMaterials.Get(material)) { worldBounds = Mesh.bounds, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = layer };
+            var how = new RenderParams(ChumMaterials.Get(material)) { worldBounds = Mesh.bounds, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, camera = only };
             Graphics.RenderMesh(how, Mesh, 0, Matrix4x4.identity);
         }
 
