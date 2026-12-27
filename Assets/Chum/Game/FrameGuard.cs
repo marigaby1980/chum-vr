@@ -25,12 +25,15 @@ namespace Chum.Game
             if (budget.Step(Time.unscaledDeltaTime, chip)) { Use(); PlayerPrefs.SetInt(Remembered, budget.Level); }
         }
 
+        /// <summary>A Quest 2 has less than half the graphics power of a Quest 3 or 3S, so it starts one step softer and works its way up if it can.</summary>
+        static bool Weak => SystemInfo.deviceModel.Contains("Quest 2");
+
         bool Begin()
         {
             SubsystemManager.GetSubsystems(displays); foreach (var d in displays) if (d.running) display = d; if (display == null) return false;
             if (!display.TryGetDisplayRefreshRate(out float rate) || rate < 50) rate = 72;
             foreach (var domain in new[] { PerformanceDomain.Cpu, PerformanceDomain.Gpu }) try { XrPerformanceSettingsFeature.SetPerformanceLevelHint(domain, PerformanceLevelHint.SustainedHigh); } catch (Exception e) { Debug.LogWarning("This headset takes no wishes about its speed: " + e.Message); }
-            budget = new FrameBudget(1 / rate, PlayerPrefs.GetInt(Remembered, 0)); Use(); return true;
+            budget = new FrameBudget(1 / rate, PlayerPrefs.GetInt(Remembered, Weak ? 1 : 0)); Use(); return true;
         }
 
         void Use()
