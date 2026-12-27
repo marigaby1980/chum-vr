@@ -97,7 +97,7 @@ namespace Chum.Game
         {
             landed = true; fadeTo = 0; if (play.Settings.Welcomed) return;
             play.Settings.Welcomed = true; Save();
-            play.Tell(Card.Note("You washed ashore", controls.Headset ? "Walk on your hands. Grab with the grip. Knock wood and stone together." : "W A S D and the mouse. Click to grab, X knocks both hands together, Tab opens your pack.", "icon_conch", 12, 1));
+            foreach (var card in Card.FirstSteps(controls.Headset)) play.Tell(card);
         }
 
         static float HeadingTo(Num.Vector3 from, Num.Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);
@@ -287,7 +287,7 @@ namespace Chum.Game
                 case Core.EventType.Explosion: fx.Play(e.C == 1 ? FxKind.ExplosionUnderwater : FxKind.Explosion, at, Vector3.up, Mathf.Max(0.5f, e.F / 4)); if (far < 25) play.Buzz(2, 1 - far / 30, 0.35f); break;
                 case Core.EventType.TetherSnapped: fx.Play(FxKind.Sparks, at, Vector3.up, 0.5f); if (far < 3) play.Buzz(2, 0.8f, 0.1f); break;
                 case Core.EventType.PlayerBitten: if (e.A == me) { visor.Blood(Mathf.Clamp01(0.3f + e.F / 40)); play.Buzz(2, 1, 0.35f); } break;
-                case Core.EventType.PlayerGrabbed: if (e.A == me) { boards.CloseAll(); hands.Forget(); play.Buzz(2, 1, 0.5f); play.Tell(Card.Note("It has you!", controls.Headset ? "Shake both hands as hard as you can." : "Hit F and X until it lets go.", "icon_close", 4, 1)); } break;
+                case Core.EventType.PlayerGrabbed: if (e.A == me) { boards.CloseAll(); hands.Forget(); play.Buzz(2, 1, 0.5f); play.Tell(Card.Alarm("It has you!", controls.Headset ? "Shake both hands as hard as you can." : "Hit F and X until it lets go.")); } break;
                 case Core.EventType.PlayerDied: if (e.A == me) Die((DeathCause)e.C, e.F); break;
                 case Core.EventType.Swallowed: if (e.A == me) fade = fadeTo = 1; break;
                 case Core.EventType.PlayerRespawned: if (e.A == me) Wake(e.P); break;

@@ -155,9 +155,15 @@ namespace Chum.Presentation
             if (bySun) direct *= Vector3.Lerp(new Vector3(1.25f, 0.92f, 0.78f), Vector3.One, Smooth(0, 16, deg));
             LightColor = direct;
 
+            // The clouds first: what they are lit by goes into the ambient light below.
+            var aloft = power * tint * Atmosphere.Transmittance(2.2f, MathF.Sin(bodyElevation) + 0.012f);
+            if (bySun) aloft *= Vector3.Lerp(new Vector3(1.35f, 0.88f, 0.80f), Vector3.One, Smooth(1, 18, deg));
+            cloudLight.Data[0] = new Vector4(aloft * (1 - 0.86f * Smooth(0.2f, 0.9f, storm)), 0);
+            cloudShape.Data[0] = new Vector4(0.42f + 0.5f * Smooth(0.05f, 0.75f, storm), 1 + 1.6f * storm, storm, 0);
+
             // The table is refreshed a row at a time while the sun creeps along, and all at once when time jumps.
             bool jump = MathF.Abs(bodyElevation - lutElevation) > 2.5f * Deg || MathF.Abs(hour - lookHour) > 0.2f && MathF.Abs(hour - lookHour) < 23.8f || MathF.Abs(storm - lookStorm) > 0.1f;
-            if (jump) { air.Compute(bodyElevation); lutElevation = bodyElevation; nextRow = Atmosphere.Height; Colour(power, tint, storm, deg); }
+            if (jump) { air.Compute(bodyElevation); lutElevation = bodyElevation; nextRow = Atmosphere.Height; Colour(power, tint, storm, deg); CloudVersion++; }
             else if (nextRow < Atmosphere.Height) { air.Compute(lutPending, nextRow, nextRow + 1); if (++nextRow == Atmosphere.Height) { lutElevation = lutPending; Colour(power, tint, storm, deg); } }
             else if (MathF.Abs(bodyElevation - lutElevation) > 0.12f * Deg || MathF.Abs(storm - lookStorm) > 0.01f) { nextRow = 0; lutPending = bodyElevation; }
             if (jump) { lookHour = hour; lookStorm = storm; }
@@ -168,11 +174,6 @@ namespace Chum.Presentation
             // Brightness of the discs themselves; the sun's is kept low enough that bloom stays a halo and not a flood.
             disc.Data[0] = new Vector4(direct * (bySun ? 24f : 1f), bySun ? 0 : 1);
             night.Data[0] = new Vector4(MoonDirection, Night01 * (1 - 0.95f * Smooth(0.1f, 0.6f, storm)));
-
-            var aloft = power * tint * Atmosphere.Transmittance(2.2f, MathF.Sin(bodyElevation) + 0.012f);
-            if (bySun) aloft *= Vector3.Lerp(new Vector3(1.35f, 0.88f, 0.80f), Vector3.One, Smooth(1, 18, deg));
-            cloudLight.Data[0] = new Vector4(aloft * (1 - 0.86f * Smooth(0.2f, 0.9f, storm)), 0);
-            cloudShape.Data[0] = new Vector4(0.42f + 0.5f * Smooth(0.05f, 0.75f, storm), 1 + 1.6f * storm, storm, 0);
 
             float thick = 1 + 9 * storm * storm;
             haze.Data[0] = new Vector4(0.00033f * thick, 1 / 420f, 0.012f, 0.97f);
@@ -206,7 +207,7 @@ namespace Chum.Presentation
                     SkyPixels[y * Atmosphere.Width + x] = new Vector4(c, 1);
                 }
             }
-            SkyVersion++; CloudVersion++;
+            SkyVersion++;
             Ambient(storm);
         }
 

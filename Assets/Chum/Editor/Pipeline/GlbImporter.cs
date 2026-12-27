@@ -15,7 +15,7 @@ namespace Chum.Editor.Pipeline
     /// Turns the .glb files made by Tools/art into prefabs. All reading, mirroring and checking happens in GlbReader, which the tools share;
     /// this only hands the result to Unity. Materials stay names (see ModelInfo), so on a fresh checkout it does not matter what is imported first.
     /// </summary>
-    [ScriptedImporter(1, "glb")]
+    [ScriptedImporter(2, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -58,7 +58,12 @@ namespace Chum.Editor.Pipeline
         static void Bones(ModelInfo info, GlbSkin skin, Transform[] places)
         {
             int n = skin.JointNodes.Length; info.Bones = new Transform[n]; info.BoneNames = skin.Skeleton.Names; info.BoneParents = skin.Skeleton.Parents; info.BindPositions = new Vector3[n];
-            for (int i = 0; i < n; i++) { info.Bones[i] = places[skin.JointNodes[i]]; info.BindPositions[i] = skin.Skeleton.BindPosition[i].ToUnity(); }
+            for (int i = 0; i < n; i++)
+            {
+                // Animators say where every bone is in the root's space, so no bone may hang on another: its parent would move it a second time.
+                var t = info.Bones[i] = places[skin.JointNodes[i]]; var at = info.BindPositions[i] = skin.Skeleton.BindPosition[i].ToUnity();
+                t.SetParent(info.transform, false); t.localPosition = at; t.localRotation = skin.Skeleton.BindRotation[i].ToUnity(); t.localScale = Vector3.one;
+            }
         }
 
         static Mesh Drawn(GlbMesh g, GlbNode node, GlbSkin skin)

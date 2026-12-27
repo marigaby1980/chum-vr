@@ -44,6 +44,8 @@ namespace Chum.Tests
                     foreach (string m in part.Materials) { var made = Resources.Load<Material>("Chum/Materials/" + Materials.Find(m).Name); if (made == null) bad.Add(name + ": no material called " + m); else if (made.shader == null || made.shader.name == "Hidden/InternalErrorShader" || ShaderUtil.ShaderHasError(made.shader)) bad.Add(name + ": " + m + " would be magenta"); }
                 }
                 foreach (var bone in info.Bones) if (bone == null) bad.Add(name + ": a bone is missing");
+                // Poses are given in the root's space. A bone that hangs on another bone would be moved twice, and the body stretches like rubber.
+                for (int i = 0; i < info.Bones.Length; i++) if (info.Bones[i] != null && (info.Bones[i].parent != go.transform || Vector3.Distance(info.Bones[i].localPosition, info.BindPositions[i]) > 0.001f)) { bad.Add(name + ": bone " + info.BoneNames[i] + " is not placed in the root's space"); break; }
             }
             Nothing(bad, "models are broken");
         }

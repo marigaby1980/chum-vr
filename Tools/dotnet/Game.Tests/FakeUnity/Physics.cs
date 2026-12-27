@@ -237,6 +237,13 @@ namespace UnityEngine
             }
         }
 
+        // Of two materials the stronger rule counts: average, minimum, multiply, maximum, in that order.
+        static float Friction(PhysicsMaterial a, PhysicsMaterial b)
+        {
+            float x = a?.dynamicFriction ?? 0.6f, y = b?.dynamicFriction ?? 0.6f; int Rank(PhysicsMaterial m) => m == null ? 0 : m.frictionCombine == PhysicsMaterialCombine.Minimum ? 1 : m.frictionCombine == PhysicsMaterialCombine.Multiply ? 2 : m.frictionCombine == PhysicsMaterialCombine.Maximum ? 3 : 0;
+            switch (Math.Max(Rank(a), Rank(b))) { case 1: return Mathf.Min(x, y); case 2: return x * y; case 3: return Mathf.Max(x, y); default: return (x + y) / 2; }
+        }
+
         static void Resolve(Rigidbody b)
         {
             var mine = b.gameObject.GetComponentsInChildren<Collider>();
@@ -256,7 +263,7 @@ namespace UnityEngine
                         any = true; b.body += bn * Mathf.Min(-best, 0.2f); b.transform.PhysicsWrite(b.body, b.bodyRot); var v = b.linearVelocity; float vn = Vector3.Dot(v, bn);
                         if (vn < 0)
                         {
-                            v -= bn * vn; float mu = ((o.sharedMaterial?.dynamicFriction ?? 0.6f) + (c.sharedMaterial?.dynamicFriction ?? 0.6f)) / 2; float vt = v.magnitude;
+                            v -= bn * vn; float mu = Friction(o.sharedMaterial, c.sharedMaterial); float vt = v.magnitude;
                             v = vt > 1e-6f ? v * Mathf.Max(0, 1 + mu * vn / vt) : v; b.SetV(v);
                         }
                         if (c is SphereCollider s2) a = e = s2.transform.TransformPoint(s2.center); else ((CapsuleCollider)c).Segment(out a, out e, out r);

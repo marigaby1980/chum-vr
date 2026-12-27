@@ -104,6 +104,28 @@ public class LocomotionTests
         Assert.True(held > 700, "held for " + held); var moved = Local(rig.HeadPos) - head; moved.y = 0; Assert.True(moved.magnitude < 0.25f, "wandered " + moved); Assert.Empty(Debug.Errors);
     }
 
+    [Theory, InlineData(5f), InlineData(12f), InlineData(25f)]
+    public void RestingOnASlopeWithBothHandsBusyYouStayWhereYouAre(float degrees)
+    {
+        // Somebody at the crafting board on a sloping beach: both hands in the air, slick fur, and the sea waiting below.
+        Engine.Reset(); Time.fixedDeltaTime = Dt; LocomotionRig.Box("Beach", new Vector3(0, -1, 0), new Vector3(200, 2, 200), Quaternion.Euler(degrees, 0, 0));
+        var rig = new LocomotionRig(false, new Vector3(0, 0.62f, 0)); rig.Hands(new Vector3(-0.3f, 0, 0.3f), new Vector3(0.3f, 0, 0.3f)); Engine.BeforeUpdate = null; Engine.Run(1.5f);
+        var from = rig.HeadPos; Engine.Run(20); Assert.True((rig.HeadPos - from).magnitude < 0.05f, $"slid {(rig.HeadPos - from).magnitude} m on {degrees} degrees"); Assert.Empty(Debug.Errors);
+    }
+
+    [Theory, InlineData(0f, 3f), InlineData(0f, 6f), InlineData(10f, 3f), InlineData(-10f, 3f)]
+    public void ASlideEndsWhereTheOriginalsEnds(float degrees, float speed)
+    {
+        float Slide(bool original)
+        {
+            Engine.Reset(); Time.fixedDeltaTime = Dt; LocomotionRig.Box("Ground", new Vector3(0, -1, 0), new Vector3(200, 2, 200), Quaternion.Euler(degrees, 0, 0));
+            var rig = new LocomotionRig(original, new Vector3(0, 0.6f, 0)); rig.Hands(new Vector3(-0.3f, 0, 0.3f), new Vector3(0.3f, 0, 0.3f)); Engine.BeforeUpdate = null; Engine.Run(1);
+            var from = rig.HeadPos; rig.Body.linearVelocity = Quaternion.Euler(degrees, 0, 0) * new Vector3(0, 0, speed); Engine.Run(4); return (rig.HeadPos - from).magnitude;
+        }
+        float original = Slide(true), ours = Slide(false); float theory = speed * speed / (2 * 9.81f * (0.6f * Mathf.Cos(degrees * Mathf.Deg2Rad) - Mathf.Sin(degrees * Mathf.Deg2Rad)));
+        Assert.InRange(original, theory * 0.8f, theory * 1.2f); Assert.InRange(ours, theory * 0.93f, theory * 1.07f);
+    }
+
     [Fact]
     public void LettingGoOfAFastRaftKeepsItsSpeed()
     {

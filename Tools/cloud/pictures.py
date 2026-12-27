@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Takes the photographs that PictureTest wrote into a Unity build log out of it again.
+"""Takes the photographs that PictureTest wrote out of what a Unity cloud build hands back.
 
-    python3 -I pictures.py build.log folder
+    python3 -I pictures.py build.json folder
+
+Give it the build's own report (GET .../buildtargets/<target>/builds/<number>), its test results (play_mode_tests.xml) or an Editor log. The log
+the service shows is no use by itself: it cuts lines at about 2,500 characters.
 """
-import base64, collections, pathlib, re, sys
+import base64, collections, html, pathlib, re, sys
 
-log, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
-text = log.read_text(encoding="utf8", errors="ignore"); parts, total = collections.defaultdict(dict), {}
-for name, i, n, data in re.findall(r"##CHUMPIC ([\w-]{1,60}) (\d+) (\d+) ([A-Za-z0-9+/=]+)", text):
+source, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+text = source.read_text(encoding="utf8", errors="ignore").replace("\\/", "/").replace("\\n", "\n").replace("\\r", "").replace("\\u002B", "+").replace("\\u003D", "="); text = html.unescape(text)
+parts, total = collections.defaultdict(dict), {}
+for name, i, n, data in re.findall(r"##CHUMPIC ([\w-]{1,60}) (\d+) (\d+) ([^\s\"]+)", text):
     parts[name][int(i)] = data; total[name] = int(n)
 for name in sorted(parts):
-    gone = [i for i in range(total[name]) if i not in parts[name]]
-    if gone: print(f"{name}: {len(gone)} of {total[name]} parts are missing"); continue
-    raw = base64.b64decode("".join(parts[name][i] for i in range(total[name]))); (out / (name + ".jpg")).write_bytes(raw); print(f"{name}.jpg {len(raw) // 1024} kB")
-for fact in dict.fromkeys(re.findall(r"##CHUMFACT ([^\n\r]+)", text)): print(fact)
+    data = [parts[name].get(i, "") for i in range(total[name])]; bad = [i for i, d in enumerate(data) if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", d) or (i < len(data) - 1 and len(d) != len(data[0]))]
+    if bad: print(f"{name}: {len(bad)} of {total[name]} parts are cut or missing"); continue
+    raw = base64.b64decode("".join(data)); (out / (name + ".jpg")).write_bytes(raw); print(f"{name}.jpg {len(raw) // 1024} kB")
+for fact in dict.fromkeys(re.findall(r"##CHUMFACT ([^\n\r\"]+)", text)): print(fact)

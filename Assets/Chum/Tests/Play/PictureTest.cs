@@ -76,7 +76,7 @@ namespace Chum.Tests
             camera = new GameObject("Photographer").AddComponent<Photographer>(); camera.Eye = Game.Rig.Eye; yield return Ready();
 
             yield return Wait(4); yield return Photo("01_wake");
-            yield return Beach(); yield return Boards(); yield return Raft(); yield return Sea(); yield return Death(); yield return Night();
+            yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Leviathan(); yield return Night();
 
             Debug.Log("##CHUMFACT all: " + camera.Taken + " pictures" + (missed.Count > 0 ? ", missed: " + string.Join("; ", missed) : ""));
             Assert.Greater(camera.Taken, 6, "Too few pictures: " + string.Join("; ", missed));
@@ -126,7 +126,7 @@ namespace Chum.Tests
         IEnumerator Sea()
         {
             Hour(11.2f); var at = Deep(-30, 12) + new Num.Vector3(0, -4, 0); yield return Put(at, 0); hands.Pitch = -0.35f; yield return Wait(0.5f); yield return Photo("10_underwater"); hands.Rest();
-            foreach (var (kind, name, near) in new[] { (MonsterKind.Ripjaw, "11_ripjaw", 4.5f), (MonsterKind.Hookmaw, "12_hookmaw", 9f), (MonsterKind.Leviathan, "13_leviathan", 26f) })
+            foreach (var (kind, name, near) in new[] { (MonsterKind.Ripjaw, "11_ripjaw", 4.5f), (MonsterKind.Hookmaw, "12_hookmaw", 9f) })
             {
                 bool deep = kind != MonsterKind.Ripjaw; var place = Deep(deep ? 60 : -30, deep ? 24 : 12); if (!Me.Alive) yield return Alive();
                 // Watched from dry land: the animal swims, the player stays out of it.
@@ -140,11 +140,28 @@ namespace Chum.Tests
         {
             Hour(14.5f); if (!Me.Alive) yield return Alive(); var at = Deep(-60, 7) + new Num.Vector3(0, -1.5f, 0); yield return Put(at, 0.4f);
             for (int i = 0; i < 3; i++) Me.Do(ClientCommand.DebugSpawn(MonsterKind.Ripjaw, at + new Num.Vector3(9 - 8 * i, -1, 10)));
-            for (float t = 0; Me.Alive && t < 45 && !Late; t += Time.deltaTime) { if (Me.Me.GrabbedBy != 0) break; yield return null; }
+            for (float t = 0; Me.Alive && t < 45 && !Late; t += Time.deltaTime) { if (Me.Me.GrabbedBy != 0) break; at = Game.Body.Head; yield return null; }
             if (Me.Me.GrabbedBy != 0) yield return Photo("14_caught");
-            for (float t = 0; Me.Alive && t < 30 && !Late; t += Time.deltaTime) yield return null;
+            for (float t = 0; Me.Alive && t < 30 && !Late; t += Time.deltaTime) { at = Game.Body.Head; yield return null; }
             if (Me.Alive) { missed.Add("death: nothing ate the player"); yield break; }
-            yield return Wait(0.5f); yield return Photo("15_eaten"); yield return Wait(0.9f); yield return Photo("16_eaten_later"); yield return Alive();
+            // Once from outside, as the others see it, and once as the one who dies.
+            yield return Wait(0.35f); yield return Photo("15_eaten_seen_by_others", at + new Num.Vector3(2.4f, 0.1f, 2.0f), at, 64); yield return Photo("15_eaten"); yield return Wait(0.9f); yield return Photo("16_eaten_later"); yield return Alive();
+        }
+
+        IEnumerator Leviathan()
+        {
+            // It comes up about a hundred metres away and takes its time. The bait swims.
+            Hour(16.6f); if (!Me.Alive) yield return Alive(); var at = Deep(60, 32); yield return Put(at, 0); Me.Do(ClientCommand.DebugSpawn(MonsterKind.Leviathan, at + new Num.Vector3(0, -8, 0))); bool seen = false;
+            for (float t = 0; t < 75 && Me.Alive && !Late; t += Time.deltaTime)
+            {
+                foreach (var m in World.Monsters.Values)
+                {
+                    if (m.Kind != MonsterKind.Leviathan) continue; seen = true; var head = Game.Body.Head; var way = m.Position - head; way.Y = 0; if (way.Length() > 34) continue;
+                    way = Num.Vector3.Normalize(way); yield return Photo("13_leviathan", head - way * 5 + new Num.Vector3(way.Z, 1.4f, -way.X), m.Position + new Num.Vector3(0, 2, 0), 72); yield return Alive(); yield break;
+                }
+                yield return null;
+            }
+            missed.Add(seen ? "13_leviathan: it stayed away" : "13_leviathan: it did not come"); yield return Alive();
         }
 
         IEnumerator Night()
@@ -180,6 +197,7 @@ namespace Chum.Tests
         IEnumerator Photo(string name, Num.Vector3? at = null, Num.Vector3? to = null, float view = 80)
         {
             if (Late) { missed.Add(name + ": no time left"); yield break; }
+            if (name != "01_wake" && name != "16_eaten_later") Me.Cards.Clear(); // hints are for players, not for pictures
             camera.Free = at.HasValue; camera.View = view; if (at.HasValue) { camera.At = at.Value.ToUnity(); camera.To = to.Value.ToUnity(); }
             yield return null; yield return null; yield return Ready(); camera.Want = name; while (camera.Want != null) yield return null; camera.Free = false; camera.View = 80;
         }

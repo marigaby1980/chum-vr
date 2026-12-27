@@ -17,6 +17,8 @@ public sealed class LocomotionRig
         var sphere = Head.gameObject.AddComponent<SphereCollider>(); sphere.radius = 0.15f;
         var bodyT = Child("Body", Head); bodyT.localPosition = new Vector3(0, -0.24f, -0.06f); var capsule = bodyT.gameObject.AddComponent<CapsuleCollider>(); capsule.radius = 0.15f; capsule.height = 0.5f;
         LeftFollower = new GameObject("LF").transform; RightFollower = new GameObject("RF").transform;
+        // Ours is as slick as in the game (Rig.cs). The official package has no physics material, so the original has Unity's usual friction.
+        if (!original) sphere.material = capsule.material = new PhysicsMaterial("Fur") { dynamicFriction = 0, staticFriction = 0, bounciness = 0, frictionCombine = PhysicsMaterialCombine.Minimum };
         Body = Root.AddComponent<Rigidbody>(); Body.constraints = RigidbodyConstraints.FreezeRotation; Body.interpolation = RigidbodyInterpolation.Interpolate;
         Head.localPosition = new Vector3(0, 1.5f, 0); Left.localPosition = new Vector3(-0.25f, 1.2f, 0.3f); Right.localPosition = new Vector3(0.25f, 1.2f, 0.3f);
         Root.transform.position = headAt - Head.localPosition; LeftFollower.position = Left.position; RightFollower.position = Right.position;

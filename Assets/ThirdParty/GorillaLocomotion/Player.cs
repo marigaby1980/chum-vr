@@ -68,6 +68,9 @@
         private const float standDistance = 0.08f;
         private const float hoverMargin = 0.25f;
         private MovingSurface leftHandSurface, rightHandSurface, ridingSurface;
+        private const float grip = 0.6f; // Unity's ordinary friction
+        private Vector3 groundNormal = Vector3.up;
+        private float groundGrip = grip;
         private Vector3 ridingVelocity;
         private MovingSurface hitSurface;
         private float hitSlip;
@@ -307,6 +310,7 @@
             if (!rightHandColliding) rightHandSurface = null;
             MovingSurface underBody = SurfaceUnderBody();
             if (!leftHandColliding && !rightHandColliding) RideOn(underBody);
+            Settle(!leftHandColliding && !rightHandColliding); // CHUM
         }
 
         private bool IterativeCollisionSphereCast(Vector3 startPosition, float sphereRadius, Vector3 movementVector, float precision, out Vector3 endPosition, bool singleHand)
@@ -550,10 +554,26 @@
             return near != null ? near.Carry(hand) : hand;
         }
 
+        /// <summary>The original body rubs against everything with Unity's ordinary friction. Here the colliders are slick, so that the edge of a raft
+        /// never catches you on the way out of the water, and only what you stand on holds you, just as much as it always did: you stay put on
+        /// a sloping beach or a rocking deck with both hands busy, and a sailing raft you land on takes you along.</summary>
+        private void Settle(bool handsFree)
+        {
+            if (!handsFree || !IsStanding || !playerRigidBody.useGravity || Time.time < looseUntil) return;
+            Vector3 velocity = playerRigidBody.linearVelocity, along = Vector3.ProjectOnPlane(velocity, groundNormal);
+            if (Vector3.Dot(velocity, groundNormal) > 0.3f) return; // on the way up
+            Vector3 pull = Vector3.ProjectOnPlane(Physics.gravity, groundNormal) * Time.deltaTime; // what the slope adds in the coming physics step
+            float hold = groundGrip * -Vector3.Dot(Physics.gravity, groundNormal) * Time.deltaTime; // the most that friction can take away until then
+            playerRigidBody.linearVelocity = velocity - along - pull + Vector3.MoveTowards(along + pull, Vector3.zero, Mathf.Max(0f, hold));
+        }
+
         private MovingSurface SurfaceUnderBody()
         {
             float radius = bodyCollider.radius * 0.9f;
             IsStanding = Physics.SphereCast(bodyCollider.transform.position, radius, Vector3.down, out RaycastHit hit, bodyCollider.height / 2f - radius + standDistance, locomotionEnabledLayers.value);
+            groundNormal = IsStanding ? hit.normal : Vector3.up;
+            Surface surface = IsStanding ? hit.collider.GetComponent<Surface>() : null;
+            groundGrip = surface != null ? grip * (1f - Mathf.Clamp01(surface.slipPercentage)) : grip;
             return IsStanding ? MovingSurface.Of(hit.collider) : null;
         }
 

@@ -153,7 +153,7 @@ namespace Chum.Rendering
     {
         static readonly int cloudsId = Shader.PropertyToID("_ChumClouds"), rawId = Shader.PropertyToID("_ChumCloudRaw"), driftId = Shader.PropertyToID("_ChumCloudDrift");
         readonly int width, height, slices; readonly RenderTexture[] maps = new RenderTexture[2]; readonly RenderTexture raw; readonly Material paint; readonly CommandBuffer todo = new CommandBuffer { name = "Clouds" };
-        int back, slice; bool any; Vector2 drift = new Vector2(3, 7);
+        int back, slice, painted; bool any; Vector2 drift = new Vector2(3, 7);
 
         public CloudView(bool desktop)
         {
@@ -173,6 +173,8 @@ namespace Chum.Rendering
             if (paint == null) return;
             // Kilometres: high wind outruns the wind on the water.
             drift -= new Vector2(Mathf.Sin(w.WindHeading), Mathf.Cos(w.WindHeading)) * ((3 + w.WindSpeed * 1.6f) * dt / 1000);
+            // Time or weather jumped: the old map shows another time of day, so the whole new one is painted in this one frame.
+            if (look.CloudVersion != painted) { painted = look.CloudVersion; any = false; slice = 0; }
             int first = slice, last = any ? slice + 1 : slices;
             if (slice == 0) paint.SetVector(driftId, new Vector4(drift.x, drift.y, 0, 0));
             todo.Clear(); todo.SetRenderTarget(raw); float wide = (float)width / slices;

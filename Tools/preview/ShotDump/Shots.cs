@@ -29,7 +29,7 @@ namespace ShotDump
 
         static void Camp(Stage s)
         {
-            s.Build(StructureKind.Campfire, null, OnGround(-1.5f, -85.5f), 0.4f, true, 200);
+            s.Build(StructureKind.Campfire, null, OnGround(-1.5f, -85.5f), 0.4f, s.Get("fire", 1) > 0, 200);
             s.Build(StructureKind.StashChest, null, OnGround(-8.2f, -79.0f), 2.4f);
             s.Build(StructureKind.Workbench, null, OnGround(0.5f, -88.5f), 2.05f + MathF.PI);
         }

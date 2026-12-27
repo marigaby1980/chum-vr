@@ -68,6 +68,13 @@ namespace Chum.Presentation
             return h;
         }
 
+        /// <summary>How tall Paragraph would make the same text.</summary>
+        public float Tall(string text, float width, float cap, int maxLines, UiFont font = UiFont.Body)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            UiText.Break(Atlas, Legible(font, cap), cap, text, width, maxLines, lines); return UiText.BlockHeight(cap, lines.Count);
+        }
+
         public float Width(string text, float cap, UiFont font = UiFont.Body) => UiText.Width(Atlas, Legible(font, cap), cap, text);
 
         public void Icon(string icon, float x, float y, float size, uint color, float depth = 0, float halo = 0, uint haloColor = 0, UiState state = 0)

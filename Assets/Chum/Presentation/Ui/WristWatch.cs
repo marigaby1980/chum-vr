@@ -54,6 +54,7 @@ namespace Chum.Presentation
         public float Seconds;
         public int Group;           // a new card replaces a waiting or showing one of the same group; 0 = never
         public ushort Recipe;       // poke it to open the craft board there
+        public bool Urgent;         // shows at once, whatever is up or waiting
 
         public static Card Died(DeathCause cause, float lasted) => new Card { Title = Who(cause), Text = "You lasted " + UiPainter.Clock(lasted) + ".", Icon = "icon_skull", Color = UiTheme.Coral, Seconds = 14, Group = 1 };
 
@@ -68,7 +69,7 @@ namespace Chum.Presentation
                 case DeathCause.Starved: return "Hunger.";
                 case DeathCause.Thirst: return "Thirst.";
                 case DeathCause.BledOut: return "You bled out.";
-                case DeathCause.Explosion: return "Your own fault, probably.";
+                case DeathCause.Explosion: return "Your own fault.";
                 case DeathCause.FellOffTheMap: return "The deep.";
                 case DeathCause.GaveUp: return "You gave up.";
                 default: return "Something.";
@@ -84,6 +85,19 @@ namespace Chum.Presentation
         public static Card Made(RecipeDef r) => new Card { Title = ItemTable.Get(r.Output).Name + (r.OutputCount > 1 ? " x" + r.OutputCount : ""), Text = "Done. It is in your pack.", Item = r.Output, Color = UiTheme.Teal, Seconds = 3, Group = 2 };
         public static Card Refused(RejectReason why) => new Card { Title = "No.", Text = Reason(why), Icon = "icon_close", Color = UiTheme.Gold, Seconds = 2.5f, Group = 3 };
         public static Card Note(string title, string text, string icon = "icon_conch", float seconds = 6, int group = 4) => new Card { Title = title, Text = text, Icon = icon, Color = UiTheme.Teal, Seconds = seconds, Group = group };
+
+        /// <summary>Cannot wait for its turn: something has you by the leg.</summary>
+        public static Card Alarm(string title, string text, string icon = "icon_danger", float seconds = 4) => new Card { Title = title, Text = text, Icon = icon, Color = UiTheme.Coral, Seconds = seconds, Group = 1, Urgent = true };
+
+        /// <summary>What somebody who has never played needs to know, one thing at a time.</summary>
+        public static Card[] FirstSteps(bool headset) => new[]
+        {
+            Note("You washed ashore", headset ? "Walk on your hands: plant them and push the ground away." : "W A S D to move, the mouse to look around.", "icon_conch", 11, 0),
+            Note("Pick things up", headset ? "Reach out and squeeze the grip. Take some wood and a stone." : "Click to grab. Take some wood and a stone.", "icon_hand", 11, 0),
+            Note("Make a tool", headset ? "Wood in one hand, stone in the other. Knock them together." : "X knocks what you hold in both hands together.", "icon_tools", 11, 0),
+            Note("Your pack", headset ? "Reach over a shoulder and squeeze the grip to open it." : "Tab opens it.", "icon_pack", 11, 0),
+            Note("Fear the sea", "Something in there is always hungry. Stay on land or on wood.", "icon_danger", 11, 0)
+        };
 
         /// <summary>Why the server, or the ghost, says no. Empty for None.</summary>
         public static string Reason(RejectReason r)
@@ -115,15 +129,16 @@ namespace Chum.Presentation
     public sealed class WristCard
     {
         public const float Width = 0.206f, Height = 0.066f;
-        const int Open = 1, MostWaiting = 6;
+        const int Open = 1, MostWaiting = 6, MostLines = 5;
         readonly List<Card> waiting = new List<Card>();
-        Card now; float until = -1; bool showing;
+        Card now; float until = -1; bool showing, fresh;
 
         public bool Showing => showing;
         public Card Current => now;
 
         public void Push(in Card c, float time)
         {
+            if (c.Urgent) { now = c; until = time + c.Seconds; showing = fresh = true; return; }
             if (c.Group != 0)
             {
                 if (showing && now.Group == c.Group) { now = c; until = time + c.Seconds; return; }
@@ -138,6 +153,7 @@ namespace Chum.Presentation
         /// <summary>Returns true when a new card came up, which is when to make a sound.</summary>
         public bool Tick(float time)
         {
+            if (fresh) { fresh = false; return true; }
             if (showing && time < until - (waiting.Count > 0 ? now.Seconds * 0.4f : 0)) return false;
             showing = waiting.Count > 0;
             if (!showing) return false;
@@ -147,16 +163,17 @@ namespace Chum.Presentation
 
         public void Draw(UiPainter p, UiDrawList list, in UiInput input)
         {
-            p.Begin(list, Width, Height, input);
+            // Two lines fit the usual card; a longer message gets a taller one, because a hint that ends in dots is no hint.
+            float tx = -Width / 2 + 0.058f, tw = Width - 0.067f, more = showing ? Math.Max(0, p.Tall(now.Text, tw, UiTheme.Small, MostLines) - UiText.BlockHeight(UiTheme.Small, 2)) : 0, height = Height + more, top = height / 2;
+            p.Begin(list, Width, height, input);
             if (!showing) return;
-            p.Panel(0, 0, Width, Height, UiTheme.SlateTop, 0.011f, 0.0014f, now.Color, UiTheme.SlateDeep, 0.35f);
+            p.Panel(0, 0, Width, height, UiTheme.SlateTop, 0.011f, 0.0014f, now.Color, UiTheme.SlateDeep, 0.35f);
             float x = -Width / 2 + 0.031f;
             if (now.Item != ItemId.None) p.Model(now.Item, x, 0, 0.042f, 0.010f, input.Time * 0.8f);
             else p.Icon(now.Icon, x, 0, 0.031f, now.Color);
-            float tx = -Width / 2 + 0.058f, tw = Width - 0.067f;
-            p.FitText(now.Title, tx, 0.0165f, 0.0135f, UiTheme.Bone, tw, UiFont.Title, UiAlign.Left, 0, 0.0095f);
-            p.Paragraph(now.Text, tx, 0.0030f, tw, UiTheme.Small, UiTheme.Muted, 2);
-            if (now.Recipe != 0) p.Target(Open, 0, 0, Width, Height);
+            p.FitText(now.Title, tx, top - 0.0165f, 0.0135f, UiTheme.Bone, tw, UiFont.Title, UiAlign.Left, 0, 0.0095f);
+            p.Paragraph(now.Text, tx, top - 0.0300f, tw, UiTheme.Small, UiTheme.Muted, MostLines);
+            if (now.Recipe != 0) p.Target(Open, 0, 0, Width, height);
         }
 
         /// <summary>The recipe to show on the craft board, or 0.</summary>
