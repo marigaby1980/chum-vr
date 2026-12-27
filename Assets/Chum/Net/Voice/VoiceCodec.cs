@@ -1,5 +1,6 @@
 using System;
 using Concentus;
+using Concentus.Common;
 using Concentus.Enums;
 
 namespace Chum.Net
@@ -26,7 +27,7 @@ namespace Chum.Net
     /// <summary>One microphone's Opus encoder.</summary>
     public sealed class VoiceEncoder
     {
-        readonly IOpusEncoder opus;
+        readonly IOpusEncoder opus; readonly Scratch scratch = new Scratch();
 
         /// <param name="effort">0..10, processor time against quality. 3 suits a headset, 6 a computer.</param>
         public VoiceEncoder(int effort = 3)
@@ -40,13 +41,18 @@ namespace Chum.Net
         }
 
         /// <summary>Exactly VoiceFormat.MicFrame samples in; returns the number of bytes written.</summary>
-        public int Encode(ReadOnlySpan<float> frame, Span<byte> into) => opus.Encode(frame, VoiceFormat.MicFrame, into, into.Length);
+        public int Encode(ReadOnlySpan<float> frame, Span<byte> into)
+        {
+            scratch.Begin();
+            try { return opus.Encode(frame, VoiceFormat.MicFrame, into, into.Length); }
+            finally { scratch.End(); }
+        }
     }
 
     /// <summary>One speaker's Opus decoder. Always fills a whole frame, whatever the network delivered or a stranger made up.</summary>
     public sealed class VoiceDecoder
     {
-        readonly IOpusDecoder opus;
+        readonly IOpusDecoder opus; readonly Scratch scratch = new Scratch();
 
         public VoiceDecoder()
         {
@@ -64,8 +70,10 @@ namespace Chum.Net
         {
             into = into.Slice(0, VoiceFormat.SpeakerFrame);
             int got = 0;
+            scratch.Begin();
             try { got = opus.Decode(data, into, into.Length, earlier); }
             catch (Exception) { /* damaged or made up: silence is the only safe reading */ }
+            finally { scratch.End(); }
             if (got < into.Length) into.Slice(Math.Max(0, got)).Clear();
         }
     }

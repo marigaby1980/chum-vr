@@ -54,6 +54,22 @@ public class GoreSimTests
         w.Rafts.Clear(); g.Update(w, 201, 1 / 72f); for (int k = 0; k < g.SplatCount; k++) Assert.Equal(0, g.Splats[k].RaftId);
     }
 
+    /// <summary>A photograph of the real game had planks of flesh right across both eyes at the moment of death.</summary>
+    [Theory, InlineData(0.6f), InlineData(-0.8f)]
+    public void Nothing_hangs_right_before_the_eyes_of_whoever_dies(float height)
+    {
+        var at = new Vector3(0, 0, -260); var w = Scene(at); if (height < 0) w.Rafts.Clear(); var g = new GoreSim(GoreSettings.Overkill, new GoreWorld(w)); var chest = at + new Vector3(0, height, 0); var eye = g.Eye = chest + new Vector3(0, 0.42f, 0.06f);
+        Mess(g, w, chest, 5, 0); int strands = 0, pieces = 0;
+        for (int i = 0; i < 72 * 8; i++)
+        {
+            g.Update(w, i / 72.0, 1 / 72f); Check(g); strands = Math.Max(strands, g.SinewCount); pieces = Math.Max(pieces, g.ChunkCount);
+            for (int k = 0; k < g.ChunkCount; k++) Assert.True(Vector3.Distance(g.Chunks[k].Position, eye) > 0.6f, $"a piece {Vector3.Distance(g.Chunks[k].Position, eye):0.00} m away after {i / 72f:0.0} s");
+            for (int k = 0; k < g.GutCount; k++) for (int n = 0; n < g.Guts[k].Count; n++) Assert.True(Vector3.Distance(g.GutPoints[g.Guts[k].First + n], eye) > 0.6f, "guts before the eyes");
+            for (int k = 0; k < g.SinewCount; k++) { var l = g.Sinews[k]; for (float t = 0; t <= 1; t += 0.1f) Assert.True(Vector3.Distance(Vector3.Lerp(l.A, l.B, t), eye) - l.Radius > 0.4f, "a strand before the eyes"); }
+        }
+        Assert.True(pieces > 20 && strands > 0, $"{pieces} pieces, {strands} strands: the scene has to be a real one");
+    }
+
     [Fact]
     public void Everybody_sees_the_same_pieces_go_the_same_way()
     {

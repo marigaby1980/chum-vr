@@ -19,7 +19,7 @@ namespace Chum.Voice
         const int KeepSeconds = 2;
 
         AudioClip clip;
-        VoiceInput input;
+        VoiceInputAside input; bool complained;
         string device, recording;
         float[] chunk, mono;
         int readAt;
@@ -80,7 +80,10 @@ namespace Chum.Voice
                 for (int i = 0; i < mono.Length; i++) mono[i] = chunk[i * channels];
                 input.Push(mono);
             }
+            input.Step(); if (input.Trouble != null && !complained) { complained = true; Debug.LogException(input.Trouble); }
         }
+
+        void LateUpdate() { if (clip != null) input.Step(); }
 
         void Open()
         {
@@ -95,7 +98,7 @@ namespace Chum.Voice
             if (State != MicState.Ready) State = MicState.Starting;
             readAt = 0; silentSince = Time.unscaledTime;
             mono = new float[clip.frequency / 100]; chunk = new float[mono.Length * clip.channels];
-            input = new VoiceInput(clip.frequency, (opus, loudness) => Session?.SendVoice(opus, loudness), Application.isMobilePlatform ? 3 : 6);
+            input = new VoiceInputAside(clip.frequency, (opus, loudness) => Session?.SendVoice(opus, loudness), Application.isMobilePlatform ? 3 : 6);
         }
 
         bool Allowed()

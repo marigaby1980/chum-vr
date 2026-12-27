@@ -42,20 +42,20 @@ namespace Concentus.Silk.Structs
     internal class SilkEncoderControl
     {
         /* Prediction and coding parameters */
-        internal readonly int[] Gains_Q16 = new int[SilkConstants.MAX_NB_SUBFR];
-        internal readonly short[][] PredCoef_Q12 = Arrays.InitTwoDimensionalArray<short>(2, SilkConstants.MAX_LPC_ORDER);     /* holds interpolated and final coefficients */
-        internal readonly short[] LTPCoef_Q14 = new short[SilkConstants.LTP_ORDER * SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] Gains_Q16 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+        internal readonly short[][] PredCoef_Q12 = Concentus.Common.Scratch.Shorts(2, SilkConstants.MAX_LPC_ORDER);     /* holds interpolated and final coefficients */
+        internal readonly short[] LTPCoef_Q14 = Concentus.Common.Scratch.Shorts(SilkConstants.LTP_ORDER * SilkConstants.MAX_NB_SUBFR);
         internal int LTP_scale_Q14 = 0;
-        internal readonly int[] pitchL = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] pitchL = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
 
         /* Noise shaping parameters */
-        internal readonly short[] AR1_Q13 = new short[SilkConstants.MAX_NB_SUBFR * SilkConstants.MAX_SHAPE_LPC_ORDER];
-        internal readonly short[] AR2_Q13 = new short[SilkConstants.MAX_NB_SUBFR * SilkConstants.MAX_SHAPE_LPC_ORDER];
-        internal readonly int[] LF_shp_Q14 = new int[SilkConstants.MAX_NB_SUBFR]; /* Packs two int16 coefficients per int32 value         */
-        internal readonly int[] GainsPre_Q14 = new int[SilkConstants.MAX_NB_SUBFR];
-        internal readonly int[] HarmBoost_Q14 = new int[SilkConstants.MAX_NB_SUBFR];
-        internal readonly int[] Tilt_Q14 = new int[SilkConstants.MAX_NB_SUBFR];
-        internal readonly int[] HarmShapeGain_Q14 = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly short[] AR1_Q13 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_NB_SUBFR * SilkConstants.MAX_SHAPE_LPC_ORDER);
+        internal readonly short[] AR2_Q13 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_NB_SUBFR * SilkConstants.MAX_SHAPE_LPC_ORDER);
+        internal readonly int[] LF_shp_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR); /* Packs two int16 coefficients per int32 value         */
+        internal readonly int[] GainsPre_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+        internal readonly int[] HarmBoost_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+        internal readonly int[] Tilt_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+        internal readonly int[] HarmShapeGain_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
         internal int Lambda_Q10 = 0;
         internal int input_quality_Q14 = 0;
         internal int coding_quality_Q14 = 0;
@@ -66,13 +66,13 @@ namespace Concentus.Silk.Structs
         internal int LTPredCodGain_Q7 = 0;
 
         /* Residual energy per subframe */
-        internal readonly int[] ResNrg = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] ResNrg = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
 
         /* Q domain for the residual energy > 0                 */
-        internal readonly int[] ResNrgQ = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] ResNrgQ = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
 
         /* Parameters for CBR mode */
-        internal readonly int[] GainsUnq_Q16 = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] GainsUnq_Q16 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
         internal sbyte lastGainIndexPrev = 0;
 
         internal void Reset()

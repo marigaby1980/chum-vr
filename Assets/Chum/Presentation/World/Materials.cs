@@ -41,7 +41,7 @@ namespace Chum.Presentation
         {
             Array_("_PropA", "Textures/Props/", PropLayers, "_A", true, 128, 128, 128, 255), Array_("_PropN", "Textures/Props/", PropLayers, "_N", false, 128, 128, 255, 255), Array_("_PropM", "Textures/Props/", PropLayers, "_M", false, 0, 255, 128, 60),
             Array_("_TerrainA", "Textures/Terrain/", TerrainLayers, "_A", true, 128, 128, 128, 255), Array_("_TerrainN", "Textures/Terrain/", TerrainLayers, "_N", false, 128, 128, 255, 255), Array_("_TerrainM", "Textures/Terrain/", TerrainLayers, "_M", false, 0, 255, 128, 60),
-            One("_ChumNoise", "Materials/Fx/noise"), One("_ChumRipples", "Materials/Fx/ripples"), One("_ChumCaustics", "Materials/Fx/caustics"), One("_ChumFoam", "Materials/Fx/foam"), One("_ChumSplats", "Materials/Fx/splats"), One("_ChumHide", "Materials/Fx/hide"),
+            One("_ChumNoise", "Materials/Fx/noise"), One("_ChumRipples", "Materials/Fx/ripples"), One("_ChumCaustics", "Materials/Fx/caustics"), One("_ChumFoam", "Materials/Fx/foam"), One("_ChumSplats", "Materials/Fx/splats"), One("_ChumHide", "Materials/Fx/hide"), One("_ChumGrains", "Materials/Fx/grains_N"),
         };
 
         public static int CloudWidth(bool desktop) => desktop ? 4096 : 1536;

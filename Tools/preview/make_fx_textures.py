@@ -292,7 +292,22 @@ def hide():
     save("hide.png", np.dstack([np.clip(0.5 - gx * 3.2, 0, 1), np.clip(0.5 - gy * 3.2, 0, 1), open_, np.clip(0.30 + 0.34 * shade + 0.22 * edge + 0.22 * (norm01(fine) - 0.5), 0, 1)]))
 
 
-ALL = dict(hide=hide, splats=splats, noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
+# ------------------------------------------------------------------ dry sand, seen from a hand's breadth
+def grains():
+    """Single grains: red how bright each one is, green and blue its slope, alpha the shade between grains and crumbs."""
+    from scipy.spatial import cKDTree
+    n, c = 512, 190; rng = np.random.default_rng(31); gy, gx = np.mgrid[0:c, 0:c]
+    pts = np.stack([(g + 0.5 + rng.uniform(-0.5, 0.5, g.shape)) / c for g in (gx, gy)], -1).reshape(-1, 2) % 1
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n; at = np.stack([x, y], -1).reshape(-1, 2); d, i = cKDTree(pts, boxsize=1).query(at, k=2)
+    gap = np.clip((d[:, 1] - d[:, 0]) * c / 0.45, 0, 1).reshape(n, n); own = i[:, 0]; v = ((at - pts[own] + 0.5) % 1 - 0.5) * c
+    m = len(pts); kind = rng.uniform(0, 1, m); tone = np.clip(rng.normal(0.5, 0.15, m), 0.15, 0.85); tone = np.where(kind < 0.055, rng.uniform(0.02, 0.22, m), np.where(kind > 0.93, rng.uniform(0.82, 1.0, m), tone))
+    crumb = norm01(fbm(n, 16, 56, 0.7, 32)); slope = (v * 0.55 + rng.normal(0, 0.30, (m, 2))[own]).reshape(n, n, 2)
+    for a in (0, 1): slope[..., a] -= (np.roll(crumb, -1, 1 - a) - np.roll(crumb, 1, 1 - a)) * 1.7
+    bright = tone[own].reshape(n, n) * (0.74 + 0.26 * gap) * (0.88 + 0.24 * crumb); bright *= 0.5 / bright.mean()
+    save("grains_N.png", np.dstack([np.clip(q, 0, 1) for q in (bright, 0.5 + 0.42 * (slope[..., 0] - slope[..., 0].mean()), 0.5 + 0.42 * (slope[..., 1] - slope[..., 1].mean()), (0.45 + 0.55 * gap) * (0.60 + 0.40 * crumb))]))
+
+
+ALL = dict(grains=grains, hide=hide, splats=splats, noise=noise, ripples=ripples, caustics=caustics, foam=foam, cloud=cloud)
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[1:] or ALL:

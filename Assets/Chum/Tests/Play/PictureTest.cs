@@ -78,6 +78,7 @@ namespace Chum.Tests
             yield return Wait(4); yield return Photo("01_wake");
             yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Night(); yield return Leviathan(); yield return Eyes();
 
+            Debug.Log("##CHUMFACT late: " + (Warmup.Done ? Warmup.Late.Count == 0 ? "every model was ready before play" : "first asked for during play: " + string.Join(", ", Warmup.Late) : "the warm-up never ended"));
             Debug.Log("##CHUMFACT all: " + camera.Taken + " pictures" + (missed.Count > 0 ? ", missed: " + string.Join("; ", missed) : ""));
             Assert.Greater(camera.Taken, 6, "Too few pictures: " + string.Join("; ", missed));
             // The build service skips the long part, making the game file, when a test fails. Handy when only the pictures are wanted.

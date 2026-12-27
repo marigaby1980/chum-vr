@@ -34,7 +34,8 @@ namespace Chum.Presentation
 
             // How much, of how much.
             const float big = 0.0168f, small = 0.0105f; float y = top - 0.0082f;
-            string now = kg.ToString(kg >= 9.95f ? "0" : "0.0", CultureInfo.InvariantCulture); float lw = p.Width(Limit, small, UiFont.Bold) + 0.005f, nw = p.Width(now, big, UiFont.Bold);
+            int whole = (int)MathF.Round(kg, MidpointRounding.AwayFromZero), limit = (int)AnchorFrom; // everything below reckons with the number that is written there
+            string now = kg >= 9.95f ? UiPainter.Number(whole) : kg.ToString("0.0", CultureInfo.InvariantCulture); float lw = p.Width(Limit, small, UiFont.Bold) + 0.005f, nw = p.Width(now, big, UiFont.Bold);
             p.Text(Limit, right, y - (big - small) / 2, small, UiTheme.Muted, UiFont.Bold, UiAlign.Right);
             p.Text(now, right - lw, y, big, kg >= AnchorFrom ? UiTheme.Coral : UiTheme.Bone, UiFont.Bold, UiAlign.Right);
             p.Icon("icon_weight", left + 0.0095f, y, 0.0195f, color);
@@ -49,6 +50,8 @@ namespace Chum.Presentation
                 if (fill > 0.001f) p.Panel(x0 + fill / 2, y, fill, h, c, 0.003f);
                 from = to;
             }
+            // The limit stands where the scale turns red, unless the pointer is just there.
+            float edge = left + w * AnchorFrom / end; if (MathF.Abs(left + w * kg / end - edge) > 0.0150f) p.Text(UiPainter.Number(limit), edge, y + h / 2 + 0.0068f, 0.0076f, UiTheme.Bone, UiFont.Bold, UiAlign.Centre);
             float mx = left + w * kg / end, head = y + h / 2 + 0.0052f; const float turn = MathF.PI / 4;
             p.Panel(mx, y, 0.0064f, h + 0.0072f, UiTheme.Ink, 0.0020f); p.Panel(mx, head, 0.0112f, 0.0112f, UiTheme.Ink, 0.0016f, 0, 0, 0, 0, 0, 0, turn);
             p.Panel(mx, head, 0.0082f, 0.0082f, UiTheme.Bone, 0.0010f, 0, 0, 0, 0, 0, 0, turn); p.Panel(mx, y, 0.0032f, h + 0.0044f, UiTheme.Bone, 0.0010f);
@@ -56,7 +59,7 @@ namespace Chum.Presentation
             // The answer in words, and what to do about it.
             p.FitText(can ? "You can still leap out." : "Too heavy to leap out.", left, top - 0.0560f, 0.0108f, can ? UiTheme.Bone : UiTheme.Coral, w, UiFont.Bold);
             bool tells = kg - without >= 0.95f || (kg - without > 0.05f && Of(without) != level); // half a kilo more or less is no news
-            string more = tells ? "Without this: " + UiPainter.Kilos(without) : kg >= AnchorFrom ? "Drop " + UiPainter.Number((int)(kg - AnchorFrom) + 1) + " kg to float again." : UiPainter.Number((int)(AnchorFrom - kg)) + " kg to spare.";
+            string more = tells ? "Without this: " + UiPainter.Kilos(without) : kg >= AnchorFrom ? "Drop " + UiPainter.Number(Math.Max(1, whole - limit)) + " kg to float again." : UiPainter.Number(Math.Max(0, limit - whole)) + " kg to spare.";
             p.FitText(more, left, top - 0.0715f, UiTheme.Small, tells ? UiTheme.Bone : UiTheme.Muted, w, UiFont.Bold);
 
             // The same answer as a picture: does the bar reach the raft?

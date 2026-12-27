@@ -121,12 +121,17 @@ namespace ShotDump
             Out.Raw<Vector2>("_ChumHeightMap", map.Height, WorldMap.Size, WorldMap.Size, 1, 2, "f4", false);
             var terrain = Materials.Find("Terrain");
             var one = new[] { Matrix4x4.Identity };
-            foreach (var c in IslandMesh.Chunks(map))
+            void Ground(MeshData mesh, Vector3 c) => Out.Draw(terrain, Out.Mesh(mesh), one, 0, mesh.IndexCount, new Dictionary<string, object> { ["centre"] = new[] { c.X, c.Y, c.Z } });
+            foreach (var b in IslandMesh.Blocks(IslandMesh.Chunks(map)))
             {
-                float d = IslandMesh.Distance(c, Eye);
-                if (!Visible(c.Centre, c.Extents.Length()) && d > 60) continue;
-                var mesh = IslandMesh.Build(map, c, IslandMesh.LodFor(d, Desktop));
-                Out.Draw(terrain, Out.Mesh(mesh), one, 0, mesh.IndexCount, new Dictionary<string, object> { ["centre"] = new[] { c.Centre.X, c.Centre.Y, c.Centre.Z } });
+                float far = IslandMesh.Distance(b, Eye);
+                if (far > IslandMesh.BlocksFrom(Desktop)) { if (Visible(b.Centre, b.Extents.Length()) && !IslandMesh.Lost(b.MaxHeight, far, Eye)) Ground(IslandMesh.Build(map, b), b.Centre); continue; }
+                foreach (var c in b.Chunks)
+                {
+                    float d = IslandMesh.Distance(c, Eye);
+                    if (!Visible(c.Centre, c.Extents.Length()) && d > 60 || IslandMesh.Lost(c.MaxHeight, d, Eye)) continue;
+                    Ground(IslandMesh.Build(map, c, IslandMesh.LodFor(d, Desktop)), c.Centre);
+                }
             }
             var sea = OceanMesh.Sector(Desktop); int id = Out.Mesh(sea);
             var sectors = Enumerable.Range(0, 8).Select(i => OceanMesh.SectorMatrix(i) * Matrix4x4.CreateTranslation(Eye.X, 0, Eye.Z)).ToArray();

@@ -290,7 +290,7 @@ namespace Concentus.Silk.Structs
             if (lostFlag == DecoderAPIFlag.FLAG_DECODE_NORMAL ||
                 (lostFlag == DecoderAPIFlag.FLAG_DECODE_LBRR && this.LBRR_flags[this.nFramesDecoded] == 1))
             {
-                short[] pulses = new short[(L + SilkConstants.SHELL_CODEC_FRAME_LENGTH - 1) & ~(SilkConstants.SHELL_CODEC_FRAME_LENGTH - 1)];
+                short[] pulses = Concentus.Common.Scratch.Shorts((L + SilkConstants.SHELL_CODEC_FRAME_LENGTH - 1) & ~(SilkConstants.SHELL_CODEC_FRAME_LENGTH - 1));
                 /*********************************************/
                 /* Decode quantization indices of side info  */
                 /*********************************************/

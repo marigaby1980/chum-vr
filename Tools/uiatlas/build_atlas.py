@@ -90,8 +90,8 @@ def icon(path):
 
 
 def ape():
-    """The player seen from behind: low head, huge shoulders, arms to below the knees. Half of it, mirrored; x 0..1, y -1..1."""
-    n = 2 * ICON; pad = 2 * SPREAD; c = (np.arange(n + 2 * pad) + 0.5 - pad) / n * 2 - 1; x, y = np.meshgrid(np.abs(c), -c)
+    """The player from its left side, stooped on its knuckles: head low in front, hump behind it. x and y -1..1, it looks to the left."""
+    n = 2 * ICON; pad = 2 * SPREAD; c = (np.arange(n + 2 * pad) + 0.5 - pad) / n * 2 - 1; x, y = np.meshgrid(c, -c)
     def limb(ax, ay, ra, bx, by, rb):
         t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 + 1e-9), 0, 1)
         return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) - (ra + (rb - ra) * t)
@@ -99,13 +99,16 @@ def ape():
         a = d[0]
         for b in d[1:]: h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1); a = b + (a - b) * h - k * h * (1 - h)
         return a
-    head = np.minimum(melt(0.05, limb(0, .67, .190, 0, .77, .130), limb(0, .60, .17, 0, .55, .17)), limb(.205, .68, .055, .212, .69, .052))
-    trunk = melt(0.09, limb(0, .55, .15, .25, .40, .14), limb(.07, .25, .27, .03, -.16, .245), limb(.10, -.28, .17, .13, -.32, .16))
-    arm = melt(0.05, limb(.345, .36, .155, .475, -.06, .100), limb(.475, -.06, .108, .455, -.58, .074), limb(.455, -.66, .088, .455, -.73, .078))
-    for fx, tip in ((.392, -.845), (.436, -.875), (.480, -.87), (.520, -.835)): arm = np.minimum(arm, limb(fx * .6 + .455 * .4, -.73, .030, fx, tip, .025))
-    leg = melt(0.05, limb(.16, -.40, .140, .235, -.62, .105), limb(.235, -.73, .088, .33, -.80, .058))
-    d = melt(0.05, trunk, head, leg); d = np.minimum(d, arm); d = np.minimum(d, melt(0.05, trunk, limb(.345, .36, .155, .37, .28, .145)))
-    for a in ((0, .40, .012, 0, -.16, .007), (.075, .30, .008, .20, .12, .013), (.12, -.43, .010, .03, -.39, .006)): d = np.maximum(d, -limb(*a))      # spine, shoulder blades, seat
+    head = melt(0.05, limb(-.24, .50, .150, -.20, .46, .150), limb(-.32, .43, .100, -.385, .395, .082), limb(-.345, .535, .046, -.29, .59, .050))
+    trunk = melt(0.10, limb(-.08, .44, .150, .06, .41, .215), limb(.04, .30, .260, .15, -.12, .220), limb(-.10, .16, .185, .00, -.14, .190), limb(.13, -.26, .190, .17, -.34, .165))
+    far_arm = melt(0.05, limb(-.22, .20, .120, -.35, -.12, .088), limb(-.35, -.12, .090, -.365, -.58, .064), limb(-.365, -.68, .072, -.385, -.76, .058))
+    far_leg = melt(0.05, limb(.25, -.38, .130, .31, -.60, .088), limb(.31, -.72, .074, .21, -.82, .046))
+    near_leg = melt(0.05, limb(.12, -.38, .150, .06, -.61, .100), limb(.08, -.71, .084, -.05, -.82, .050))
+    arm = melt(0.05, limb(.00, .29, .155, -.10, -.12, .102), limb(-.10, -.12, .106, -.075, -.57, .074), limb(-.075, -.67, .086, -.115, -.765, .066))
+    behind = melt(0.05, trunk, head, far_arm, far_leg); behind = np.minimum(behind, near_leg)
+    d = np.minimum(np.maximum(behind, -(arm - .020)), arm)                                          # a gap round the near arm lifts it off the body
+    ear = np.abs(np.hypot(x + .175, y - .515) - .042) - .010
+    for hole in (ear, limb(-.335, .485, .016, -.330, .485, .016), limb(.07, -.215, .009, .335, -.255, .009)): d = np.maximum(d, -hole)      # ear, eye, rope belt
     return np.clip(0.5 - d * n / 2 / (2 * pad), 0, 1).astype(np.float32)
 
 

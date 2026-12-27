@@ -106,15 +106,15 @@ namespace Chum.Presentation
             }
         }
 
-        // You from behind, so that your left hip is on the left, with a line from every holster to where it hangs.
+        // You from your left side, stooped the way apes stand, so that chest and back can both be pointed at; a line from every holster to where it hangs.
         static void Body(UiPainter p, Inventory inv)
         {
             const float cx = Left + Side / 2, cy = (GridTop + GridBottom) / 2, size = 0.228f;
             p.Panel(cx, cy, Side, GridTop - GridBottom, UiTheme.SlateDeep, 0.010f);
             p.Icon("icon_ape", cx, cy + 0.001f, size, 0xFF7FA3B6);
-            Holster(p, SlotRef.OfWorn(0), inv.Worn[0], 0, false, "Back", "icon_pack", -0.09f, 0.20f); Holster(p, SlotRef.OfBelt(3), inv.Belt[3], 0, true, "Sling", "icon_weapons", 0.33f, 0.38f);
-            Holster(p, SlotRef.OfBelt(2), inv.Belt[2], 1, false, "Chest", "icon_tools", -0.22f, 0.02f); Holster(p, SlotRef.OfWorn(1), inv.Worn[1], 1, true, "Body", "icon_gear", 0.10f, -0.06f);
-            Holster(p, SlotRef.OfBelt(0), inv.Belt[0], 2, false, "Left hip", "icon_tools", -0.24f, -0.30f); Holster(p, SlotRef.OfBelt(1), inv.Belt[1], 2, true, "Right hip", "icon_tools", 0.24f, -0.30f);
+            Holster(p, SlotRef.OfWorn(0), inv.Worn[0], 0, false, "Back", "icon_pack", 0.02f, 0.56f); Holster(p, SlotRef.OfBelt(3), inv.Belt[3], 0, true, "Sling", "icon_weapons", 0.24f, 0.36f);
+            Holster(p, SlotRef.OfBelt(2), inv.Belt[2], 1, false, "Chest", "icon_tools", -0.29f, 0.16f); Holster(p, SlotRef.OfWorn(1), inv.Worn[1], 1, true, "Body", "icon_gear", 0.25f, 0.00f);
+            Holster(p, SlotRef.OfBelt(0), inv.Belt[0], 2, false, "Left hip", "icon_tools", 0.02f, -0.33f); Holster(p, SlotRef.OfBelt(1), inv.Belt[1], 2, true, "Right hip", "icon_tools", 0.31f, -0.33f);
 
             // ax, ay: the place on the figure, in halves of its height.
             void Holster(UiPainter q, in SlotRef slot, in ItemStack stack, int row, bool right, string name, string icon, float ax, float ay)

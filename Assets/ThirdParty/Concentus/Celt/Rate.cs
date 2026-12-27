@@ -673,10 +673,10 @@ namespace Concentus.Celt
                 }
             }
 
-            int[] bits1 = new int[len];
-            int[] bits2 = new int[len];
-            int[] thresh = new int[len];
-            int[] trim_offset = new int[len];
+            int[] bits1 = Concentus.Common.Scratch.Ints(len);
+            int[] bits2 = Concentus.Common.Scratch.Ints(len);
+            int[] thresh = Concentus.Common.Scratch.Ints(len);
+            int[] trim_offset = Concentus.Common.Scratch.Ints(len);
 
             for (j = start; j < end; j++)
             {
@@ -797,10 +797,10 @@ namespace Concentus.Celt
                 }
             }
 
-            int[] bits1 = new int[len];
-            int[] bits2 = new int[len];
-            int[] thresh = new int[len];
-            int[] trim_offset = new int[len];
+            int[] bits1 = Concentus.Common.Scratch.Ints(len);
+            int[] bits2 = Concentus.Common.Scratch.Ints(len);
+            int[] thresh = Concentus.Common.Scratch.Ints(len);
+            int[] trim_offset = Concentus.Common.Scratch.Ints(len);
 
             for (j = start; j < end; j++)
             {

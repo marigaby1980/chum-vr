@@ -37,7 +37,9 @@ namespace Chum.Relay
             try
             {
                 await SignIn();
-                var room = await RelayService.Instance.CreateAllocationAsync(Math.Max(1, options.MaxPlayers - 1));
+                // One seat more than there are guests: the first one too many can come in and be told that the room is full, and whoever dropped out
+                // of a full room gets back in before the service has noticed that the old line is dead.
+                var room = await RelayService.Instance.CreateAllocationAsync(options.MaxPlayers);
                 string code = await RelayService.Instance.GetJoinCodeAsync(room.AllocationId);
                 relay = new RelayServer(room.ToRelayServerData(Encrypted), code);
             }

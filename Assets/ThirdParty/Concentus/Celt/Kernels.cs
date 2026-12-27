@@ -55,8 +55,8 @@ namespace Concentus.Celt
              )
         {
             int i, j;
-            short[] rnum = new short[ord];
-            short[] local_x = new short[N + ord];
+            short[] rnum = Concentus.Common.Scratch.Shorts(ord);
+            short[] local_x = Concentus.Common.Scratch.Shorts(N + ord);
 
             for (i = 0; i < ord; i++)
             {

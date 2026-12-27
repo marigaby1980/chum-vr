@@ -206,6 +206,17 @@ public class GlbReaderTests
     }
     static string SourceDir([System.Runtime.CompilerServices.CallerFilePath] string f = "") => Path.GetDirectoryName(f);
 
+    /// <summary>Everything is loaded and drawn once before play begins, so that nothing jolts later. A model that is not on the list would.</summary>
+    [Fact]
+    public void Every_model_file_is_made_ready_before_play()
+    {
+        if (!Directory.Exists(ModelsFolder)) return;
+        var files = Directory.GetFiles(ModelsFolder, "*.glb").Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(); var list = ModelNames.All();
+        Assert.Equal(list.Count, list.Distinct().Count());
+        Assert.Empty(files.Except(list));                                                                                                      // a file nobody knows of
+        Assert.Empty(list.Where(n => !files.Contains(n) && !n.EndsWith("_icon") && !n.EndsWith("_damaged") && !n.StartsWith("carcass_")));      // a name without a file
+    }
+
     /// <summary>A material that no model brings along itself has to be made in Unity beforehand, or whatever wears it is not to be seen in the game.</summary>
     [Fact]
     public void EveryMaterialAModelAsksForIsMadeForUnity()

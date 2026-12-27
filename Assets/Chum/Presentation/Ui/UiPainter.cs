@@ -93,6 +93,9 @@ namespace Chum.Presentation
         public void Model(string model, float x, float y, float size, float depth = 0.001f, float spin = 0, UiState state = 0)
             => List.Add(new UiElement { Kind = UiKind.Model, ModelName = model, X = x, Y = y, W = size, H = size, Depth = depth, Spin = spin, State = state });
 
+        /// <summary>A slow swing from side to side: alive, but never edge-on. Everything that shows the same thing twice shows it at the same angle.</summary>
+        public static float Sway(float time) => 0.55f * MathF.Sin(time * 0.9f);
+
         public void Line(float x0, float y0, float x1, float y1, float thickness, uint color, float depth = 0)
         {
             float dx = x1 - x0, dy = y1 - y0, length = MathF.Sqrt(dx * dx + dy * dy);
@@ -181,7 +184,8 @@ namespace Chum.Presentation
 
         public void StackIn(in ItemStack stack, float x, float y, float size, bool lifted = false)
         {
-            Model(stack.Id, x, y, size * (lifted ? 0.86f : Fill), lifted ? 0.003f : 0.001f);
+            // A mat rolled up fills its box to the corners, unlike anything else, so it is drawn smaller.
+            Model(stack.Id, x, y, size * (lifted ? 0.86f : Fill) * (stack.Id == ItemId.Cloth ? 0.80f : 1), lifted ? 0.003f : 0.001f);
             // Count and wear share the lower right corner, with the same gap to the right and below.
             const float gap = 0.0034f; float right = x + size / 2 - gap, low = y - size / 2 + gap, left = stack.Durability / 1000f;
             var def = ItemTable.Get(stack.Id);

@@ -1,0 +1,5 @@
+Changes to Concentus made for this game (the licence asks for them to be named)
+
+- Common/Scratch.cs is new.
+- Work arrays that live no longer than one Encode or Decode are taken from Scratch instead of being made with "new" every time. The numbers that come out are the
+  same bit for bit; Tools/dotnet/Net.Tests/VoiceMemoryTests.cs checks that.

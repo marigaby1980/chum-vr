@@ -20,12 +20,15 @@ namespace Chum.Rendering
         void Awake()
         {
             Current = this; Sim = new FxSim(ChumGraphics.Desktop);
-            quads = new Quads(ChumGraphics.Desktop ? 3200 : 1100); feed = new MeshFeed("Fx");
+            quads = new Quads(ChumGraphics.Desktop ? 3400 : 1250); feed = new MeshFeed("Fx");
         }
 
         void OnDestroy() { feed?.Destroy(); if (Current == this) Current = null; }
 
         public void Play(FxKind kind, Vector3 position, Vector3 direction, float size = 1) => Sim.Play((FxBurst)(int)kind, position.ToNumerics(), direction.ToNumerics(), size);
+
+        /// <summary>What stands on deck or ground this frame and darkens it. Add to it after everything has been placed.</summary>
+        public ContactShade Shade => Sim.Shade;
 
         /// <summary>A looping effect (flame, smoke) that lives until the returned object is destroyed.</summary>
         public GameObject Attach(FxKind kind, Transform parent, Vector3 localPosition, float size = 1)
@@ -34,7 +37,7 @@ namespace Chum.Rendering
             g.AddComponent<FxAnchor>().Begin(Sim, (FxBurst)(int)kind, size); return g;
         }
 
-        internal void Step(WorldState w, double now, float dt) { Sim.Shed(w, now, dt, place ??= OnBody); Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed); }
+        internal void Step(WorldState w, double now, float dt) { Sim.Shed(w, now, dt, place ??= OnBody); Sim.Torches(CampTorches.Lit(w.Hour) > 0.1f); Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed); }
 
         System.Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> place;
 
@@ -49,7 +52,7 @@ namespace Chum.Rendering
         {
             Sim.Build(quads, eye.ToNumerics());
             FxSim.Glows(quads, look.Lights, Mathf.Min(1, System.Numerics.Vector3.Dot(look.Daylight, new System.Numerics.Vector3(0.21f, 0.72f, 0.07f))), w.Storm01);
-            feed.Upload(quads.Mesh, new Bounds(eye, Vector3.one * 600)); feed.Draw("Fx");
+            var everywhere = new Bounds(eye, Vector3.one * 600); if (Warmup.Air) feed.Prime(new Quads(quads.Max).Mesh, "Fx", everywhere); feed.Upload(quads.Mesh, everywhere); feed.Draw("Fx");
         }
     }
 

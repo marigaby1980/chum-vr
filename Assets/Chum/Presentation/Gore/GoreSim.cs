@@ -27,6 +27,10 @@ namespace Chum.Presentation
         public Func<MonsterState, Vector3, Vector3> PlaceOnBody;
         /// <summary>Where the player looks from. Drops that fly into it add to OnLens (0..1 and up); whoever draws the visor takes that and sets it to 0.</summary>
         public Vector3 Eye = new Vector3(0, -1e6f, 0);
+
+        // Nothing solid comes closer to the eyes than this. Two eyes cannot agree on a slab of meat a hand's breadth away, and it would hide the whole kill.
+        const float Near = 0.32f, NearInDeath = 0.75f; float dyingHere;
+        float Room => dyingHere > 0 ? NearInDeath : Near;
         public float OnLens;
 
         public const int SplatShapes = 8, PointsPerGut = 14;
@@ -115,6 +119,7 @@ namespace Chum.Presentation
 
         void Died(ref Rng r, in GameEvent e, WorldState state)
         {
+            if (Vector3.DistanceSquared(e.P, Eye) < 0.9f * 0.9f) dyingHere = 9; // it is me, or somebody in my arms
             for (int i = spurtCount - 1; i >= 0; i--) if (spurts[i].Player == e.A) spurts[i] = spurts[--spurtCount];
             var cause = (DeathCause)e.C; bool torn = cause >= DeathCause.Ripjaws && cause <= DeathCause.Leviathan || cause == DeathCause.Explosion;
             if (!torn) { if (cause == DeathCause.BledOut) { if (Under(e.P)) Cloud(e.P, 3, 0.8f); else Spray(ref r, e.P, Vector3.UnitY, 1, 60, 0.5f, 2, 0.022f, false); } return; }
@@ -323,7 +328,7 @@ namespace Chum.Presentation
         {
             if (settings.Amount <= 0 || !(dt > 0)) return;
             dt = MathF.Min(dt, 0.1f);
-            Pump(state, dt); MoveDrops(state, dt); MoveChunks(state, dt); Stretch(dt); Ink.Step(world, dt); Age(state, dt); DragGuts(state, dt);
+            dyingHere -= dt; Pump(state, dt); MoveDrops(state, dt); MoveChunks(state, dt); KeepOff(); Stretch(dt); Ink.Step(world, dt); Age(state, dt); DragGuts(state, dt);
             lastStep = dt;
         }
 
@@ -418,6 +423,25 @@ namespace Chum.Presentation
             }
         }
 
+        void KeepOff()
+        {
+            for (int i = 0; i < ChunkCount; i++)
+            {
+                ref var c = ref Chunks[i]; ref var m = ref chunkMind[i]; if (m.Resting || !Aside(ref c.Position, Room + m.Radius, i, out var away)) continue;
+                float into = Vector3.Dot(m.Velocity, away); if (into < 0) m.Velocity -= away * into;
+            }
+        }
+
+        /// <summary>Moves a point out of the space before the eyes. True if it was in there.</summary>
+        bool Aside(ref Vector3 p, float room, int seed, out Vector3 away)
+        {
+            away = p - Eye; float far = away.Length(); if (far >= room) return false;
+            away = far > 1e-3f ? away / far : Vector3.Normalize(new Vector3(MathF.Sin(seed * 2.4f), -0.4f, MathF.Cos(seed * 2.4f))); p = Eye + away * room; return true;
+        }
+
+        /// <summary>How far the eyes are from a line between two points.</summary>
+        float ToEye(Vector3 a, Vector3 b) { var d = b - a; float t = Math.Clamp(Vector3.Dot(Eye - a, d) / MathF.Max(1e-6f, d.LengthSquared()), 0, 1); return Vector3.Distance(Eye, a + d * t); }
+
         /// <summary>Holds joined pieces together until the flesh between them tears.</summary>
         void Stretch(float dt)
         {
@@ -433,7 +457,8 @@ namespace Chum.Presentation
                     var pull = d * ((l - t.Rest) / l * MathF.Min(1, 14 * dt)); float share = fixA ? 0 : fixB ? 1 : 0.5f;
                     ca.Position += pull * share; cb.Position -= pull * (1 - share); chunkMind[a].Velocity += pull * (share * 2.5f); chunkMind[b].Velocity -= pull * ((1 - share) * 2.5f);
                 }
-                Sinews[SinewCount++] = new Sinew { A = pa, B = pb, Radius = t.Radius * MathF.Min(1, (t.Life - t.Age) * 3), Stretch = Math.Clamp((l - t.Rest) / MathF.Max(0.01f, t.Max - t.Rest), 0, 1), Seed = t.Seed };
+                float seen = Math.Clamp((ToEye(pa, pb) - Room * 0.6f) / (Room * 0.6f), 0, 1); if (seen < 0.05f) continue; // a strand right across the view thins out to nothing
+                Sinews[SinewCount++] = new Sinew { A = pa, B = pb, Radius = t.Radius * seen * MathF.Min(1, (t.Life - t.Age) * 3), Stretch = Math.Clamp((l - t.Rest) / MathF.Max(0.01f, t.Max - t.Rest), 0, 1), Seed = t.Seed };
             }
         }
 
@@ -525,6 +550,7 @@ namespace Chum.Presentation
                 float radius = gutRadius[g % gutRadius.Length];
                 for (int i = first + (a ? 1 : 0); i <= end - (b ? 1 : 0); i++)
                     if (world.Sweep(gutWas[i], GutPoints[i], radius, out var at, out var normal, out _)) { GutPoints[i] = at + normal * radius; gutWas[i] = Vector3.Lerp(gutWas[i], GutPoints[i], 0.6f); }
+                for (int i = first; i <= end; i++) if (Aside(ref GutPoints[i], Room + radius, i, out _)) gutWas[i] = GutPoints[i];
                 Guts[GutCount++] = new GutRope { First = first, Count = PointsPerGut, Radius = radius * MathF.Min(1, (s.Life - s.Age) * 0.5f) };
             }
         }

@@ -51,15 +51,15 @@ namespace Concentus.Silk
         )
         {
             int i;
-            int[] invGains_Q16 = new int[SilkConstants.MAX_NB_SUBFR];
-            int[] local_gains = new int[SilkConstants.MAX_NB_SUBFR];
-            int[] Wght_Q15 = new int[SilkConstants.MAX_NB_SUBFR];
-            short[] NLSF_Q15 = new short[SilkConstants.MAX_LPC_ORDER];
+            int[] invGains_Q16 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+            int[] local_gains = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+            int[] Wght_Q15 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+            short[] NLSF_Q15 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_LPC_ORDER);
             int x_ptr2;
             int x_pre_ptr;
             short[] LPC_in_pre;
             int tmp, min_gain_Q16, minInvGain_Q30;
-            int[] LTP_corrs_rshift = new int[SilkConstants.MAX_NB_SUBFR];
+            int[] LTP_corrs_rshift = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
             
             /* weighting for weighted least squares */
             min_gain_Q16 = int.MaxValue >> 6;
@@ -86,7 +86,7 @@ namespace Concentus.Silk
                 local_gains[i] = Inlines.silk_DIV32(((int)1 << 16), invGains_Q16[i]);
             }
 
-            LPC_in_pre = new short[psEnc.nb_subfr * psEnc.predictLPCOrder + psEnc.frame_length];
+            LPC_in_pre = Concentus.Common.Scratch.Shorts(psEnc.nb_subfr * psEnc.predictLPCOrder + psEnc.frame_length);
             if (psEnc.indices.signalType == SilkConstants.TYPE_VOICED)
             {
                 int[] WLTP;
@@ -96,7 +96,7 @@ namespace Concentus.Silk
                 /**********/
                 Inlines.OpusAssert(psEnc.ltp_mem_length - psEnc.predictLPCOrder >= psEncCtrl.pitchL[0] + SilkConstants.LTP_ORDER / 2);
 
-                WLTP = new int[psEnc.nb_subfr * SilkConstants.LTP_ORDER * SilkConstants.LTP_ORDER];
+                WLTP = Concentus.Common.Scratch.Ints(psEnc.nb_subfr * SilkConstants.LTP_ORDER * SilkConstants.LTP_ORDER);
 
                 /* LTP analysis */
                 BoxedValueInt boxed_codgain = new BoxedValueInt(psEncCtrl.LTPredCodGain_Q7);

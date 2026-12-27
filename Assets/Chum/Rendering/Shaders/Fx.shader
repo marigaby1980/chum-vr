@@ -33,6 +33,7 @@ Shader "Chum/Fx"
             #define SMOKE 7
             #define SHEET 10
             #define SPRAY 11
+            #define SHADE 12
 
             QuadOut Vert(QuadIn i)
             {
@@ -40,7 +41,7 @@ Shader "Chum/Fx"
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 int kind = (int)(i.b.w + 0.5);
                 float3 along, P; float seed = ChumHash(float2(i.a.w * 3.1, i.b.w + i.a.w));
-                if (kind == SHEET) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
+                if (kind == SHEET || kind == SHADE) { P = i.positionOS.xyz; along = i.b.xyz; seed = i.a.w; }
                 else P = ChumBillboard(i.positionOS.xyz, i.a.xy, i.a.z, i.b.xyz, kind == DROP ? 0.55 : kind == SPRAY ? 0.10 : kind == SPARK ? 0.10 : kind == FLAME ? 0.30 : 0, i.a.w, along);
                 float water = P.y < 6 ? ChumWaterHeight(i.positionOS.xz) : 0;
                 o.positionWS = float4(P, water); o.positionCS = TransformWorldToHClip(P);
@@ -68,7 +69,13 @@ Shader "Chum/Fx"
                 if (depth > 0) { half3 k = exp(-_ChumWaterFade.rgb * depth); sun *= k; sky *= k; }
                 half forward = pow(saturate(dot(-V, _MainLightPosition.xyz)), 5);
                 half4 c = 0;
-                if (kind == PUFF || kind == SMOKE)
+                if (kind == SHADE)
+                {
+                    // Under something that stands there: q metres from its middle, color its half size, how far the dark reaches, how dark.
+                    half k = saturate(1 - length(max(abs(q) - i.color.rg, 0)) / i.color.b);
+                    c = half4(0, 0, 0, k * k * (3 - 2 * k) * i.color.a);
+                }
+                else if (kind == PUFF || kind == SMOKE)
                 {
                     half2 n = Noise(q * 0.22 + seed * 7.3).rb, m = Noise(q * 0.55 + seed * 3.1).ra;
                     half dense = saturate((1 - r) * 2) * saturate((n.x * 1.3 + m.x * 0.9 - 0.40 - r * 0.95) * 1.7);     // torn at the edge: no round puffs

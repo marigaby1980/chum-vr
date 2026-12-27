@@ -110,6 +110,24 @@ public sealed class GameLoopTests : IDisposable
     }
 
     [Fact]
+    public void The_first_steps_wait_for_the_player_and_end_on_a_raft()
+    {
+        Begin(false); var card = Play.Cards.Step; Assert.True(Play.Cards.Lesson && game.Boards[BoardId.Card].Open); Assert.Equal(Lesson.Walk, card.Lesson); Run(6); Assert.Equal(Lesson.Walk, card.Lesson); Assert.False(card.Done);
+        aimed = true; yaw = MathF.PI; pitch = 0; keys.Move = new N.Vector2(0, 1); Until(() => card.Done, 8, "six metres on foot"); keys.Move = default; Assert.Contains("learn_recipe", SoundBank.Heard); Until(() => card.Lesson == Lesson.Gather && !card.Done, 4, "the next step");
+        Give(ItemId.Wood, 2); Give(ItemId.PalmFiber, 2); Assert.False(card.Done); Give(ItemId.Stone, 2); Until(() => card.Lesson == Lesson.Pack && !card.Done, 4, "the pack lesson");
+        Tap(on => keys.Pack = on); Until(() => card.Lesson == Lesson.Tool, 4, "the tool lesson"); Run(0.3f); var pack = game.Boards[BoardId.Pack]; Assert.True(pack.ToLocal(game.Boards[BoardId.Card].Position).Y > PackBoard.Height / 2, "The card should stand on the pack, not behind it.");
+        var ahead = pack.Position - game.Body.Head; Assert.True(game.Boards.Hides(game.Body.Head + ahead * 5, game.Body), "A friend behind the open pack shows an elbow at its edge."); Assert.False(game.Boards.Hides(game.Body.Head + ahead * 0.5f, game.Body)); Assert.False(game.Boards.Hides(game.Body.Head - ahead * 5, game.Body)); Assert.False(game.Boards.Hides(pack.Position + ahead * 4 + N.Vector3.Transform(N.Vector3.UnitX, pack.Rotation) * 4, game.Body));
+        LookAt(Middle(pack, e => e.Slot.Equals(Find(ItemId.Wood)))); Tap(on => keys.ClickLeft = on); LookAt(Middle(pack, e => e.Slot.Equals(Find(ItemId.Stone)))); Tap(on => keys.ClickRight = on); Run(0.2f); Assert.Contains("X knocks", card.Two); Tap(on => keys.Pack = on); pitch = 0; Run(0.3f); Tap(on => keys.Clap = on);
+        Until(() => card.Lesson == Lesson.Supplies && !card.Done, 5, "the axe"); Assert.Equal(4, card.NeedCount); Stash(); Give(ItemId.Wood, 5); Give(ItemId.Stone, 1); Give(ItemId.PalmFiber, 9); Until(() => card.One.StartsWith("Rope"), 2, "the hint about rope");
+        Play.Do(ClientCommand.Craft(1, 3)); Until(() => card.Lesson == Lesson.Hammer && !card.Done, 12, "three ropes"); Play.Do(ClientCommand.Craft(4, 1)); Until(() => card.Lesson == Lesson.Raft && !card.Done, 9, "the hammer"); Assert.Equal(4, InventoryOps.Count(Play.Inv, ItemId.Wood)); Arm(ItemId.BuildersHammer);
+
+        var shore = game.Body.Head; while (WorldGen.Depth(shore.X, shore.Z) < 0.25f) shore.Z -= 0.5f; shore.Y = WorldGen.Height(shore.X, shore.Z) + 0.7f; Play.Do(ClientCommand.DebugTeleport(shore)); game.Rig.MoveHead(shore.ToUnity()); Run(0.6f); bool green = false; // the swell lifts and drops the view, so aim until it fits
+        for (int i = 0; i < 30 && World.Rafts.Count == 0; i++) { LookAt(new N.Vector3(shore.X, 0, shore.Z - 2.6f)); if (!card.One.StartsWith("Green")) continue; green = true; Tap(on => keys.TriggerRight = on); Run(0.2f); }
+        Assert.True(green, "The ghost only said " + game.Hands.Ghost.Verdict); Until(() => World.Rafts.Count == 1 && card.One.StartsWith("There"), 4, "the raft, refused: " + string.Join(", ", refused) + ", card: " + card.One); game.Rig.MoveHead((World.Rafts.Values.First().Position + new N.Vector3(0, 0.75f, 0)).ToUnity()); Until(() => card.Lesson == Lesson.Invite, 5, "standing on it"); Assert.Equal("Your own network can join then.", card.Two);
+        var kept = new PlayerSettings(); PlayerSettings.Read(File.ReadAllText(Path.Combine(Path.GetTempPath(), "chum-test-player.txt")), kept); Assert.Equal(0x7F, kept.Steps & 0xFF); Assert.True(kept.StepsOn);
+    }
+
+    [Fact]
     public void A_raft_is_built_with_the_ghost_and_carries_its_builder()
     {
         Begin(false); Give(ItemId.BuildersHammer, 1); Give(ItemId.Wood, 30); Give(ItemId.Rope, 10); Give(ItemId.PalmFiber, 10); Arm(ItemId.BuildersHammer);

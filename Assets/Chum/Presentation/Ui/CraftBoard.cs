@@ -111,7 +111,7 @@ namespace Chum.Presentation
             }
             else
             {
-                p.Model(r.Output, x - 0.0055f, cy + PictureY, 0.0400f, 0.001f, hover || here ? p.Input.Time * 0.9f : 0);
+                p.Model(r.Output, x - 0.0055f, cy + PictureY, 0.0400f, 0.001f, hover || here ? UiPainter.Sway(p.Input.Time) : 0);
                 Name(p, ItemTable.Get(r.Output).Name, x, cy + NameY, CardW - 0.008f, ink);
                 if (r.OutputCount > 1) p.Text("x" + UiPainter.Number(r.OutputCount), x - CardW / 2 + 0.0065f, cy + CardH / 2 - 0.0120f, UiTheme.Small, ink, UiFont.Bold, UiAlign.Left, 0, UiPainter.Print);
                 // Where, and whether that is in reach: always this corner, always a sign over a tick or a cross.
@@ -123,7 +123,8 @@ namespace Chum.Presentation
 
         static void Name(UiPainter p, string name, float x, float y, float w, uint color)
         {
-            const float cap = UiTheme.Small;
+            // Long names a little smaller, so that they keep clear of the frame.
+            float cap = p.Width(name, UiTheme.Small, UiFont.Bold) > w * 0.88f && p.Width(name, UiTheme.Small, UiFont.Bold) <= w ? UiTheme.Small * 0.9f : UiTheme.Small;
             if (p.Width(name, cap, UiFont.Bold) <= w) p.Text(name, x, y, cap, color, UiFont.Bold, UiAlign.Centre);
             else p.Paragraph(name, x - w / 2, y + UiText.BlockHeight(cap, 2) / 2, w, cap, color, 2, UiFont.Bold, UiAlign.Centre);
         }
@@ -150,7 +151,7 @@ namespace Chum.Presentation
             }
             else { p.Text("Nothing in the making.", tx, y, 0.0130f, UiTheme.Muted, UiFont.Title); help = "Six things can wait in line here."; }
 
-            const float r = 0.0260f, step = 0.0645f, first = Left + 0.0800f; y = StripTop - 0.0595f;
+            const float r = 0.0250f; float first = tx + r, step = (tw - r * 2) / (Tuning.CraftQueueMax - 1); y = StripTop - 0.0555f;
             for (int i = 0; i < Tuning.CraftQueueMax; i++)
             {
                 float x = first + i * step;
@@ -163,7 +164,7 @@ namespace Chum.Presentation
                 if (job.Remaining > 1) p.Text("x" + UiPainter.Number(job.Remaining), x, y - r - 0.0098f, 0.0100f, UiTheme.Bone, UiFont.Bold, UiAlign.Centre);
                 p.Target(action, x, y, r * 2, r * 2);
             }
-            p.FitText(help, first - r, Bottom + 0.0155f, UiTheme.Small, UiTheme.Muted, right - 0.015f - first + r);
+            p.FitText(help, tx, Bottom + 0.0155f, UiTheme.Small, UiTheme.Muted, tw);
         }
 
         // ---------------------------------------------------------------- detail
@@ -193,7 +194,7 @@ namespace Chum.Presentation
                 return;
             }
 
-            p.Model(r.Output, bx, by, box * 0.84f, 0.001f, p.Input.Time * 0.5f);
+            p.Model(r.Output, bx, by, box * 0.84f, 0.001f, UiPainter.Sway(p.Input.Time));
             float nh = p.Paragraph(def.Name, tx, y - 0.005f, tw, 0.0138f, UiTheme.Bone, 3, UiFont.Title);
             p.FitText((r.OutputCount > 1 ? "Makes " + UiPainter.Number(r.OutputCount) + ", " : "") + SecondsText(r.Seconds), tx, y - 0.005f - nh - 0.0155f, UiTheme.Small, UiTheme.Muted, tw, UiFont.Bold);
 
@@ -202,7 +203,7 @@ namespace Chum.Presentation
             Where(p, r, x, top - 0.2280f, iw);
 
             bool ready = status == RecipeStatus.Ready && inv.Queue.Count < Tuning.CraftQueueMax;
-            const float kh = 0.0470f; float ky = top - 0.2660f, five = 0.066f, one = iw - five - 0.008f;
+            const float kh = 0.0470f; float ky = top - 0.2765f, five = 0.066f, one = iw - five - 0.008f;
             string label = inv.Queue.Count >= Tuning.CraftQueueMax ? "Queue full" : r.Station == Station.Campfire && r.Output != ItemId.BlastGel ? "Cook" : "Craft";
             p.Key(MakeOne, x + one / 2, ky, one, kh, label, UiTheme.Teal, null, ready, false, 0.0155f, UiFont.Title);
             int can = Math.Min(5, check.CanMake);

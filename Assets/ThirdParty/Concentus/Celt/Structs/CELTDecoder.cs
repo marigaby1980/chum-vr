@@ -200,7 +200,7 @@ namespace Concentus.Celt.Structs
             int i;
             int C = this.channels;
             int[][] out_syn = new int[2][];
-            int[] out_syn_ptrs = new int[2];
+            int[] out_syn_ptrs = Concentus.Common.Scratch.Ints(2);
             CeltMode mode;
             int nbEBands;
             int overlap;
@@ -230,7 +230,7 @@ namespace Concentus.Celt.Structs
                 end = this.end;
                 effEnd = Inlines.IMAX(start, Inlines.IMIN(end, mode.effEBands));
 
-                X = Arrays.InitTwoDimensionalArray<int>(C, N);   /*< Interleaved normalised MDCTs */
+                X = Concentus.Common.Scratch.Ints(C, N);   /*< Interleaved normalised MDCTs */
 
                 /* Energy decay */
                 decay = loss_count == 0 ? ((short)(0.5 + (1.5f) * (((int)1) << (CeltConstants.DB_SHIFT))))/*Inlines.QCONST16(1.5f, CeltConstants.DB_SHIFT)*/ : ((short)(0.5 + (0.5f) * (((int)1) << (CeltConstants.DB_SHIFT))))/*Inlines.QCONST16(0.5f, CeltConstants.DB_SHIFT)*/;
@@ -482,7 +482,7 @@ namespace Concentus.Celt.Structs
             int[] tf_res;
             byte[] collapse_masks;
             int[][] out_syn = new int[2][];
-            int[] out_syn_ptrs = new int[2];
+            int[] out_syn_ptrs = Concentus.Common.Scratch.Ints(2);
             int[] oldBandE, oldLogE, oldLogE2, backgroundLogE;
 
             int shortBlocks;
@@ -625,7 +625,7 @@ namespace Concentus.Celt.Structs
             QuantizeBands.unquant_coarse_energy(mode, start, end, oldBandE,
                   intra_ener, dec, data.Slice(data_ptr), C, LM);
 
-            tf_res = new int[nbEBands];
+            tf_res = Concentus.Common.Scratch.Ints(nbEBands);
             CeltCommon.tf_decode(start, end, isTransient, tf_res, LM, dec, data.Slice(data_ptr));
 
             tell = dec.tell();
@@ -633,11 +633,11 @@ namespace Concentus.Celt.Structs
             if (tell + 4 <= total_bits)
                 spread_decision = dec.dec_icdf(data.Slice(data_ptr), Tables.spread_icdf, 5);
 
-            cap = new int[nbEBands];
+            cap = Concentus.Common.Scratch.Ints(nbEBands);
 
             CeltCommon.init_caps(mode, cap, LM, C);
 
-            offsets = new int[nbEBands];
+            offsets = Concentus.Common.Scratch.Ints(nbEBands);
 
             dynalloc_logp = 6;
             total_bits <<= EntropyCoder.BITRES;
@@ -670,7 +670,7 @@ namespace Concentus.Celt.Structs
                     dynalloc_logp = Inlines.IMAX(2, dynalloc_logp - 1);
             }
 
-            fine_quant = new int[nbEBands];
+            fine_quant = Concentus.Common.Scratch.Ints(nbEBands);
             alloc_trim = tell + (6 << EntropyCoder.BITRES) <= total_bits ?
                   dec.dec_icdf(data.Slice(data_ptr), Tables.trim_icdf, 7) : 5;
 
@@ -678,8 +678,8 @@ namespace Concentus.Celt.Structs
             anti_collapse_rsv = isTransient != 0 && LM >= 2 && bits >= ((LM + 2) << EntropyCoder.BITRES) ? (1 << EntropyCoder.BITRES) : 0;
             bits -= anti_collapse_rsv;
 
-            pulses = new int[nbEBands];
-            fine_priority = new int[nbEBands];
+            pulses = Concentus.Common.Scratch.Ints(nbEBands);
+            fine_priority = Concentus.Common.Scratch.Ints(nbEBands);
             
             codedBands = Rate.compute_allocation_decode(mode, start, end, offsets, cap,
                   alloc_trim, ref intensity, ref dual_stereo, bits, out balance, pulses,
@@ -694,9 +694,9 @@ namespace Concentus.Celt.Structs
             } while (++c < CC);
 
             /* Decode fixed codebook */
-            collapse_masks = new byte[C * nbEBands];
+            collapse_masks = Concentus.Common.Scratch.Bytes(C * nbEBands);
 
-            X = Arrays.InitTwoDimensionalArray<int>(C, N);   /*< Interleaved normalised MDCTs */
+            X = Concentus.Common.Scratch.Ints(C, N);   /*< Interleaved normalised MDCTs */
             
             Bands.quant_all_bands_decode(0, mode, start, end, X[0], C == 2 ? X[1] : null, collapse_masks,
                   null, pulses, shortBlocks, spread_decision, dual_stereo, intensity, tf_res,

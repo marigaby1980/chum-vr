@@ -96,6 +96,7 @@ namespace ShotDump
                 World.Time = Now - (n - i) * (double)dt; script?.Invoke((float)(World.Time - Now));
                 Animate(dt);
                 Fx.Shed(World, World.Time, dt, (m, q) => AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), q) : m.Position);
+                Fx.Torches(CampTorches.Lit(World.Hour) > 0.1f);
                 Fx.Step(dt, World.Time, World.Storm01, World.WindHeading, World.WindSpeed);
                 StepGore(dt); Visor.Step(dt);
             }
@@ -245,6 +246,7 @@ namespace ShotDump
         void Water()
         {
             foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh);
+            foreach (var s in World.Structures.Values) Fx.Shade.Structure(World, s, Eye); foreach (var p in World.Players.Values) if (p.Life != LifeState.Dead) Fx.Shade.Ape(World, p, Eye);
             var q = new Quads(4000); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
             if (Eye.Y < surface) { Quads("Motes", Chum.Presentation.Quads.Motes(Chum.Presentation.Quads.MoteCount(Desktop))); Quads("Shafts", Chum.Presentation.Quads.Shafts(Chum.Presentation.Quads.ShaftCount(Desktop))); }
@@ -304,7 +306,7 @@ namespace ShotDump
             foreach (var e in list.Elements)
             {
                 if (e.Kind != UiKind.Model) continue; string name = e.Item != ItemId.None ? ItemTable.Get(e.Item).Model : e.ModelName; if (System.IO.File.Exists(System.IO.Path.Combine(Out.Resources, "Models", name + "_icon.glb"))) name += "_icon"; var model = Model(name); if (model == null) continue;
-                model.Bounds(out var lo, out var hi); Rigid(name, ItemFit.OnBoard(e, lo, hi) * place);
+                model.Bounds(out var lo, out var hi); var tint = BoardLamp.Tint(e.Item, BoardLamp.Strength(facing, World.Hour)); Rigid(name, ItemFit.OnBoard(e, lo, hi) * place, 0, null, new Dictionary<string, object> { ["values"] = new Dictionary<string, object> { ["_Tint"] = new[] { tint.X, tint.Y, tint.Z, 1f }, ["_Glow"] = new[] { 0f, 0, 0, BoardLamp.Awake(e.Item) } } });
             }
         });
 #endif

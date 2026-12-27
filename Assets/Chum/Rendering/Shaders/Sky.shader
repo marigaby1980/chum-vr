@@ -116,9 +116,13 @@ Shader "Chum/Sky"
                         ChumMedium(float3(deep.x, min(deep.y, _ChumEye.x - 40), deep.z), _ChumEye.x, through, add);
                         // Past the last ring of the sea mesh there is no surface left to add its mirror, so add it here.
                         half far = saturate((s - 2150) / 200);
-                        half3 seen, air;
-                        ChumMedium(at + float3(0, 0.05, 0), 0, seen, air);
-                        add = lerp(add, ChumSkyColor(float3(d.x, 0.22, d.z)) * 0.62 * seen + air, far);
+                        UNITY_BRANCH
+                        if (far > 0)
+                        {
+                            half3 seen, air;
+                            ChumMedium(at + float3(0, 0.05, 0), 0, seen, air);
+                            add = lerp(add, ChumSkyColor(float3(d.x, 0.22, d.z)) * 0.62 * seen + air, far);
+                        }
                     }
                     c = add;
                 }
@@ -164,10 +168,14 @@ Shader "Chum/Sky"
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
                     if (_ChumFlash.w > 0.01) { half2 bolt = Strike(d); c += ChumFlashGlow(d) + _ChumFlash.w * (half3(0.86, 0.92, 1.1) * bolt.x * 9 + half3(0.42, 0.60, 1.25) * bolt.y); }
                     // The same haze as everything else, seen all the way out.
-                    half3 through, air;
-                    ChumMedium(_WorldSpaceCameraPos + d * 14000, 0, through, air);
                     half low = exp(-d.y * 14);
-                    c = lerp(c, c * through + air, low);
+                    UNITY_BRANCH
+                    if (low > 0.004)
+                    {
+                        half3 through, air;
+                        ChumMedium(_WorldSpaceCameraPos + d * 14000, 0, through, air);
+                        c = lerp(c, c * through + air, low);
+                    }
                 }
                 #if defined(CHUM_QUEST)
                 c = ChumFinish(c) + (ChumHash(i.positionCS.xy) - 0.5) / 180;

@@ -77,20 +77,20 @@ namespace Concentus.Silk
 
             int regu;
             int WLTP_ptr;
-            int[] b_Q16 = new int[SilkConstants.LTP_ORDER];
-            int[] delta_b_Q14 = new int[SilkConstants.LTP_ORDER];
-            int[] d_Q14 = new int[SilkConstants.MAX_NB_SUBFR];
-            int[] nrg = new int[SilkConstants.MAX_NB_SUBFR];
+            int[] b_Q16 = Concentus.Common.Scratch.Ints(SilkConstants.LTP_ORDER);
+            int[] delta_b_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.LTP_ORDER);
+            int[] d_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+            int[] nrg = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
             int g_Q26;
-            int[] w = new int[SilkConstants.MAX_NB_SUBFR];
+            int[] w = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
             int WLTP_max, max_abs_d_Q14, max_w_bits;
 
             int temp32, denom32;
             int extra_shifts;
             int rr_shifts, maxRshifts, maxRshifts_wxtra, LZs;
             int LPC_res_nrg, LPC_LTP_res_nrg, div_Q16;
-            int[] Rr = new int[SilkConstants.LTP_ORDER];
-            int[] rr = new int[SilkConstants.MAX_NB_SUBFR];
+            int[] Rr = Concentus.Common.Scratch.Ints(SilkConstants.LTP_ORDER);
+            int[] rr = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
             int wd, m_Q12;
 
             b_Q14_ptr = 0;

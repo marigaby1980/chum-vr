@@ -5,7 +5,7 @@ using Chum.Core;
 namespace Chum.Presentation
 {
     /// <summary>How Chum/Fx draws a particle. The shader counts on this order.</summary>
-    public enum ParticleLook : byte { Puff, Drop, Flame, Spark, Bubble, Chip, Flash, Smoke, Ink, Ribbon, Sheet, Spray }
+    public enum ParticleLook : byte { Puff, Drop, Flame, Spark, Bubble, Chip, Flash, Smoke, Ink, Ribbon, Sheet, Spray, Shade }
 
     /// <summary>Everything that flies about and is not gore. Same order as Chum.Rendering.FxKind.</summary>
     public enum FxBurst : byte { SplashSmall, SplashBig, BreachColumn, Bubbles, WoodChips, StoneChips, Leaves, Sparks, SandPuff, Smoke, Explosion, ExplosionUnderwater, Rain, FireFlame, CraftPuff, HitFlash }
@@ -22,6 +22,8 @@ namespace Chum.Presentation
         readonly Particle[] all; int count;
         readonly Loop[] loops = new Loop[48]; int loopCount, nextId = 1;
         public readonly Ring[] Rings = new Ring[12]; public int RingCount;
+        /// <summary>What stands on the ground this frame; fill it before Build.</summary>
+        public readonly ContactShade Shade = new ContactShade();
         readonly float[] distance; readonly int[] order;
         readonly Curtain[] curtains; int curtainCount; float shed, gale; double clock;
         uint seed = 0x9E3779B9;
@@ -166,6 +168,16 @@ namespace Chum.Presentation
         public void Place(int id, Vector3 at) { for (int i = 0; i < loopCount; i++) if (loops[i].Id == id) { loops[i].At = at; return; } }
         public void Remove(int id) { for (int i = 0; i < loopCount; i++) if (loops[i].Id == id) { loops[i] = loops[--loopCount]; return; } }
 
+        int[] torches;
+        /// <summary>Lights the torches by the session board or puts them out. Call before Step, as often as you like.</summary>
+        public void Torches(bool lit)
+        {
+            if (lit == (torches != null)) return;
+            if (!lit) { foreach (int id in torches) Remove(id); torches = null; return; }
+            torches = new int[CampTorches.Flames.Length];
+            for (int i = 0; i < torches.Length; i++) torches[i] = Attach(FxBurst.FireFlame, CampTorches.Flames[i], 0.55f);
+        }
+
         void Flame(Vector3 at, float s, float dt) { if (R() < dt * 9) Add(ParticleLook.Spark, at + Ball() * 0.05f * s, new Vector3(R(-0.3f, 0.3f), R(0.8f, 1.8f), R(-0.3f, 0.3f)), Glow, 0.006f * MathF.Sqrt(s), R(0.4f, 1.1f), 0, -0.6f, 0.5f); }
 
         public void Step(float dt, double now, float storm01, float windHeading, float windSpeed)
@@ -240,10 +252,10 @@ namespace Chum.Presentation
                 }
         }
 
-        /// <summary>Writes the quads: sheets of water, then the particles, far ones first.</summary>
+        /// <summary>Writes the quads: patches on the ground, sheets of water, then the particles, far ones first.</summary>
         public void Build(Quads into, Vector3 eye)
         {
-            into.Clear(); for (int i = 0; i < curtainCount; i++) Hang(into, curtains[i]);
+            into.Clear(); Shade.Build(into); for (int i = 0; i < curtainCount; i++) Hang(into, curtains[i]);
             for (int i = 0; i < count; i++) { distance[i] = -Vector3.DistanceSquared(all[i].At, eye); order[i] = i; }
             Array.Sort(distance, order, 0, count);
             for (int k = 0; k < count; k++)

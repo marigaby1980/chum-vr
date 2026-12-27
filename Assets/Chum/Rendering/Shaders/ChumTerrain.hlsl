@@ -4,6 +4,7 @@
 #include "ChumWaves.hlsl"
 
 TEXTURE2D_ARRAY(_TerrainA); TEXTURE2D_ARRAY(_TerrainN); TEXTURE2D_ARRAY(_TerrainM);
+TEXTURE2D(_ChumGrains);          // red brightness, green and blue slope, alpha the shade between grains
 
 CBUFFER_START(UnityPerMaterial)
     float4 _Grass;
@@ -100,22 +101,29 @@ half4 TerrainFrag(Varyings i) : SV_Target
     half4 fine = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, P.xz * 0.13 + 0.3);
 
     // Sand is dark and firm up to where the last waves ran, rippled where the tide goes over it.
-    half tide = 0.16 + 0.20 * wide.r + 0.07 * fine.g, damp = saturate((tide - over) * 7);
+    // Far off the wet edge would be thinner than a pixel and an islet would float: there it reaches higher, with a broken line of surf below it.
+    float away = saturate(dist / 60 - 1) * dist;
+    half tide = 0.16 + 0.20 * wide.r + 0.07 * fine.g + min(away * 0.0050, 1.3), damp = saturate((tide - over) * 7);
     half sand = saturate(1 - dot(i.kinds, 1)), ribs = max(smoothstep(0.02, 0.98, i.misc.x * 1.15 - (fine.r - 0.4) * 0.35), saturate((-over - 0.15) * 1.4) * (0.35 + 0.65 * wide.g));
     float3 q = P;
     Pick a = (Pick)0, b = (Pick)0, c = (Pick)0;
     const float3 Y = float3(0, 1, 0);
-    Consider(a, b, c, sand * (1 - ribs), SAND, q.xz / 2.1, Y);
+    // Dry sand is laid twice, the second time turned, shifted and larger, and noise picks the one to read: no ripple comes back at regular steps.
+    half dry = sand * (1 - ribs), other = smoothstep(0.42, 0.58, fine.g) * saturate(1 - ribs * 5);
+    Consider(a, b, c, dry * (1 - other), SAND, q.xz / 2.1, Y);
+    Consider(a, b, c, dry * other, SAND, float2(dot(q.xz, float2(0.966, 0.259)), dot(q.xz, float2(-0.259, 0.966))) / 2.5 + 0.37, Y);
     Consider(a, b, c, sand * ribs, WET, q.xz / 2.6, Y);
-    Consider(a, b, c, i.kinds.x, GRASS, q.xz / 2.3, Y);
-    Consider(a, b, c, i.kinds.y, SOIL, q.xz / 2.4, Y);
+    // Grass hangs over the lip of a bank and creeps down it in tongues, so no bank ends in a ruled line.
+    half creep = i.kinds.y * smoothstep(0.44, 0.60, 0.55 * fine.r + 0.30 * wide.g + 0.42 * i.kinds.x);
+    Consider(a, b, c, i.kinds.x + creep, GRASS, q.xz / 2.3, Y);
+    Consider(a, b, c, i.kinds.y - creep, SOIL, q.xz / 2.4, Y);
     Consider(a, b, c, i.kinds.w, REEF, q.xz / 3.7, Y);
     half3 side = pow(abs(n), 5); side /= dot(side, 1);
     Consider(a, b, c, i.kinds.z * side.y, CLIFF, q.xz / 4.6, Y);
     Consider(a, b, c, i.kinds.z * side.x, CLIFF, q.zy / 4.6, float3(1, 0, 0));
     Consider(a, b, c, i.kinds.z * side.z, CLIFF, q.xy / 4.6, float3(0, 0, 1));
 
-    float2 grainX = ddx(P.xz) * 2.9, grainY = ddy(P.xz) * 2.9;
+    float2 grainX = ddx(P.xz) * 3.3, grainY = ddy(P.xz) * 3.3;
     half far = saturate(dist / 45 - 0.25) * 0.75;
     Layer x = Fetch(a, far), y = Fetch(b, far);
 #if defined(CHUM_DESKTOP)
@@ -133,29 +141,27 @@ half4 TerrainFrag(Varyings i) : SV_Target
     s.albedo = x.albedo * h.x + y.albedo * h.y + z.albedo * h.z;
     half3 slope = x.slope * h.x + y.slope * h.y + z.slope * h.z;
     half close = saturate(1.35 - dist / 70);
-    s.normal = normalize(n + slope * lerp(0.35, 1.0, close) * (1 - 0.42 * sand * ribs));
+    s.normal = normalize(n + slope * lerp(0.35, 1.0, close) * (1 - 0.42 * sand * ribs) * lerp(1, 0.45 + 0.85 * smoothstep(0.3, 0.7, 0.5 * (wide.g + fine.r)), dry));     // rows come and go
     s.occlusion = lerp(1, mask.g, close) * i.misc.y;
     s.smoothness = mask.a * 0.9; s.metallic = 0;
 
-    // Hands walk on this: single grains within reach, on top of what the texture can hold.
-    half reach = saturate(1.2 - dist / 8) * sand;
+    // Hands walk on this: single grains within reach, finer than any ground texture can hold.
+    half reach = saturate(1.25 - dist / 5) * sand * (1 - 0.7 * max(damp, ribs));
     if (reach > 0.004)
     {
-        half4 g = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat_Aniso8, P.xz * 2.9, grainX, grainY);
-        half2 e = g.ab;
+        half4 g = SAMPLE_TEXTURE2D_GRAD(_ChumGrains, sampler_TrilinearRepeat_Aniso8, P.xz * 3.3, grainX, grainY);
     #if defined(CHUM_DESKTOP)
-        half4 f = SAMPLE_TEXTURE2D_GRAD(_ChumNoise, sampler_TrilinearRepeat_Aniso8, P.zx * 8.3 + 0.37, grainX.yx * 2.862, grainY.yx * 2.862);
-        e = e * 0.55 + f.ba * 0.45;
+        g = lerp(g, SAMPLE_TEXTURE2D_GRAD(_ChumGrains, sampler_TrilinearRepeat_Aniso8, P.zx * 2.1 + 0.37, grainX.yx * 0.636, grainY.yx * 0.636).rbga, 0.4);
     #endif
-        s.albedo *= 1 + (e.x - 0.5) * (0.85 * reach); s.albedo *= 1 - 0.45 * reach * smoothstep(0.80, 0.93, g.a);
-        s.normal = normalize(s.normal + half3(e.x - 0.5, 0, e.y - 0.5) * (0.75 * reach * (1 - damp * 0.6)));
-        s.occlusion *= 1 - 0.35 * reach * saturate(0.45 - e.x) * 2;
+        s.albedo *= 1 + (g.r - 0.5) * (1.35 * reach);
+        s.normal = normalize(s.normal + half3(g.g - 0.5, 0, g.b - 0.5) * (0.85 * reach));
+        s.occlusion *= 1 - 0.5 * reach * (1 - g.a);
     }
 
     // Large, slow changes of colour: dry and lush grass, pale and golden sand.
-    half green = i.kinds.x;
+    half green = i.kinds.x + creep;
     s.albedo *= 0.89 + 0.20 * lerp(wide.g, fine.r, 0.35);
-    s.albedo *= lerp(1, half3(0.93, 0.87, 0.82), sand);
+    s.albedo *= lerp(1, half3(0.93, 0.87, 0.82), sand - dry);
     s.albedo = lerp(s.albedo, s.albedo * lerp(half3(1.28, 1.05, 0.62), half3(0.72, 0.95, 0.80), wide.r) * _Grass.rgb, green);
     // Obsidian: black glass with a violet sheen.
     half glass = saturate(i.normalWS.w * 1.4 - mask.b * 0.4);
@@ -169,6 +175,9 @@ half4 TerrainFrag(Varyings i) : SV_Target
     half film = saturate((0.085 + 0.05 * wide.r - over) * 16) * (1 - stone * 0.5);
     s.smoothness = max(s.smoothness, max(0.56 * soak, max(0.90 * film, 0.62 * rain * saturate(n.y))));
     s.normal = normalize(lerp(s.normal, n, film * 0.8));
+
+    half surf = saturate(1.6 - over / max(min(away * 0.0024, 0.6), 1e-3)) * smoothstep(0.36, 0.52, wide.g) * saturate(away * 0.02) * step(-0.3, over);
+    s.albedo = lerp(s.albedo, 0.85, surf); s.smoothness *= 1 - surf; s.translucency = 0.7 * surf;     // spray lights up against a low sun
 
     half3 col = ChumLight(s, P, V, water);
 #if defined(CHUM_QUEST)

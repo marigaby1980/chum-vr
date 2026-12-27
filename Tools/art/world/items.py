@@ -84,7 +84,7 @@ def _(): # a slab cut out of the flank: tough dark hide on top, a hand of pale f
         m = len(rings); V = np.concatenate(rings + [rings[0].mean(0)[None], rings[-1].mean(0)[None]]); F = np.concatenate([grid(n, m)[:, ::-1], np.stack([np.full(n, m * n), i, l], 1), np.stack([np.full(n, m * n + 1), l + (m - 1) * n, i + (m - 1) * n], 1)])
         U = np.stack([np.concatenate([np.tile(np.abs(2 * i / n - 1) * .23, m), [0, 0]]), V[:, 1]], 1)[F]; lying = np.abs(unit(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]))[:, 1]) > .55; U[lying] = V[F[lying]][..., [0, 2]]
         o = M(V, F, U * k, layer, 60); o.C = np.concatenate([np.repeat([dye(layer, h) for h in colours], n, 0), dye(layer, colours[0])[None], dye(layer, colours[-1])[None]]) * (.88 + .12 * smooth(-.3, .3, fbm(V * 55, 1, 2)))[:, None]; return o
-    fat = stack([ring(.80, -.025, .034), ring(.97, -.022, .034), ring(1.03, -.011, .027), ring(1.02, .001, .016), ring(.98, .011, .006), ring(.93, .015)], BONE, ("#8E2F2E", "#C25A56", "#E48C86", "#F0B0A4", "#F3CFBD", "#F4DFCB"), .4)
+    fat = stack([ring(.80, -.025, .034), ring(.97, -.022, .034), ring(1.03, -.011, .027), ring(1.02, .001, .016), ring(.98, .011, .006), ring(.93, .015)], BONE, ("#8E2F2E", "#C25A56", "#E48C86", "#F0B0A4", "#F3CFBD", "#F4DFCB"), .13)
     skin = stack([ring(.90, .0125), ring(1.0, .0140), ring(1.01, .0205), ring(.95, .0250), ring(.55, .0265)], HIDE, ("#1D3032", "#223A3B", "#2C4849", "#33524F", "#2B4647"), 2.2)
     return mid(join(fat, skin))
 @item("glow_gland")

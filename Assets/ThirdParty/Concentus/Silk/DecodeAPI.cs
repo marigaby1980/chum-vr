@@ -84,7 +84,7 @@ namespace Concentus.Silk
             int LBRR_symbol;
             BoxedValueInt nSamplesOutDec = new BoxedValueInt();
             Span<short> samplesOut_tmp;
-            int[] samplesOut_tmp_ptrs = new int[2];
+            int[] samplesOut_tmp_ptrs = Concentus.Common.Scratch.Ints(2);
             short[] samplesOut1_tmp_storage1;
             short[] samplesOut1_tmp_storage2;
             short[] samplesOut2_tmp;
@@ -220,7 +220,7 @@ namespace Concentus.Silk
                         {
                             if (channel_state[n].LBRR_flags[i] != 0)
                             {
-                                short[] pulses = new short[SilkConstants.MAX_FRAME_LENGTH];
+                                short[] pulses = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_FRAME_LENGTH);
                                 int condCoding;
 
                                 if (decControl.nChannelsInternal == 2 && n == 0)
@@ -389,7 +389,7 @@ namespace Concentus.Silk
             
             if (delay_stack_alloc != 0)
             {
-                samplesOut1_tmp_storage2 = new short[decControl.nChannelsInternal * (channel_state[0].frame_length + 2)];
+                samplesOut1_tmp_storage2 = Concentus.Common.Scratch.Shorts(decControl.nChannelsInternal * (channel_state[0].frame_length + 2));
                 samplesOut.Slice(samplesOut_ptr, decControl.nChannelsInternal * (channel_state[0].frame_length + 2)).CopyTo(samplesOut1_tmp_storage2);
                 samplesOut_tmp = samplesOut1_tmp_storage2;
                 samplesOut_tmp_ptrs[0] = 0;

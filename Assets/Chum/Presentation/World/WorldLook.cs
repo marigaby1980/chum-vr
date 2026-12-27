@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using Chum.Core;
 
 namespace Chum.Presentation
@@ -39,7 +40,12 @@ namespace Chum.Presentation
         public readonly SceneLights Lights = new SceneLights();
         public readonly List<ShaderValue> Values = new List<ShaderValue>();
 
-        readonly Atmosphere air = new Atmosphere();
+        Atmosphere air = new Atmosphere(), next; Task working;
+
+        /// <summary>The colours of the sky are worked out on another core of the headset. Off, it is done a row per frame, which tests and pictures can repeat exactly.</summary>
+        public bool Aside;
+        /// <summary>The other core is at it.</summary>
+        public bool Busy => working != null;
         readonly bool desktop;
         float lutElevation = -10; int nextRow = Atmosphere.Height; float lutPending;
         float lookHour = -1, lookStorm = -1;
@@ -161,15 +167,29 @@ namespace Chum.Presentation
             cloudLight.Data[0] = new Vector4(aloft * (1 - 0.86f * Smooth(0.2f, 0.9f, storm)), 0);
             cloudShape.Data[0] = new Vector4(0.42f + 0.5f * Smooth(0.05f, 0.75f, storm), 1 + 1.6f * storm, storm, 0);
 
-            // The table is refreshed a row at a time while the sun creeps along, and all at once when time jumps.
-            bool jump = MathF.Abs(bodyElevation - lutElevation) > 2.5f * Deg || MathF.Abs(hour - lookHour) > 0.2f && MathF.Abs(hour - lookHour) < 23.8f || MathF.Abs(storm - lookStorm) > 0.1f;
+            // The table is refreshed bit by bit while the sun creeps along. All at once, clouds included, is a jolt everybody feels, so that is only for a
+            // leap in time or weather: the first frame, joining a game. Sun and moon hand over in the dark, where a table a little behind does no harm.
+            float since = MathF.Abs(hour - lookHour); bool jump = lookHour < 0 || MathF.Min(since, 24 - since) > 0.2f || MathF.Abs(storm - lookStorm) > 0.1f || !Aside && MathF.Abs(bodyElevation - lutElevation) > 2.5f * Deg; lookHour = hour;
             if (jump) { air.Compute(bodyElevation); lutElevation = bodyElevation; nextRow = Atmosphere.Height; Colour(power, tint, storm, deg); CloudVersion++; }
+            else if (Aside)
+            {
+                if (working == null && (MathF.Abs(bodyElevation - lutElevation) > 0.12f * Deg || MathF.Abs(storm - lookStorm) > 0.01f))
+                {
+                    next ??= new Atmosphere(); lutPending = bodyElevation; float at = bodyElevation; var into = next; working = Task.Run(() => into.Compute(at));
+                }
+                else if (working != null && working.IsCompleted)
+                {
+                    bool good = working.Status == TaskStatus.RanToCompletion && MathF.Abs(bodyElevation - lutPending) < 2.5f * Deg; working = null;
+                    if (good) { (air, next) = (next, air); lutElevation = lutPending; Colour(power, tint, storm, deg); }
+                }
+            }
             else if (nextRow < Atmosphere.Height) { air.Compute(lutPending, nextRow, nextRow + 1); if (++nextRow == Atmosphere.Height) { lutElevation = lutPending; Colour(power, tint, storm, deg); } }
             else if (MathF.Abs(bodyElevation - lutElevation) > 0.12f * Deg || MathF.Abs(storm - lookStorm) > 0.01f) { nextRow = 0; lutPending = bodyElevation; }
-            if (jump) { lookHour = hour; lookStorm = storm; }
+            if (jump) lookStorm = storm;
 
             float flat = MathF.Max(1e-4f, MathF.Sqrt(body.X * body.X + body.Z * body.Z));
             sky.Data[0] = new Vector4(body.X / flat, body.Z / flat, bodyElevation, bySun ? 0 : 1);
+            map.Data[0].W = 0.68f * (1 - Smooth(7 * Deg, 32 * Deg, bodyElevation)) * (1 - Smooth(0.2f, 0.7f, storm));
             sun.Data[0] = new Vector4(SunDirection, 0);
             // Brightness of the discs themselves; the sun's is kept low enough that bloom stays a halo and not a flood.
             disc.Data[0] = new Vector4(direct * (bySun ? 24f : 1f), bySun ? 0 : 1);
@@ -182,7 +202,7 @@ namespace Chum.Presentation
         /// <summary>Finish the raw sky: brightness, artistic push, storm, night floor. Then ambient light from the result.</summary>
         void Colour(float power, Vector3 tint, float storm, float sunDeg)
         {
-            lookStorm = storm; lookHour = lookHour < 0 ? 0 : lookHour;
+            lookStorm = storm;
             float grey = Smooth(0.1f, 0.85f, storm), low = 1 - Smooth(2, 20, MathF.Abs(sunDeg + 1)), dark = Night01;
             float scale = power * MathF.PI * SkyBoost;
             var mean = Vector3.Zero;
@@ -326,6 +346,8 @@ namespace Chum.Presentation
 
         void AddWorldLights(WorldState world, double now)
         {
+            float burning = CampTorches.Lit(world.Hour);
+            for (int i = 0; burning > 0 && i < CampTorches.Flames.Length; i++) Lights.Add(CampTorches.Flames[i] + new Vector3(0, 0.16f, 0), fire * (3.4f * burning * SceneLights.Flicker(now, 700 + 13 * i)), 13);
             foreach (var pair in world.Structures)
             {
                 var s = pair.Value;

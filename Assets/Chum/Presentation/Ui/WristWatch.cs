@@ -13,7 +13,7 @@ namespace Chum.Presentation
         {
             p.Begin(list, Size, Size, input);
             const float r = 0.0275f;
-            bool hunted = me != null && me.HuntMeter > 0.01f && (me.Hunt == HuntPhase.Splash || me.Hunt == HuntPhase.Noticed || me.Hunt == HuntPhase.Closing || me.Hunt == HuntPhase.Swarm);
+            bool hunted = Hunted(me);
             p.Panel(0, 0, r * 2, r * 2, hunted ? UiTheme.Mix(UiTheme.SlateDeep, UiTheme.CoralDark, Math.Min(1, me.HuntMeter)) : UiTheme.SlateTop, r, 0.0012f, UiTheme.FrameDark, hunted ? 0u : UiTheme.SlateDeep);
             if (me == null) return;
             Need(p, 0.0258f, 0.0036f, me.Health, UiTheme.Coral);
@@ -34,6 +34,9 @@ namespace Chum.Presentation
                 p.FitText(Time(h, m), 0, 0, UiTheme.Small, night ? UiTheme.Water : UiTheme.Bone, 0.0290f, UiFont.Bold, UiAlign.Centre, d, 0.0072f);
             }
         }
+
+        /// <summary>Something in the water has its eye on you.</summary>
+        public static bool Hunted(PlayerState me) => me != null && me.HuntMeter > 0.01f && (me.Hunt == HuntPhase.Splash || me.Hunt == HuntPhase.Noticed || me.Hunt == HuntPhase.Closing || me.Hunt == HuntPhase.Swarm);
 
         static void Need(UiPainter p, float radius, float thick, float value, uint color)
         {
@@ -89,16 +92,6 @@ namespace Chum.Presentation
         /// <summary>Cannot wait for its turn: something has you by the leg.</summary>
         public static Card Alarm(string title, string text, string icon = "icon_danger", float seconds = 4) => new Card { Title = title, Text = text, Icon = icon, Color = UiTheme.Coral, Seconds = seconds, Group = 1, Urgent = true };
 
-        /// <summary>What somebody who has never played needs to know, one thing at a time.</summary>
-        public static Card[] FirstSteps(bool headset) => new[]
-        {
-            Note("You washed ashore", headset ? "Walk on your hands: plant them and push the ground away." : "W A S D to move, the mouse to look around.", "icon_conch", 11, 0),
-            Note("Pick things up", headset ? "Reach out and squeeze the grip. Take some wood and a stone." : "Click to grab. Take some wood and a stone.", "icon_hand", 11, 0),
-            Note("Make a tool", headset ? "Wood in one hand, stone in the other. Knock them together." : "X knocks what you hold in both hands together.", "icon_tools", 11, 0),
-            Note("Your pack", headset ? "Reach over a shoulder and squeeze the grip to open it." : "Tab opens it.", "icon_pack", 11, 0),
-            Note("Fear the sea", "Something in there is always hungry. Stay on land or on wood.", "icon_danger", 11, 0)
-        };
-
         /// <summary>Why the server, or the ghost, says no. Empty for None.</summary>
         public static string Reason(RejectReason r)
         {
@@ -133,7 +126,10 @@ namespace Chum.Presentation
         readonly List<Card> waiting = new List<Card>();
         Card now; float until = -1; bool showing, fresh;
 
-        public bool Showing => showing;
+        /// <summary>The first steps. They wait behind the news and are there again when it is over.</summary>
+        public StepCard Step;
+        public bool Lesson => !showing && Step != null && Step.Show;
+        public bool Showing => showing || Lesson;
         public Card Current => now;
 
         public void Push(in Card c, float time)
@@ -163,6 +159,7 @@ namespace Chum.Presentation
 
         public void Draw(UiPainter p, UiDrawList list, in UiInput input)
         {
+            if (Lesson) { Step.Draw(p, list, input); return; }
             // Two lines fit the usual card; a longer message gets a taller one, because a hint that ends in dots is no hint.
             float tx = -Width / 2 + 0.058f, tw = Width - 0.067f, more = showing ? Math.Max(0, p.Tall(now.Text, tw, UiTheme.Small, MostLines) - UiText.BlockHeight(UiTheme.Small, 2)) : 0, height = Height + more, top = height / 2;
             p.Begin(list, Width, height, input);

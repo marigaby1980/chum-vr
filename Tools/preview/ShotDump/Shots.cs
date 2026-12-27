@@ -15,12 +15,38 @@ namespace ShotDump
         };
 
         /// <summary>For looking round while building: the camera and the weather come from the command line.</summary>
-        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free };
+        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party,
+#if UI
+            ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep,
+#endif
+        };
 
         static void Free(Stage s)
         {
             s.World.Hour = s.Get("hour", 9); s.World.WindSpeed = s.Get("wind", 5); s.World.WindHeading = 0.4f; s.World.Storm01 = s.Get("storm", 0); s.Now = s.Get("time", 100);
-            s.Camera(new Vector3(s.Get("x", 0), s.Get("y", 1.2f), s.Get("z", -100)), new Vector3(s.Get("ax", 0), s.Get("ay", 0), s.Get("az", -200)), 64);
+            float up = s.Get("above", 0);        // above the ground instead of above the sea
+            s.Camera(up > 0 ? OnGround(s.Get("x", 0), s.Get("z", -100), up) : new Vector3(s.Get("x", 0), s.Get("y", 1.2f), s.Get("z", -100)), up > 0 ? OnGround(s.Get("ax", 0), s.Get("az", -200), s.Get("ay", 0)) : new Vector3(s.Get("ax", 0), s.Get("ay", 0), s.Get("az", -200)), 64);
+        }
+
+        /// <summary>One monster by itself, right after a turn: kind 1..3, turn in rad/s for 'over' seconds, 'after' seconds later; yaw, up and away place the eye round its middle.</summary>
+        static void Turn(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 12); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; s.World.Storm01 = 0; var kind = (MonsterKind)s.Get("kind", 1); var def = MonsterTable.Get(kind); float after = s.Get("after", 0.5f), over = s.Get("over", 1), turn = s.Get("turn", 0), way = 0, before = -9;
+            var m = s.Monster(kind, new Vector3(60, -s.Get("deep", 4), -380), Quaternion.Identity, 1, (MonsterAction)s.Get("act", (int)MonsterAction.Cruise)); m.ActionStart = s.Now - s.Get("since", 1); m.Health01 = s.Get("health", 1); m.ButcherStage = (byte)s.Get("stage", 0);
+            s.Run(over + after + 1, t => { float dt = before < -8 ? 0 : t - before; before = t; if (t > -after - over && t <= -after) way += turn * dt; var h = new Vector3(MathF.Sin(way), 0, MathF.Cos(way)); m.Velocity = h * (def.CruiseSpeed * s.Get("speed", 1)); m.Position += m.Velocity * dt; m.Rotation = Swim(h); });
+            var middle = Vector3.Lerp(m.Position, s.PartOf(m, MonsterPart.Tail), s.Get("along", 0.4f)); float a = way + s.Get("yaw", 1.57f), up = s.Get("up", 0.15f), away = s.Get("away", 1.3f) * def.Length; s.Camera(middle + new Vector3(MathF.Sin(a) * MathF.Cos(up), MathF.Sin(up), MathF.Cos(a) * MathF.Cos(up)) * away, middle, s.Get("fov", 50));
+        }
+
+        /// <summary>Not a picture to judge but a load to count: a full lobby on one raft in the middle of a feeding frenzy, seen from the deck.</summary>
+        static void Party(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 11); s.World.WindSpeed = 6; s.World.WindHeading = 0.3f; s.World.Storm01 = s.Get("storm", 0.1f); float yaw = 0.3f; var cells = new List<(int, int)>(); for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) cells.Add((x, z));
+            var r = s.Raft(new Vector3(60, 0, -380), yaw, CellKind.PlankDeck, cells.ToArray()); s.Build(StructureKind.Mast, r, Vector3.Zero, 0, false, 0.9f); r.SailSet = 0.9f; s.Build(StructureKind.LanternPost, r, new Vector3(2.4f, 0, 2.4f), 0.3f, true); s.Build(StructureKind.Workbench, r, new Vector3(-2.2f, 0, 1.4f), 1.6f); s.Build(StructureKind.StashChest, r, new Vector3(2.2f, 0, -1.2f), -1.6f);
+            uint[] furs = { Ginger, Cocoa, Ash, Honey, Night, Sage, Ginger, Honey }; var held = new[] { ItemId.BoneSpear, ItemId.Harpoon, ItemId.StoneAxe, ItemId.Torch, ItemId.WoodenSpear, ItemId.Paddle, ItemId.BoneKnife };
+            for (int i = 0; i < 7; i++) { float a = i * MathF.PI * 2 / 7; var p = new Vector3(MathF.Sin(a) * 1.7f, 0, MathF.Cos(a) * 1.7f + 0.3f); var ape = Aboard(s, r, (byte)(i + 2), "Ape" + i, furs[i], p, a, 0.1f); ape.HeldR = new ItemStack(held[i]); ape.Pose.HandR = p + new Vector3(MathF.Sin(a + 0.6f) * 0.45f, 0.55f, MathF.Cos(a + 0.6f) * 0.45f); }
+            Sail(s, r, yaw, Vector3.Zero, 2);
+            for (int i = 0; i < 6; i++) { float a = i * MathF.PI / 3 + 0.4f; var at = r.Position + new Vector3(MathF.Sin(a) * 6.5f, -0.35f, MathF.Cos(a) * 6.5f); s.Monster(i == 0 ? MonsterKind.Hookmaw : MonsterKind.Ripjaw, at, Swim(new Vector3(MathF.Cos(a), 0, -MathF.Sin(a))), 1.2f, i % 2 == 0 ? MonsterAction.Rush : MonsterAction.Cruise); }
+            s.Run(0.2f); var eye = r.ToWorld(new Vector3(0, 0.95f, -2.7f)); s.Camera(eye, r.ToWorld(new Vector3(0, 0.55f, 1.5f)), s.Get("fov", 90));
         }
 
         static Vector3 OnGround(float x, float z, float above = 0) => new Vector3(x, WorldGen.Height(x, z) + above, z);
@@ -38,18 +64,64 @@ namespace ShotDump
         {
 #if UI
             // Where the camp mast carries it, see WorldGen.Placement.
+            if (!Mast(s, out var at, out var facing)) return;
+            string[] names = { "Mango", "Biscuit", "Kiwi" }; var view = Crew(names, new[] { Ginger, Ash, Honey }); view.Far = Vector3.Distance(at, s.Eye) > 4;
+            s.Board(at, facing, Chum.Presentation.SessionBoard.Scale, (painter, list) => new Chum.Presentation.SessionBoard(new Chum.Presentation.PlayerSettings { Name = "Mango" }).Draw(painter, list, default, view));
+#endif
+        }
+
+#if UI
+        static bool Mast(Stage s, out Vector3 at, out Quaternion facing)
+        {
             foreach (var p in WorldGen.Props)
             {
                 if (p.Model != "camp_mast") continue;
                 var m = s.Model("camp_mast"); var local = new Vector3(0, 1.55f, -0.12f); if (m != null) { int n = m.Find("board"); if (n >= 0) local = m.Nodes[n].ToModel.Translation; }
-                var facing = p.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);
-                var view = new Chum.Presentation.SessionView { OnlineReady = true, Headset = true, Solo = false, IsHost = true, Code = "K7QWPD" };
-                string[] names = { "Mango", "Biscuit", "Kiwi" }; for (int i = 0; i < 3; i++) view.Crew.Add(new Chum.Presentation.SessionView.Row { Id = (byte)(i + 1), Name = names[i], Fur = new[] { Ginger, Ash, Honey }[i], Loudness = i == 1 ? 0.6f : 0 });
-                s.Board(p.Position + Vector3.Transform(local * p.Scale, p.Rotation) - Vector3.Transform(Vector3.UnitZ, facing) * 0.05f, facing, Chum.Presentation.SessionBoard.Scale, (painter, list) =>
-                    new Chum.Presentation.SessionBoard(new Chum.Presentation.PlayerSettings { Name = "Mango" }).Draw(painter, list, default, view));
+                facing = p.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI); at = p.Position + Vector3.Transform(local * p.Scale, p.Rotation) - Vector3.Transform(Vector3.UnitZ, facing) * 0.05f; return true;
             }
-#endif
+            at = default; facing = Quaternion.Identity; return false;
         }
+
+        static Chum.Presentation.SessionView Crew(string[] names, uint[] furs)
+        {
+            var view = new Chum.Presentation.SessionView { OnlineReady = true, Headset = true, Solo = false, IsHost = true, Code = "K7QWPD", PingMs = 48, Fps = 71.6f, FpsWanted = 72, Sharpness = 0.9f, Version = "0.9.12" };
+            for (int i = 0; i < names.Length; i++) view.Crew.Add(new Chum.Presentation.SessionView.Row { Id = (byte)(i + 1), Name = names[i], Fur = furs[i % furs.Length], Mine = i == 0, Muted = i == 5, Loudness = i == 1 ? 0.6f : 0 }); return view;
+        }
+
+        /// <summary>The camp board with a full crew. dist: how far off, page: which page, crew: how many.</summary>
+        static void CampBoard(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; if (!Mast(s, out var at, out var facing)) return; float dist = s.Get("dist", 2); var along = Vector3.Transform(Vector3.UnitZ, facing); s.Camera(at - along * dist, at, s.Get("fov", 62));
+            string[] names = { "Chutney Waffle 1", "Captain Gumbo II", "Wilhelmina Mango", "Pickle McPickles", "Banjo of the Sea", "Sir Turnip Third", "Nugget Mammoth M", "Kiwi" }; var view = Crew(names[..(int)s.Get("crew", 8)], Chum.Presentation.PlayerSettings.Furs); view.Far = dist > 4; view.IsHost = s.Get("guest", 0) < 1;
+            var board = new Chum.Presentation.SessionBoard(new Chum.Presentation.PlayerSettings { Name = "Mango" }); board.Go((Chum.Presentation.SessionBoard.Page)(int)s.Get("page", 0)); s.Board(at, facing, Chum.Presentation.SessionBoard.Scale, (p, list) => board.Draw(p, list, default, view)); s.Run(1);
+        }
+
+        static Chum.Presentation.StepCard Step(int lesson, int turn, bool headset, bool done = false)
+        {
+            var c = new Chum.Presentation.StepCard { Show = true, Done = done, DoneAt = 0.55f }; var l = (Chum.Presentation.Lesson)lesson; var t = (Chum.Presentation.LessonTurn)turn; if (lesson == 0) { c.Metres = done ? 6 : 4; c.Goal = 6; }
+            void Need(ItemId id, int have, int need) => c.Needs[c.NeedCount++] = new Chum.Presentation.LessonNeed { Id = id, Have = have, Need = need };
+            if (lesson == 1 || lesson == 3) { Need(ItemId.Wood, 1, 1); Need(ItemId.Stone, 1, 1); Need(ItemId.PalmFiber, lesson == 3 || done ? 2 : 0, 2); } if (lesson == 4) { Need(ItemId.Wood, 5, 6); Need(ItemId.Stone, 1, 1); Need(ItemId.PalmFiber, 4, 6); Need(ItemId.Rope, 1, 3); } if (lesson == 5) { Need(ItemId.Wood, 2, 2); Need(ItemId.Stone, 1, 1); Need(ItemId.Rope, 1, 1); } if (lesson == 6 && turn != 9) { Need(ItemId.Wood, 4, 4); Need(ItemId.Rope, 2, 2); }
+            Chum.Presentation.LessonWords.Say(c, l, t, headset); return c;
+        }
+
+        /// <summary>All first steps next to each other, as big as they are on the wrist.</summary>
+        static void FirstSteps(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; bool headset = s.Get("desk", 0) < 1; var eye = OnGround(-4.5f, -92.0f, 0.9f); var look = Stage.LookRotation(new Vector3(1, 0, -0.18f), Vector3.UnitY); s.Camera(eye, eye + Vector3.Transform(new Vector3(0, -0.02f, 1), look), 62);
+            var all = new[] { Step(0, 0, headset), Step(1, 0, headset), Step(2, 0, headset), Step(3, 0, headset), Step(3, 5, headset), Step(4, 1, headset), Step(4, 3, headset), Step(5, 0, headset), Step(6, 7, headset), Step(6, 0, headset), Step(6, 8, headset), Step(6, 9, headset), Step(7, 0, headset), Step(1, 0, headset, true), Step(6, 9, headset, true), Step(8, 0, headset) };
+            for (int i = 0; i < all.Length; i++) { var c = all[i]; s.Board(eye + Vector3.Transform(new Vector3((i % 4 - 1.5f) * 0.250f, (1.5f - i / 4) * 0.132f, 0.62f), look), look, 1, (p, list) => c.Draw(p, list, new Chum.Presentation.UiInput { Time = 1 })); }
+            s.Run(1);
+        }
+
+        /// <summary>A step where it waits: over the watch on a raised wrist, or (call=1) before the eyes.</summary>
+        static void WristStep(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; Camp(s); float yaw = s.Get("face", 1.75f); var me = s.Ape(1, "Mango", Cocoa, OnGround(-4.5f, -92.0f), yaw); s.Self = 1; me.Health = 82; me.Hunger = 61; me.Thirst = 44; var f = new Vector3(MathF.Sin(yaw), 0, MathF.Cos(yaw)); var side = new Vector3(f.Z, 0, -f.X); var head = me.Pose.Head;
+            me.Pose.HandL = head + f * 0.40f - side * 0.02f - Vector3.UnitY * 0.27f; me.Pose.HandLRot = Stage.LookRotation(side * 0.95f + f * 0.25f + Vector3.UnitY * 0.12f, head - me.Pose.HandL); me.Pose.HandR = head + f * 0.30f + side * 0.34f - Vector3.UnitY * 0.46f; me.Pose.HandRRot = Stage.LookRotation(f, Vector3.UnitY); me.Pose.HeadRot = Stage.LookRotation(f - Vector3.UnitY * 0.25f, Vector3.UnitY); Watch(s, me);
+            var card = Step((int)s.Get("lesson", 4), (int)s.Get("turn", 1), true, s.Get("done", 0) > 0); var watch = me.Pose.HandL + Vector3.Transform(new Vector3(0, 0.034f, -0.105f), me.Pose.HandLRot); var at = s.Get("call", 0) > 0 ? head + Vector3.Transform(new Vector3(0, -0.17f, 0.60f), me.Pose.HeadRot) : watch + new Vector3(0, 0.062f + card.Height / 2, 0);
+            s.Board(at, Stage.LookRotation(at - head, Vector3.UnitY), 1, (p, list) => card.Draw(p, list, new Chum.Presentation.UiInput { Time = 1 })); s.Run(1); s.Camera(head, head + f - Vector3.UnitY * 0.25f, 74);
+        }
+#endif
 
         static void BeachDay(Stage s)
         {
@@ -158,10 +230,10 @@ namespace ShotDump
             var eye = new Vector3(60, s.Get("depth", -3.4f), -380); s.Camera(eye, eye + new Vector3(4, -1.1f, 9), 70);
             var runs = new List<Action<float>>(); var f = Vector3.Normalize(new Vector3(4, 0, 9)); var side = new Vector3(f.Z, 0, -f.X);
             void Jaw(float ahead, float right, float up, Vector3 heading, float scale, float bend, float roll) { var at = eye + f * ahead + side * right + Vector3.UnitY * up; var m = s.Monster(MonsterKind.Ripjaw, at, Swim(heading), scale, MonsterAction.Rush); m.TargetPlayer = 1; runs.Add(Approach(m, at, heading, 4.5f, bend, 0, roll)); }
-            Jaw(1.95f, 0.62f, -0.82f, -f * 0.75f - side * 0.62f + Vector3.UnitY * 0.42f, 1.25f, 0.5f, 0.25f);
+            Jaw(2.75f, 2.15f, -0.42f, -f * 0.75f - side * 0.62f + Vector3.UnitY * 0.30f, 1.1f, 0.5f, 0.25f);     // clear of the giant, or neither has a size
             Jaw(3.5f, -2.35f, 0.10f, -f * 0.55f + side * 0.80f + Vector3.UnitY * 0.22f, 1.15f, -0.6f, -0.3f);
-            Jaw(7.6f, 5.2f, 0.1f, -f * 0.5f - side * 0.8f + Vector3.UnitY * 0.15f, 1.2f, 0.7f, 0.2f);
-            Jaw(10.5f, -6.2f, 0.7f, -f * 0.2f + side * 0.9f, 1.1f, 0.3f, 0);
+            Jaw(8.6f, 4.0f, 1.5f, -f * 0.5f - side * 0.8f + Vector3.UnitY * 0.15f, 1.2f, 0.7f, 0.2f);
+            Jaw(12.5f, 1.6f, 1.9f, -f * 0.2f + side * 0.9f, 1.1f, 0.3f, 0);
             // The way out: the raft's shadow against the light. And what waits below: a lure first, then the face it lights.
             var way = s.Raft(eye + f * 6 - side * 2.2f + Vector3.UnitY * 3.4f, 0.5f, CellKind.LogFloat, (0, 0), (1, 0), (0, 1), (1, 1)); s.Float(way, 0.5f);
             var deep = -f * 0.80f + side * s.Get("turn", -0.50f) + Vector3.UnitY * s.Get("nod", 0.02f); var hook = s.Monster(MonsterKind.Hookmaw, eye + f * s.Get("far", 5.9f) - side * s.Get("left", 0.80f) - Vector3.UnitY * s.Get("low", 2.9f), Swim(deep), 1, MonsterAction.Stagger); hook.ActionStart = s.Now - 0.35; hook.TargetPlayer = 1; runs.Add(Approach(hook, hook.Position, deep, 1.4f, 0.15f));
@@ -308,8 +380,8 @@ namespace ShotDump
             var shrinks = Aboard(s, r, 4, "Mango", Ash, new Vector3(-0.42f, 0, 0.62f), 0.75f, -0.30f, 0.46f); shrinks.Pose.Flags = PoseFlags.TouchLeft; shrinks.Pose.HandL = new Vector3(-0.72f, 0.035f, 0.50f); shrinks.Pose.HandLRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.3f); shrinks.Pose.HandR = new Vector3(-0.06f, 0.74f, 0.80f); shrinks.Pose.HandRRot = Stage.Palm(new Vector3(-0.35f, 1, 0.1f), new Vector3(-0.4f, 0, -1));
             r.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw); var f = Vector3.Transform(Vector3.UnitZ, r.Rotation); var side = Vector3.Transform(Vector3.UnitX, r.Rotation);
             Bolt(s, f * 0.9f + side * 0.6f); var levi = s.Monster(MonsterKind.Leviathan, r.Position + f * 11 + side * 1.5f + Vector3.UnitY * s.Get("rise", 8.5f), Swim(-f * 1.0f - Vector3.UnitY * 0.55f), 1, MonsterAction.Rush); levi.TargetRaft = r.Id; levi.Rage01 = 1; var end = levi.Position;
-            Sail(s, r, yaw, Vector3.Zero, 3, t => { float u = Math.Clamp(1 + t / 2.6f, 0, 1); levi.Position = end + new Vector3(0, (u * (2 - u) - 1) * 13, 0) + f * (4 * (1 - u)) + side * (3 * MathF.Sin((1 - u) * 2)); levi.Velocity = new Vector3(0, 3, 0) - f; levi.Rotation = Swim(-f * (0.2f + 0.8f * u) + Vector3.UnitY * (1 - 1.55f * u)); });
-            for (int i = 0; i < 3; i++) s.Fx.Play(Chum.Presentation.FxBurst.BreachColumn, new Vector3(end.X, 0.3f, end.Z) + f * (1.8f - 0.5f * i) + side * (2.6f + 1.5f * (i - 1)), Vector3.UnitY, 1.0f - 0.1f * i); s.Run(s.Get("wait", 0.50f));
+            Sail(s, r, yaw, Vector3.Zero, 3, t => { float u = Math.Clamp(1 + t / 2.6f, 0, 1); levi.Position = end + new Vector3(0, (u * (2 - u) - 1) * 13, 0) + f * (4 * (1 - u)) + side * (2.6f * MathF.Sin((1 - u) * 5.2f)); levi.Velocity = new Vector3(0, 3, 0) - f; levi.Rotation = Swim(-f * (0.2f + 0.8f * u) + Vector3.UnitY * (1 - 1.55f * u)); });
+            for (int i = 0; i < 3; i++) s.Fx.Play(Chum.Presentation.FxBurst.BreachColumn, new Vector3(end.X, 0.3f, end.Z) + f * (2.9f - 0.5f * i) + side * (-1.8f + 1.5f * (i - 1)), Vector3.UnitY, 1.0f - 0.1f * i); s.Run(s.Get("wait", 0.50f));
             var eye = r.Position - f * 6.4f - side * 2.6f; eye.Y = MathF.Max(OceanWaves.Height(eye.X, eye.Z, s.Now, 1) + 1.1f, r.Position.Y + 0.9f); s.Camera(eye, r.Position + f * 4 + side * 0.6f + Vector3.UnitY * 4.3f, 66);
         }
     }

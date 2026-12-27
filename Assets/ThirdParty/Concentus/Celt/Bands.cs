@@ -544,7 +544,7 @@ namespace Concentus.Celt
             int i, j;
             int N;
             N = N0 * stride;
-            int[] tmp = new int[N];
+            int[] tmp = Concentus.Common.Scratch.Ints(N);
 
             Inlines.OpusAssert(stride > 0);
             if (hadamard != 0)
@@ -578,7 +578,7 @@ namespace Concentus.Celt
             int i, j;
             int N;
             N = N0 * stride;
-            int[] tmp = new int[N];
+            int[] tmp = Concentus.Common.Scratch.Ints(N);
 
             if (hadamard != 0)
             {
@@ -2022,7 +2022,7 @@ namespace Concentus.Celt
 
             /* No need to allocate norm for the last band because we don't need an
                output in that band. */
-            norm = new int[(C * (M * eBands[m.nbEBands - 1] - norm_offset))];
+            norm = Concentus.Common.Scratch.Ints((C * (M * eBands[m.nbEBands - 1] - norm_offset)));
             norm2 = M * eBands[m.nbEBands - 1] - norm_offset;
 
             /* We can use the last band as scratch space because we don't need that
@@ -2271,7 +2271,7 @@ namespace Concentus.Celt
 
             /* No need to allocate norm for the last band because we don't need an
                output in that band. */
-            norm = new int[(C * (M * eBands[m.nbEBands - 1] - norm_offset))];
+            norm = Concentus.Common.Scratch.Ints((C * (M * eBands[m.nbEBands - 1] - norm_offset)));
             norm2 = M * eBands[m.nbEBands - 1] - norm_offset;
 
             /* We can use the last band as scratch space because we don't need that

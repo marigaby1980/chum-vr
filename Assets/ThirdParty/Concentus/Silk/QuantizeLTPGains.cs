@@ -53,7 +53,7 @@ namespace Concentus.Silk
             )
         {
             int j, k, cbk_size;
-            sbyte[] temp_idx = new sbyte[SilkConstants.MAX_NB_SUBFR];
+            sbyte[] temp_idx = Concentus.Common.Scratch.SBytes(SilkConstants.MAX_NB_SUBFR);
             byte[] cl_ptr_Q5;
             sbyte[][] cbk_ptr_Q7;
             byte[] cbk_gain_ptr_Q7;

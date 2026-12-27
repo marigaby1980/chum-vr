@@ -24,10 +24,19 @@ namespace Chum.Rendering
 
         void OnDestroy() { blood?.Destroy(); splats?.Destroy(); ropes?.Destroy(); ink?.Destroy(); }
 
+        /// <summary>All that a death throws about, once, while it is still dark.</summary>
+        void Prime(GoreSim sim, in Bounds everywhere)
+        {
+            var drops = new Quads(quads.Max).Mesh; blood.Prime(drops, "Blood", everywhere, ChumGraphics.Desktop); ink.Prime(new Quads(quads.Max).Mesh, "Ink", everywhere);
+            splats.Prime(GoreDraw.NewSplats(sim.Splats.Length), "Splat", everywhere); ropes.Prime(GoreDraw.NewGuts(sim), "Guts", everywhere, ChumGraphics.Desktop);
+            foreach (var k in kinds) { if (k.Stamp == null) continue; k.At[0] = Matrix4x4.TRS(WorldView.Eye + Vector3.up * 0.5f, Quaternion.identity, Vector3.one * 0.002f); k.Block.SetVectorArray(chunkId, k.Look); k.Stamp.Draw(k.At, 1, everywhere, 0, k.Block); }
+        }
+
         /// <summary>Call every frame after sim.Update.</summary>
         public void Draw(GoreSim sim)
         {
             var everywhere = new Bounds(WorldView.Eye, Vector3.one * 600);
+            if (Warmup.Air) Prime(sim, everywhere);
             GoreDraw.Droplets(sim.Droplets, sim.DropletCount, quads); blood.Upload(quads.Mesh, everywhere); blood.Draw("Blood", ChumGraphics.Desktop);
 
             if (WorldView.Latest != null)

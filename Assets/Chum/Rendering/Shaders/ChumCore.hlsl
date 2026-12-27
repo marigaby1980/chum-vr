@@ -21,7 +21,7 @@ float4 _ChumWaterAbsorb;     // light lost per metre looked through, mean square
 float4 _ChumWaterFade;       // daylight lost per metre of depth
 float4 _ChumWaterGlow;       // light scattered back per metre at the surface, brightness of the day
 float4 _ChumEye;             // height of the surface over the eye, depth of the eye, 1 = under water
-float4 _ChumMap;             // 1 / width of the map, texel, half width
+float4 _ChumMap;             // 1 / width of the map, texel, half width, how much skylight goes where the low light is blocked
 float4 _ChumWind;            // direction (x, z), speed, strength
 float4 _ChumRipple;          // ripple strength, pinch at which crests break, how white they are, desktop
 float4 _ChumFlash;           // lightning: direction, brightness
@@ -57,6 +57,8 @@ half3 ChumSkyColor(float3 d)
 /// Lightning inside the clouds: the patch the strike comes out of glows from within, the rest of the ceiling answers faintly.
 half3 ChumFlashGlow(float3 d)
 {
+    UNITY_BRANCH
+    if (_ChumFlash.w < 0.004) return 0;
     float2 b = normalize(_ChumFlash.xz + 1e-4);
     half close = pow(saturate(dot(d, normalize(float3(b.x, 0.50, b.y)))), 12);
     float2 q = d.xz / (max(d.y, 0) + 0.22);
@@ -76,6 +78,8 @@ half4 ChumCloudLayer(float3 d, float blur)
 /// whatever stands between it and the eye, which is what makes a crew stand out against the night.
 half3 ChumFlashOn(half3 n, half3 V)
 {
+    UNITY_BRANCH
+    if (_ChumFlash.w < 0.004) return 0;
     half3 from = _ChumFlash.xyz;
     half side = saturate(dot(n, from) * 0.8 + 0.2), rim = pow(1 - saturate(dot(n, V)), 3) * saturate(0.35 - 0.65 * dot(V, from));
     return half3(0.66, 0.84, 1.28) * (_ChumFlash.w * (0.22 + 0.30 * saturate(n.y) + 1.9 * side * side + 4.5 * rim));
@@ -281,7 +285,9 @@ half3 ChumLight(ChumSurface s, float3 P, half3 V, float water)
     half nv = saturate(dot(s.normal, V));
     float depth = water - P.y;
     float3 L = _MainLightPosition.xyz;
-    half3 sun = _MainLightColor.rgb * ChumShadow(P), sky = ChumAmbient(s.normal);
+    half open = ChumShadow(P);
+    // Most of the light of an evening sky comes from round the sun. What blocks the sun from level ground blocks much of that too.
+    half3 sun = _MainLightColor.rgb * open, sky = ChumAmbient(s.normal) * (1 - _ChumMap.w * (1 - open) * saturate(s.normal.y * 2 - 0.9));
     half3 R = reflect(-V, s.normal);
     half3 mirror = lerp(ChumSkyColor(float3(R.x, abs(R.y), R.z)), ChumAmbient(R), saturate(pr * 1.35)) * lerp(saturate(0.55 + R.y * 2.2), 1, pr);
     UNITY_BRANCH

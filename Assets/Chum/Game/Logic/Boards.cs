@@ -48,7 +48,7 @@ namespace Chum.Game
         public Action<SessionRequest> Asked;
 
         readonly Play play; readonly UiPainter painter; readonly List<ClientCommand> moves = new List<ClientCommand>();
-        float ledgerAt = -10, peekAt = -10; int peeked; Vector3 cardAt; bool cardPlaced;
+        float ledgerAt = -10, peekAt = -10, lessonAt = -10; int peeked; Vector3 cardAt; bool cardPlaced;
 
         public Boards(Play play, UiFontAtlas atlas)
         {
@@ -171,13 +171,22 @@ namespace Chum.Game
             var wrist = body.Rotation[0]; var watch = body.Palm[0] + Vector3.Transform(new Vector3(0, 0.034f, -0.105f), wrist);
             w.Position = watch; w.Rotation = wrist * Quaternion.CreateFromRotationMatrix(new Matrix4x4(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1));
 
-            var c = this[BoardId.Card]; c.Open = play.Cards.Showing;
+            var c = this[BoardId.Card]; c.Open = play.Cards.Showing; bool lesson = play.Cards.Lesson;
             if (c.Open)
             {
                 // Over the wrist while you are looking anywhere near it; otherwise it comes to where you do look.
-                var at = watch + new Vector3(0, 0.095f, 0); var to = at - body.Head;
+                float half = c.List.Height / 2; var at = watch + new Vector3(0, 0.062f + half, 0); var to = at - body.Head;
                 bool seen = w.Open && to.Length() < 0.95f && Vector3.Dot(Vector3.Normalize(to), body.Forward) > 0.8f;
                 var want = seen ? at : body.Head + Vector3.Transform(new Vector3(0, -0.17f, 0.60f), body.HeadRotation);
+                // An open pack would hide it, so it sits on its upper edge; under it when a chest is already up there.
+                if (PackOpen) { var b = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; float edge = PackBoard.Height / 2 + half + 0.010f; want = b.ToWorld(new Vector3(0, OpenChest == 0 ? edge : -edge, -0.012f)); }
+                // A lesson says its piece and goes. After that it is where you look for it: in the corner at a desk, at the watch when you raise your wrist.
+                else if (lesson && !play.Cards.Step.Call)
+                {
+                    if (body.Desktop) want = body.Head + Vector3.Transform(new Vector3(-0.46f, 0.29f, 0.62f), body.HeadRotation);
+                    else { want = at; if (w.Open && Raised(watch, w.Rotation, body)) lessonAt = play.Time; else if (play.Time - lessonAt > 0.45f) c.Open = false; }
+                }
+                if (lesson && (play.Cards.Step.Call || PackOpen)) lessonAt = play.Time;
                 cardAt = cardPlaced ? Vector3.Lerp(cardAt, want - body.Head, 1 - MathF.Exp(-play.Dt * 9)) : want - body.Head; cardPlaced = true;
                 c.Position = body.Head + cardAt; c.Rotation = Rot.Look(cardAt, Vector3.UnitY);
             }
@@ -192,6 +201,20 @@ namespace Chum.Game
             // At a desk it floats beside the crosshair and turns with the mouse wheel; nothing there can poke it.
             if (body.Desktop) { h.Position = body.Head + Vector3.Transform(new Vector3(-0.42f, -0.05f, 0.62f), body.HeadRotation); h.Rotation = Rot.Look(h.Position - body.Head, Vector3.Transform(Vector3.UnitY, body.HeadRotation)); return; }
             h.Position = body.Palm[palm] + Vector3.Transform(new Vector3(0, -0.055f, 0.075f), q); h.Rotation = q * Quaternion.CreateFromRotationMatrix(new Matrix4x4(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+        }
+
+        // The way one looks at a watch: up from the ground, close by, its face towards the eyes.
+        static bool Raised(Vector3 watch, Quaternion facing, BodyPose body)
+        {
+            var to = body.Head - watch; float d = to.Length();
+            return d < 0.62f && to.Y < 0.40f && Vector3.Dot(Vector3.Transform(-Vector3.UnitZ, facing), to) > 0.35f * d && Vector3.Dot(body.Forward, to) < -0.6f * d;
+        }
+
+        /// <summary>Would this friend stand behind an open board, with nothing but an elbow showing at its edge?</summary>
+        public bool Hides(Vector3 friend, BodyPose body)
+        {
+            if (!PackOpen) return false; var b = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; var n = Vector3.Transform(Vector3.UnitZ, b.Rotation); var to = friend - body.Head; float along = Vector3.Dot(to, n), t = Vector3.Dot(b.Position - body.Head, n);
+            return along > t + 0.15f && t > 0.05f && b.Covers(b.ToLocal(body.Head + to * (t / along)), 0.01f);
         }
 
         void Fingers(BodyPose body)
@@ -311,7 +334,7 @@ namespace Chum.Game
                 b.input = input; b.drawnAt = play.Time;
                 switch (b.Id)
                 {
-                    case BoardId.Session: Session.Draw(painter, b.List, input, View); break;
+                    case BoardId.Session: { float far = Vector3.Distance(b.Position, body.Head); View.Far = far > (View.Far ? 3.8f : 4.3f); } Session.Draw(painter, b.List, input, View); break;
                     case BoardId.Pack: Pack.Draw(painter, b.List, input, play.Inv, play.Me, Ledger.Ready); break;
                     case BoardId.Craft: Craft.Draw(painter, b.List, input, play.Inv, play.Me); break;
                     case BoardId.Chest: if (play.Carried.Containers.TryGetValue(OpenChest, out var c)) Chest.Draw(painter, b.List, input, c); break;

@@ -42,12 +42,12 @@ namespace Concentus.Silk.Structs
     internal class SilkDecoderControl
     {
         /* Prediction and coding parameters */
-        internal readonly int[] pitchL = new int[SilkConstants.MAX_NB_SUBFR];
-        internal readonly int[] Gains_Q16 = new int[SilkConstants.MAX_NB_SUBFR];
+        internal readonly int[] pitchL = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
+        internal readonly int[] Gains_Q16 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_NB_SUBFR);
 
         /* Holds interpolated and final coefficients */
-        internal readonly short[][] PredCoef_Q12 = Arrays.InitTwoDimensionalArray<short>(2, SilkConstants.MAX_LPC_ORDER);
-        internal readonly short[] LTPCoef_Q14 = new short[SilkConstants.LTP_ORDER * SilkConstants.MAX_NB_SUBFR];
+        internal readonly short[][] PredCoef_Q12 = Concentus.Common.Scratch.Shorts(2, SilkConstants.MAX_LPC_ORDER);
+        internal readonly short[] LTPCoef_Q14 = Concentus.Common.Scratch.Shorts(SilkConstants.LTP_ORDER * SilkConstants.MAX_NB_SUBFR);
         internal int LTP_scale_Q14 = 0;
 
         internal void Reset()

@@ -88,10 +88,10 @@ namespace Chum.Game
 
         public void Step(BodyPose body, in PlayerPose pose, double now, float dt)
         {
-            var w = play.World; Structures(w); Items(w, body, dt); Beasts(w, now, dt); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
+            var w = play.World; Structures(w, body.Head); Items(w, body, dt); Beasts(w, now, dt); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
         }
 
-        void Structures(WorldState w)
+        void Structures(WorldState w, System.Numerics.Vector3 eye)
         {
             foreach (var kv in w.Structures)
             {
@@ -105,7 +105,7 @@ namespace Chum.Game
                 v.Seen = frame; int raft = s.RaftId != 0 && rafts.ContainsKey(s.RaftId) ? s.RaftId : 0;
                 if (v.Raft != raft) { v.Go.transform.SetParent(raft != 0 ? rafts[raft].Go.transform : root, false); v.Raft = raft; }
                 if (raft != 0 || s.RaftId == 0) { v.Go.transform.localPosition = s.Position.ToUnity(); v.Go.transform.localRotation = s.Rotation.ToUnity(); } else v.Go.transform.SetPositionAndRotation(w.WorldPosition(s).ToUnity(), w.WorldRotation(s).ToUnity());
-                var r = raft != 0 ? w.Rafts[raft] : null;
+                var r = raft != 0 ? w.Rafts[raft] : null; fx.Shade.Structure(w, s, eye);
                 if (v.Sail != null && r != null) v.Sail.localScale = new Vector3(v.SailScale.x, v.SailScale.y * Mathf.Lerp(0.14f, 1, r.SailSet), v.SailScale.z);
                 if (v.Rudder != null && r != null) v.Rudder.localRotation = Quaternion.AngleAxis(-35 * r.Rudder, Vector3.up);
                 if (v.Yaw != null) v.Yaw.localRotation = Quaternion.AngleAxis(s.ValueA * Mathf.Rad2Deg, Vector3.up); if (v.Pitch != null) v.Pitch.localRotation = Quaternion.AngleAxis(-s.ValueB * Mathf.Rad2Deg, Vector3.right);
@@ -178,10 +178,10 @@ namespace Chum.Game
             {
                 var p = kv.Value; bool me = play.Me != null && p.Id == play.Me.Id, own = me && !FromOutside;
                 if (!apes.TryGetValue(p.Id, out var v)) { apes[p.Id] = v = new Ape { View = CreatureView.Create("ape", root) }; v.Animator = CreatureAnimators.Ape(v.View.Skeleton); }
-                v.Seen = frame; bool there = p.Life != LifeState.Dead; if (v.View.gameObject.activeSelf != there) v.View.gameObject.SetActive(there);
+                v.Seen = frame; bool hidden = !me && boards.Hides(p.Pose.Head, body), there = p.Life != LifeState.Dead && !hidden; if (v.View.gameObject.activeSelf != there) v.View.gameObject.SetActive(there);
                 if (!there) { Hold(v.Left, ItemId.None, default, default, false, false); Hold(v.Right, ItemId.None, default, default, false, false); if (v.TagFace != null) { v.Tag.Open = false; v.TagFace.Show(); } continue; }
                 if (me) { Copy(p, mine); if (own) mine.Pose = pose; mine.HeldL = play.Inv.Hands[0]; mine.HeldR = play.Inv.Hands[1]; p = mine; }
-                v.Animator.Update(p, w, now, dt, own); v.View.SetApe(p.FurColor, p.LostLimbs, own); v.View.Apply(v.Animator, p.Wounds, now);
+                fx.Shade.Ape(w, p, body.Head); v.Animator.Update(p, w, now, dt, own); v.View.SetApe(p.FurColor, p.LostLimbs, own); v.View.Apply(v.Animator, p.Wounds, now);
                 InHand(v.Left, p.HeldL, true, p, own && boards.PackOpen); InHand(v.Right, p.HeldR, false, p, own && boards.PackOpen);
                 Wear(v.Back, p.WornBack, v.View, "chest", new Vector3(0, 0.02f, -0.12f), own); Wear(v.Trunk, p.WornBody, v.View, "chest", Vector3.zero, own);
                 if (me) continue;

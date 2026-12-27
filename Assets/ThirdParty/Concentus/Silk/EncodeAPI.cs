@@ -132,7 +132,7 @@ namespace Concentus.Silk
             int nSamplesFromInput = 0, nSamplesFromInputMax;
             int speech_act_thr_for_switch_Q8;
             int TargetRate_bps, channelRate_bps, LBRR_symbol, sum;
-            int[] MStargetRates_bps = new int[2];
+            int[] MStargetRates_bps = Concentus.Common.Scratch.Ints(2);
             short[] buf;
             int transition, curr_block, tot_blocks;
             nBytesOut.Val = 0;
@@ -256,7 +256,7 @@ namespace Concentus.Silk
                                        psEnc.state_Fxx[0].API_fs_Hz,
                                    (short)(psEnc.state_Fxx[0].fs_kHz * 1000));
 
-            buf = new short[nSamplesFromInputMax];
+            buf = Concentus.Common.Scratch.Shorts(nSamplesFromInputMax);
 
             int samplesIn_ptr = 0;
             while (true)

@@ -141,20 +141,23 @@ def endgrain():
 
 
 def plank():
-    # Sawn and adzed boards: Wood050's cathedral grain, thickened and recut in our palette.
-    src_h, src_l = rot90(load('Wood050', 'H')), rot90(flat_lum('Wood050'))
-    dx = 16 * fbm(51, 2, 2)
-    gh = warp(src_h, dx, 0 * dx); gl = warp(src_l, dx, 0 * dx)
-    g = n01(kuwahara(gb(gh, 1.2), 5)); gl = n01(kuwahara(gl, 5))
-    fibre = fbm(52, 8, 4, ax=12, ay=1)
-    streak = fbm(53, 2, 3, ax=9, ay=1)
-    adze = fbm(54, 5, 2, ax=1, ay=2)
-    check = np.maximum(strokes(55, 16, 190, 2.0, curl=0.015, vary=.6), strokes(56, 90, 80, 1.0, curl=0.02, vary=.9))
-    h = 3.6 * (g - .5) + 1.6 * fibre + 3.0 * adze - 6.0 * gb(check, 1.0) + 1.5 * fbm(58, 3, 2)
-    val = 0.57 + 0.19 * (g - .5) + 0.09 * (gl - .5) + 0.12 * fibre + 0.15 * streak - 0.33 * gb(check, .6) + 0.06 * adze + 0.06 * fbm(59, 3, 3)
+    # Sawn and adzed boards. Early and late wood lie in bands of very unequal width that wander round a few knots: evenly spaced ribs read
+    # as corduroy and shimmer in the headset.
+    r = np.random.default_rng(51); kx, ky, kr = r.uniform(0, 1, 5), r.uniform(0, 1, 5), r.uniform(.010, .017, 5); push, knot = 0, 0
+    for x0, y0, s in zip(kx, ky, kr):
+        dx, dy = (U - x0 + .5) % 1 - .5, ((V - y0 + .5) % 1 - .5) * .42; q = np.hypot(dx, dy) / s
+        push = push + np.sign(dx) * s * 1.5 * np.exp(-np.abs(dx) / (3.2 * s)) * np.exp(-(dy / (2.6 * s)) ** 2); knot = np.maximum(knot, np.exp(-q ** 4))
+    s = U - push + .030 * fbm(52, 1, 3, ax=2, ay=1) + .006 * fbm(61, 5, 2, ax=2, ay=1)
+    edges = np.sort(r.uniform(0, 1, 72)); at = np.linspace(0, 1, 4096, endpoint=False); band = np.interp(at, edges, r.uniform(0, 1, 72), period=1); line = np.zeros(4096)
+    for e, w, d in zip(edges, r.uniform(.0007, .0022, 72), r.uniform(.1, 1, 72) ** 1.5): line = np.maximum(line, d * np.exp(-(((at - e + .5) % 1 - .5) / w) ** 2))
+    look = lambda f: np.interp(s % 1, at, f, period=1); g, dark = look(band), look(line)
+    fibre, hair = fbm(62, 9, 4, ax=14, ay=1), fbm(63, 40, 2, ax=6, ay=1); streak = fbm(53, 2, 3, ax=5, ay=1); adze = fbm(54, 5, 2, ax=1, ay=2)
+    check = np.maximum(strokes(55, 12, 190, 2.0, curl=0.015, vary=.6), .8 * strokes(56, 46, 80, 1.0, curl=0.02, vary=.9))
+    h = 1.2 * (g - .5) - 1.5 * dark + .60 * fibre + .25 * hair + .9 * adze - 5.0 * gb(check, 1.0) + 1.5 * fbm(58, 3, 2) + 1.6 * knot
+    val = .62 + .20 * (g - .5) - .30 * dark + .10 * fibre + .06 * hair + .13 * streak - .33 * gb(check, .6) + .07 * fbm(59, 3, 3) - .30 * knot
     stops = [(0, '#453323'), (.22, '#7E5F41'), (.45, '#AB8558'), (.62, '#C59C6B'), (.82, '#D9BA8E'), (1, '#ECD9B7')]
-    tint = np.zeros((N, N, 3)); tint[..., 1] = 0.010 * streak; tint[..., 2] = -0.012 * smooth(0, .6, fbm(60, 2, 3, ax=3))
-    finish('Props/L03_plank', h, val, stops, tint=tint, rough=(0.70, 0.90), relief=0.42, crease=0.28, edge=0.15)
+    tint = np.zeros((N, N, 3)); tint[..., 1] = .010 * streak; tint[..., 2] = -.012 * smooth(0, .6, fbm(60, 2, 3, ax=3))
+    finish('Props/L03_plank', h, val, stops, tint=tint, rough=(.70, .90), relief=.45, crease=.20, edge=.12)
 
 
 def rope():
@@ -189,7 +192,7 @@ def _rockbase(src, seed, amt=1.0, kr=9):
     return planes, chips * amt
 
 
-ROCK_STOPS = [(0, '#2C2824'), (.2, '#4E4841'), (.45, '#756E63'), (.63, '#8F877A'), (.82, '#ADA595'), (1, '#D3CBB9')]
+ROCK_STOPS = [(0, '#3B3630'), (.2, '#625A50'), (.45, '#8A8274'), (.63, '#A1988A'), (.82, '#BAB2A2'), (1, '#DBD3C2')]
 
 
 def _rockval(src, h, planes, seed):
@@ -446,18 +449,40 @@ def _pebbles(seed, cells, keep, lo, hi):
     return dome, r.uniform(0, 1, m)[idx[..., 0]]
 
 
+def _rows(seed, waves, across=.15, along=.20):
+    """Wind ripples: noise let through only near one wavelength, so the rows wander, fork and run out by themselves. Phase and strength."""
+    f = np.fft.fftfreq(N) * N; fx, fy = np.meshgrid(f, f)
+    g = np.exp(-.5 * ((fy - waves) / (waves * across)) ** 2 - .5 * (fx / (waves * along)) ** 2)
+    z = np.fft.ifft2(np.fft.fft2(np.random.default_rng(seed).normal(size=(N, N))) * g); a = np.abs(z)
+    return np.angle(z), a / a.mean()
+
+
+def _dimples(seed, cells, keep, lo, hi):
+    """Small soft hollows with a low rim, as crabs, drops and old finger marks leave them."""
+    wx, wy = .0075 * fbm(seed + 7, 20, 3), .0075 * fbm(seed + 8, 20, 3)
+    d, idx, pts, vec = voronoi(seed, cells, 1.0, k=4); r = np.random.default_rng(seed + 1); m = len(pts); out = 0
+    rad = np.where(r.uniform(0, 1, m) < keep, r.uniform(lo, hi, m), 1e-4); deep = r.uniform(.45, 1, m) * rad / hi; a, asp = r.uniform(0, np.pi, m), r.uniform(1, 2.3, m)
+    for k in range(4):
+        i = idx[..., k]; x, y = vec[..., k, 0] + wx, vec[..., k, 1] + wy; c, s = np.cos(a[i]), np.sin(a[i])
+        q = np.hypot((x * c + y * s) / asp[i], -x * s + y * c) / rad[i]
+        out = out + deep[i] * (.28 * np.exp(-((q - 1.12) / .28) ** 2) - np.clip(1 - q * q, 0, 1) ** 1.5)
+    return out
+
+
 def t_sand():
-    a = scan_height('Ground093C', 2.0, hp=220); a = gb(a / a.std(), 5)
-    b = scan_height('Ground055S', 2.0, hp=120); b = gb(b / b.std(), 3.5)
-    b = warp(b, 34 * fbm(207, 2, 3), 34 * fbm(208, 2, 3))
-    w = smooth(-.10, .45, fbm(201, 3, 3))                              # wind ripples only here and there
-    dome, tone = _pebbles(203, 26, .90, .0016, .0040)
-    h = 9.5 * a + 3.0 * b * w + 3 * fbm(209, 4, 2) + 0.55 * fbm(202, 70, 2) + 3.0 * dome
-    val = 0.62 + 0.035 * cavity(gb(h, 3), 40) + 0.09 * fbm(205, 3, 4) + 0.030 * fbm(206, 96, 2) + .02 * b * w
-    lab = ramp(val, [(0, '#A98F66'), (.35, '#D3BA88'), (.62, '#E9D3A1'), (.85, '#F3E4C1'), (1, '#FAF1DA')])
-    damp = smooth(.15, .6, fbm(210, 3, 3)); lab[..., 0] -= .018 * damp; lab[..., 1] += .003 * damp
-    lab = mix(lab, ramp(tone, [(0, '#8C715A'), (.35, '#CDAF93'), (.7, '#F1E4D6'), (1, '#BE8C78')]), smooth(0.10, .5, dome))
-    _finish_lab('Terrain/sand', h, lab, rough=(0.88, 0.99), relief=0.50, crease=0.05, edge=0.05, cav_scale=10, ao_k=.6)
+    # Clean dry sand: rows of wind ripples that come and go, dimples, crumbs, shell bits. No lumps and no stains: mounds are the business of
+    # the ground itself, and anything larger than a hand would give the tile away. ChumTerrain.hlsl lays single grains over it.
+    p, a = _rows(201, 23); q, b = _rows(202, 41, .2, .3); go = .25 + .75 * smooth(-.30, .35, fbm(203, 4, 3))
+    row = np.tanh(1.2 * a) * (np.cos(p) + .16 * np.cos(2 * p) + .26 * np.sin(2 * p)); small = np.tanh(b) * np.cos(q) * (1 - go)
+    pits = _dimples(204, 15, .55, .005, .019); crumb, _ = _pebbles(205, 64, .74, .0013, .0030); dome, tone = _pebbles(206, 38, .80, .0016, .0044)
+    n = np.random.default_rng(207).normal(size=(N, N)); speck = gb(n, .75); speck = speck / speck.std(); dark = gb((n > 2.25).astype(float), .6)
+    h = 1.75 * go * row * (1 - .7 * smooth(0, .4, -pits)) + .40 * small + 1.9 * pits + .8 * fbm(208, 8, 3) + .9 * crumb + 2.2 * dome + .15 * speck
+    val = .62 + .022 * go * row + .035 * fbm(209, 6, 3) + .070 * speck - .45 * dark
+    lab = ramp(val, [(0, '#8E7A63'), (.35, '#BCA484'), (.6, '#D3BA95'), (.8, '#E3CEAC'), (1, '#F2E4CB')])
+    lab[..., 1:] *= (1 - .24 * smooth(0, .5, -pits) - .26 * smooth(.3, -.9, row) * go)[..., None]     # shade is grey light: hollows as yellow as the rest look stained
+    lab[..., 0] -= .10 * np.clip(gb((dome > 0).astype(float), 2.2) - (dome > 0), 0, 1)
+    lab = mix(lab, ramp(tone, [(0, '#77604E'), (.18, '#A98469'), (.35, '#D9B79C'), (.7, '#F6EEE3'), (.9, '#DDA896'), (1, '#9D8C8A')]), smooth(.08, .45, dome))
+    _finish_lab('Terrain/sand', h, lab, rough=(.90, .99), relief=1.0, crease=.05, edge=.04, cav_scale=8, smooth_extra=.30 * smooth(.2, .6, dome), ao_k=.35)
 
 
 def t_wet_sand():

@@ -52,7 +52,7 @@ namespace Concentus.Silk
             int[] pred_Q13)
         {
             int n;
-            int[][] ix = Arrays.InitTwoDimensionalArray<int>(2, 3);
+            int[][] ix = Concentus.Common.Scratch.Ints(2, 3);
             int low_Q13, step_Q13;
 
             // Entropy decoding

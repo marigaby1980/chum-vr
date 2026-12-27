@@ -927,7 +927,7 @@ namespace Concentus.Silk.Structs
                 byte[] ec_buf_copy;
                 int res_pitch_frame;
 
-                res_pitch = new short[this.la_pitch + this.frame_length + this.ltp_mem_length];
+                res_pitch = Concentus.Common.Scratch.Shorts(this.la_pitch + this.frame_length + this.ltp_mem_length);
                 /* start of pitch LPC residual frame */
                 res_pitch_frame = this.ltp_mem_length;
 
@@ -954,7 +954,7 @@ namespace Concentus.Silk.Structs
                 /*****************************************/
                 /* Prefiltering for noise shaper         */
                 /*****************************************/
-                xfw_Q3 = new int[this.frame_length];
+                xfw_Q3 = Concentus.Common.Scratch.Ints(this.frame_length);
                 Filters.silk_prefilter(this, sEncCtrl, xfw_Q3, this.x_buf, x_frame);
 
                 /****************************************/
@@ -976,7 +976,7 @@ namespace Concentus.Silk.Structs
                 seed_copy = this.indices.Seed;
                 ec_prevLagIndex_copy = this.ec_prevLagIndex;
                 ec_prevSignalType_copy = this.ec_prevSignalType;
-                ec_buf_copy = new byte[1275]; // fixme: this size might be optimized to the actual size
+                ec_buf_copy = Concentus.Common.Scratch.Bytes(1275); // fixme: this size might be optimized to the actual size
                 for (iter = 0; ; iter++)
                 {
                     if (gainsID == gainsID_lower)
@@ -1185,7 +1185,7 @@ namespace Concentus.Silk.Structs
             int condCoding                              /* I    The type of conditional coding used so far for this frame                   */
         )
         {
-            int[] TempGains_Q16 = new int[/*SilkConstants.MAX_NB_SUBFR*/ this.nb_subfr];
+            int[] TempGains_Q16 = Concentus.Common.Scratch.Ints(/*SilkConstants.MAX_NB_SUBFR*/ this.nb_subfr);
             SideInfoIndices psIndices_LBRR = this.indices_LBRR[this.nFramesEncoded];
             SilkNSQState sNSQ_LBRR = new SilkNSQState();
 

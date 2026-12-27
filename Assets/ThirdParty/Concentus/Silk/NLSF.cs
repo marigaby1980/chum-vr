@@ -402,7 +402,7 @@ namespace Concentus.Silk
             sbyte[][] ind = new sbyte[SilkConstants.NLSF_QUANT_DEL_DEC_STATES][];
             for (i = 0; i < SilkConstants.NLSF_QUANT_DEL_DEC_STATES; i++)
             {
-                ind[i] = new sbyte[SilkConstants.MAX_LPC_ORDER];
+                ind[i] = Concentus.Common.Scratch.SBytes(SilkConstants.MAX_LPC_ORDER);
             }
 
             Span<short> prev_out_Q10 = stackalloc short[2 * SilkConstants.NLSF_QUANT_DEL_DEC_STATES];
@@ -672,15 +672,15 @@ namespace Concentus.Silk
             silk_NLSF_stabilize(pNLSF_Q15, psNLSF_CB.deltaMin_Q15, psNLSF_CB.order);
 
             // First stage: VQ
-            err_Q26 = new int[psNLSF_CB.nVectors];
+            err_Q26 = Concentus.Common.Scratch.Ints(psNLSF_CB.nVectors);
             silk_NLSF_VQ(err_Q26, pNLSF_Q15, psNLSF_CB.CB1_NLSF_Q8, psNLSF_CB.nVectors, psNLSF_CB.order);
 
             // Sort the quantization errors
-            tempIndices1 = new int[nSurvivors];
+            tempIndices1 = Concentus.Common.Scratch.Ints(nSurvivors);
             Sort.silk_insertion_sort_increasing(err_Q26, tempIndices1, psNLSF_CB.nVectors, nSurvivors);
 
-            RD_Q25 = new int[nSurvivors];
-            tempIndices2 = Arrays.InitTwoDimensionalArray<sbyte>(nSurvivors, SilkConstants.MAX_LPC_ORDER); 
+            RD_Q25 = Concentus.Common.Scratch.Ints(nSurvivors);
+            tempIndices2 = Concentus.Common.Scratch.SBytes(nSurvivors, SilkConstants.MAX_LPC_ORDER); 
             
 
             // Loop over survivors
@@ -746,7 +746,7 @@ namespace Concentus.Silk
             }
 
             // Find the lowest rate-distortion error
-            int[] bestIndex = new int[1];
+            int[] bestIndex = Concentus.Common.Scratch.Ints(1);
             Sort.silk_insertion_sort_increasing(RD_Q25, bestIndex, nSurvivors, 1);
 
             NLSFIndices[0] = (sbyte)tempIndices1[bestIndex[0]];
@@ -805,10 +805,10 @@ namespace Concentus.Silk
             
             byte[] ordering;
             int k, i, dd;
-            int[] cos_LSF_QA = new int[d];
-            int[] P = new int[d / 2 + 1];
-            int[] Q = new int[d / 2 + 1];
-            int[] a32_QA1 = new int[d];
+            int[] cos_LSF_QA = Concentus.Common.Scratch.Ints(d);
+            int[] P = Concentus.Common.Scratch.Ints(d / 2 + 1);
+            int[] Q = Concentus.Common.Scratch.Ints(d / 2 + 1);
+            int[] a32_QA1 = Concentus.Common.Scratch.Ints(d);
 
             int Ptmp, Qtmp, f_int, f_frac, cos_val, delta;
             int maxabs, absval, idx = 0, sc_Q16;
@@ -1025,8 +1025,8 @@ namespace Concentus.Silk
             int xlo, xhi, xmid;
             int ylo, yhi, ymid, thr;
             int nom, den;
-            int[] P = new int[SilkConstants.SILK_MAX_ORDER_LPC / 2 + 1];
-            int[] Q = new int[SilkConstants.SILK_MAX_ORDER_LPC / 2 + 1];
+            int[] P = Concentus.Common.Scratch.Ints(SilkConstants.SILK_MAX_ORDER_LPC / 2 + 1);
+            int[] Q = Concentus.Common.Scratch.Ints(SilkConstants.SILK_MAX_ORDER_LPC / 2 + 1);
             int[][] PQ = new int[2][];
             int[] p;
 
@@ -1196,9 +1196,9 @@ namespace Concentus.Silk
             bool doInterpolate;
             int NLSF_mu_Q20;
             int i_sqr_Q15;
-            short[] pNLSF0_temp_Q15 = new short[SilkConstants.MAX_LPC_ORDER];
-            short[] pNLSFW_QW = new short[SilkConstants.MAX_LPC_ORDER];
-            short[] pNLSFW0_temp_QW = new short[SilkConstants.MAX_LPC_ORDER];
+            short[] pNLSF0_temp_Q15 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_LPC_ORDER);
+            short[] pNLSFW_QW = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_LPC_ORDER);
+            short[] pNLSFW0_temp_QW = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_LPC_ORDER);
 
             Inlines.OpusAssert(psEncC.speech_activity_Q8 >= 0);
             Inlines.OpusAssert(psEncC.speech_activity_Q8 <= ((int)((1.0f) * ((long)1 << (8)) + 0.5))/*Inlines.SILK_CONST(1.0f, 8)*/);

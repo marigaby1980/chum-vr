@@ -681,7 +681,7 @@ namespace Concentus.Structs
             {
                 int[] voice_bandwidth_thresholds;
                 int[] music_bandwidth_thresholds;
-                int[] bandwidth_thresholds = new int[8];
+                int[] bandwidth_thresholds = Concentus.Common.Scratch.Ints(8);
                 OpusBandwidth bandwidth = OpusBandwidth.OPUS_BANDWIDTH_FULLBAND;
                 int equiv_rate2;
 
@@ -875,7 +875,7 @@ namespace Concentus.Structs
 
             enc.enc_init((uint)(max_data_bytes - 1));
 
-            pcm_buf = new short[(total_buffer + frame_size) * this.channels];
+            pcm_buf = Concentus.Common.Scratch.Shorts((total_buffer + frame_size) * this.channels);
             Arrays.MemCopy(this.delay_buffer, ((this.encoder_buffer - total_buffer) * this.channels), pcm_buf, 0, total_buffer * this.channels);
 
             if (this.mode == OpusMode.MODE_CELT_ONLY)
@@ -902,7 +902,7 @@ namespace Concentus.Structs
             if (this.mode != OpusMode.MODE_CELT_ONLY)
             {
                 int total_bitRate, celt_rate;
-                short[] pcm_silk = new short[this.channels * frame_size];
+                short[] pcm_silk = Concentus.Common.Scratch.Shorts(this.channels * frame_size);
 
                 /* Distribute bits between SILK and CELT */
                 total_bitRate = 8 * bytes_target * frame_rate;
@@ -1189,7 +1189,7 @@ namespace Concentus.Structs
             }
 
 
-            tmp_prefill = new short[this.channels * this.Fs / 400];
+            tmp_prefill = Concentus.Common.Scratch.Shorts(this.channels * this.Fs / 400);
             if (this.mode != OpusMode.MODE_SILK_ONLY && this.mode != this.prev_mode && this.prev_mode > 0)
             {
                 Arrays.MemCopy(this.delay_buffer, ((this.encoder_buffer - total_buffer - this.Fs / 400) * this.channels), tmp_prefill, 0, this.channels * this.Fs / 400);
@@ -1567,7 +1567,7 @@ namespace Concentus.Structs
                     internal_frame_size, in_pcm.Length));
             }
 
-            input = new short[internal_frame_size * this.channels];
+            input = Concentus.Common.Scratch.Shorts(internal_frame_size * this.channels);
 
             for (i = 0; i < internal_frame_size * this.channels; i++)
                 input[i] = Inlines.FLOAT2INT16(in_pcm[i]);

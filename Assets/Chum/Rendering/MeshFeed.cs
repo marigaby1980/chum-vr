@@ -70,6 +70,14 @@ namespace Chum.Rendering
             at += 4;
         }
 
+        bool primed;
+        /// <summary>For the warm-up: takes as much room as this will ever need, and draws it with nothing in it. like: fresh, and only used for its size.</summary>
+        public void Prime(MeshData like, string material, in Bounds bounds, bool shadows = false, Camera only = null)
+        {
+            if (!primed) { primed = true; like.VertexCount = like.Positions.Length; like.IndexCount = like.Indices.Length; Upload(like, bounds); like.Clear(); }
+            Draw(material, shadows, only);
+        }
+
         /// <summary>Draws it this frame, in world space.</summary>
         public void Draw(string material, bool shadows = false, Camera only = null)
         {

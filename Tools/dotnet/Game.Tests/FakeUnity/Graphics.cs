@@ -67,7 +67,7 @@ namespace UnityEngine
     public class MeshRenderer : Renderer { }
     public class SkinnedMeshRenderer : Renderer { }
     public class MeshFilter : Component { public Mesh sharedMesh { get; set; } public Mesh mesh { get => sharedMesh ??= new Mesh(); set => sharedMesh = value; } }
-    public class MaterialPropertyBlock { public void SetColor(int id, Color c) { } public void SetColor(string id, Color c) { } public void SetFloat(int id, float v) { } public void SetFloat(string id, float v) { } public void Clear() { } }
+    public class MaterialPropertyBlock { public void SetVector(int id, Vector4 v) { } public void SetColor(int id, Color c) { } public void SetColor(string id, Color c) { } public void SetFloat(int id, float v) { } public void SetFloat(string id, float v) { } public void Clear() { } }
     public class Shader : Object { public static Shader Find(string n) => null; public static int PropertyToID(string n) => n.GetHashCode(); public static void SetGlobalFloat(int id, float v) { } public static void SetGlobalVector(int id, Vector4 v) { } public static void SetGlobalColor(int id, Color c) { } }
     public class Material : Object
     {

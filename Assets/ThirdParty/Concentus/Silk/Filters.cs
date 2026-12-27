@@ -112,8 +112,8 @@ namespace Concentus.Silk
             px = x_ptr;
             pxw_Q3 = 0;
             lag = P.lagPrev;
-            x_filt_Q12 = new int[psEnc.subfr_length];
-            st_res_Q2 = new int[psEnc.subfr_length];
+            x_filt_Q12 = Concentus.Common.Scratch.Ints(psEnc.subfr_length);
+            st_res_Q2 = Concentus.Common.Scratch.Ints(psEnc.subfr_length);
             for (k = 0; k < psEnc.nb_subfr; k++)
             {
                 /* Update Variables that change per sub frame */
@@ -599,8 +599,8 @@ namespace Concentus.Silk
         {
             int k;
             int[][] Atmp_QA = new int[2][];
-            Atmp_QA[0] = new int[order];
-            Atmp_QA[1] = new int[order];
+            Atmp_QA[0] = Concentus.Common.Scratch.Ints(order);
+            Atmp_QA[1] = Concentus.Common.Scratch.Ints(order);
             int[] Anew_QA;
             int DC_resp = 0;
 

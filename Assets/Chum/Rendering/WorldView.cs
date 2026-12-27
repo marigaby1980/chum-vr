@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Chum.Core;
 using Chum.Presentation;
@@ -28,12 +29,12 @@ namespace Chum.Rendering
         public static WorldView Create(Transform parent) { var g = new GameObject("World"); g.transform.SetParent(parent, false); return g.AddComponent<WorldView>(); }
 
         /// <summary>The ground round the eye is there to be seen and stood on. Hold the fade until then.</summary>
-        public bool Ready => ground != null && ground.Ready && scenery.Ready;
+        public bool Ready => ground != null && ground.Ready && scenery.Ready && Warmup.Done;
 
         void Awake()
         {
             bool desktop = ChumGraphics.Desktop; var endless = new Bounds(Vector3.zero, Vector3.one * 1e4f);
-            look = new WorldLook(desktop); ids = new int[look.Values.Count]; sent = new Vector4[ids.Length][];
+            look = new WorldLook(desktop) { Aside = true }; ids = new int[look.Values.Count]; sent = new Vector4[ids.Length][];
             for (int i = 0; i < ids.Length; i++) { ids[i] = Shader.PropertyToID(look.Values[i].Name); sent[i] = new Vector4[look.Values[i].Data.Length]; }
 
             sun = new GameObject("Sun or moon").AddComponent<Light>(); sun.transform.SetParent(transform, false);
@@ -87,6 +88,7 @@ namespace Chum.Rendering
             if (known != eye) Adopt(eye);
             float dt = Time.deltaTime; bool desktop = ChumGraphics.Desktop; var at = eye.transform.position; var from = at.ToNumerics(); Latest = world; Now = now; Eye = at;
             var view = new ViewCone(eye);
+            Warmup.Step(transform, at, eye.transform.forward);
 
             var fx = FxView.Current; if (fx != null) fx.Step(world, now, dt);
             foreach (var body in CreatureView.All) if (body.Animator is IMonsterAnimator m) CreatureLights.Add(look.Lights, body.Kind, body.transform.localScale.x, body.GetHashCode() & 1023, m, now);
@@ -102,10 +104,11 @@ namespace Chum.Rendering
             if (n > 0) Graphics.RenderMeshInstanced(new RenderParams(ChumMaterials.Get("Ocean")) { worldBounds = everywhere, receiveShadows = true }, sea.Mesh, 0, sectors, n);
             Graphics.RenderMesh(new RenderParams(ChumMaterials.Get("Sky")) { worldBounds = everywhere }, box.Mesh, 0, Matrix4x4.identity);
 
-            foam.Build(world, fx != null ? fx.Sim : silent ??= new FxSim(desktop), from); foamMesh.Upload(foam.Mesh, everywhere); foamMesh.Draw("Foam");
+            foam.Build(world, fx != null ? fx.Sim : silent ??= new FxSim(desktop), from); if (Warmup.Air) foamMesh.Prime(new MeshData(foam.Mesh.Positions.Length, foam.Mesh.Indices.Length, false, false, 1), "Foam", everywhere); foamMesh.Upload(foam.Mesh, everywhere); foamMesh.Draw("Foam");
             if (fx != null) fx.Draw(world, look, at);
-            if (at.y < OceanWaves.Height(at.x, at.z, now, world.Storm01)) { motes.Draw("Motes"); shafts.Draw("Shafts"); }
-            else if (world.Storm01 > 0.4f) rain.Draw("Rain");
+            bool wet = at.y < OceanWaves.Height(at.x, at.z, now, world.Storm01);
+            if (wet || Warmup.Air) { motes.Draw("Motes"); shafts.Draw("Shafts"); }
+            if (!wet && world.Storm01 > 0.4f || Warmup.Air) rain.Draw("Rain");
         }
 
         void Send()
@@ -189,15 +192,16 @@ namespace Chum.Rendering
         public void Destroy() { foreach (var m in maps) if (m != null) { m.Release(); UnityEngine.Object.Destroy(m); } if (raw != null) { raw.Release(); UnityEngine.Object.Destroy(raw); } todo.Release(); if (paint != null) UnityEngine.Object.Destroy(paint); }
     }
 
-    /// <summary>The island in tiles: built off the main thread, finer near the eye, solid within arm's reach of the player.</summary>
+    /// <summary>The island in tiles: built off the main thread, finer near the eye, solid within arm's reach of the player. Far away sixteen of them are one block.</summary>
     sealed class GroundView
     {
         const float SolidWithin = 40, SolidUntil = 64;
-        sealed class Tile { public IslandMesh.Chunk Chunk; public GameObject Go, Solid; public MeshFeed Feed, SolidMesh; public int Shown = -1; public bool SolidBusy; public Bounds Box; }
-        sealed class Job { public Tile Tile; public int Lod; public bool Solid; public Task<MeshData> Work; public Task Baking; }
+        sealed class Tile { public IslandMesh.Chunk Chunk; public GameObject Go, Solid; public MeshFeed Feed, SolidMesh; public int Shown = -1; public bool SolidBusy; public Bounds Box; public MeshRenderer Face; public Far Far; }
+        sealed class Far { public IslandMesh.Block Block; public GameObject Go; public MeshRenderer Face; public MeshFeed Feed; public readonly List<Tile> Tiles = new List<Tile>(); public Bounds Box; public bool One, Near; }
+        sealed class Job { public Far Far; public Tile Tile; public int Lod; public bool Solid; public Task<MeshData> Work; public Task Baking; }
 
         readonly Transform root; readonly bool desktop; readonly Task<(IslandMesh.Chunk[] chunks, ushort[] heights)> loading;
-        readonly Job[] jobs; Tile[] tiles; Texture2D heights;
+        readonly Job[] jobs; Tile[] tiles; Far[] fars; Texture2D heights;
         public bool Ready { get; private set; }
 
         public GroundView(Transform root, bool desktop)
@@ -220,48 +224,70 @@ namespace Chum.Rendering
             for (int i = 0; i < tiles.Length; i++)
             {
                 var c = chunks[i]; var t = tiles[i] = new Tile { Chunk = c, Box = new Bounds(c.Centre.ToUnity(), c.Extents.ToUnity() * 2) };
-                t.Go = new GameObject($"Ground {c.X} {c.Z}"); t.Go.transform.SetParent(root, false); t.Go.AddComponent<MeshFilter>(); var r = t.Go.AddComponent<MeshRenderer>(); r.sharedMaterial = ChumMaterials.Get("Terrain"); r.enabled = false;
-                r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                t.Go = Piece($"Ground {c.X} {c.Z}", out t.Face);
+            }
+            var blocks = IslandMesh.Blocks(chunks); fars = new Far[blocks.Length];
+            for (int i = 0; i < fars.Length; i++)
+            {
+                var b = blocks[i]; var f = fars[i] = new Far { Block = b, Box = new Bounds(b.Centre.ToUnity(), b.Extents.ToUnity() * 2) }; f.Go = Piece("Ground from afar " + i, out f.Face); f.Face.shadowCastingMode = ShadowCastingMode.Off;
+                foreach (var t in tiles) foreach (var c in b.Chunks) if (t.Chunk.X == c.X && t.Chunk.Z == c.Z) { t.Far = f; f.Tiles.Add(t); }
             }
         }
+
+        GameObject Piece(string name, out MeshRenderer face)
+        {
+            var g = new GameObject(name); g.transform.SetParent(root, false); g.AddComponent<MeshFilter>(); face = g.AddComponent<MeshRenderer>(); face.sharedMaterial = ChumMaterials.Get("Terrain"); face.enabled = false;
+            face.lightProbeUsage = LightProbeUsage.Off; face.reflectionProbeUsage = ReflectionProbeUsage.Off; return g;
+        }
+
+        static void Show(MeshRenderer face, bool on) { if (face.enabled != on) face.enabled = on; }
 
         public void Step(Vector3 eye, in ViewCone view)
         {
             if (tiles == null) { if (!loading.IsCompleted) return; Begin(); }
             for (int i = 0; i < jobs.Length; i++) if (jobs[i] != null && Finish(jobs[i])) jobs[i] = null;
 
-            var from = eye.ToNumerics(); Tile best = null; float bestScore = float.MaxValue; int bestLod = 0; bool bestSolid = false, near = true;
+            var from = eye.ToNumerics(); Tile best = null; Far bestFar = null; float bestScore = float.MaxValue, limit = IslandMesh.BlocksFrom(desktop); int bestLod = 0; bool bestSolid = false, near = true;
+            foreach (var f in fars)
+            {
+                float d = IslandMesh.Distance(f.Block, from); bool built = f.Feed != null, whole = true; foreach (var t in f.Tiles) whole &= t.Shown >= 0;
+                // Its tiles are made while it still stands in for them, so that nothing is missing when they take over.
+                f.Near = d < limit * 1.15f; f.One = built && (!whole || d > (f.One ? limit : limit * 1.05f)); Show(f.Face, f.One && f.Feed.Any && !IslandMesh.Lost(f.Block.MaxHeight, d, from));
+                if (built) continue;
+                near = false; if (Busy(f)) continue; float score = d + 45 + (view.Sees(f.Box.center, 80) ? 0 : 25); if (score < bestScore) { bestScore = score; bestFar = f; }
+            }
             foreach (var t in tiles)
             {
-                float d = IslandMesh.Distance(t.Chunk, from); bool solid = d < SolidWithin && t.Solid == null;
+                float d = IslandMesh.Distance(t.Chunk, from); bool solid = d < SolidWithin && t.Solid == null; Show(t.Face, !t.Far.One && t.Shown >= 0 && t.Feed.Any && !IslandMesh.Lost(t.Chunk.MaxHeight, d, from));
+                if (!t.Far.Near && t.Solid == null) continue;
                 if (t.Solid != null && !t.SolidBusy && d > SolidUntil) { UnityEngine.Object.Destroy(t.Solid); t.SolidMesh.Destroy(); t.Solid = null; t.SolidMesh = null; }
                 int lod = IslandMesh.LodFor(d, desktop); if (t.Shown >= 0 && (IslandMesh.LodFor(d * 0.93f, desktop) == t.Shown || IslandMesh.LodFor(d * 1.07f, desktop) == t.Shown)) lod = t.Shown;
                 if (d < 8 && t.Solid == null || d < 90 && t.Shown < 0) near = false;
                 if (!solid && lod == t.Shown || Busy(t)) continue;
                 // What is missing altogether comes before what is only too coarse; what one looks at before what is behind.
                 float score = d + (t.Shown < 0 ? 0 : 60) + (view.Sees(t.Box.center, 24) ? 0 : 25) - (solid ? 30 : 0);
-                if (score < bestScore) { bestScore = score; best = t; bestLod = solid ? 0 : lod; bestSolid = solid; }
+                if (score < bestScore) { bestScore = score; best = t; bestFar = null; bestLod = solid ? 0 : lod; bestSolid = solid; }
             }
-            if (near) Ready = true;
-            if (best == null) return;
+            Ready = near;
+            if (best == null && bestFar == null) return;
             for (int i = 0; i < jobs.Length; i++)
             {
                 if (jobs[i] != null) continue;
+                if (bestFar != null) { var block = bestFar.Block; jobs[i] = new Job { Far = bestFar, Work = Task.Run(() => IslandMesh.Build(WorldMap.Shared, block)) }; return; }
                 var chunk = best.Chunk; int detail = bestLod; if (bestSolid) best.SolidBusy = true;
                 jobs[i] = new Job { Tile = best, Lod = bestLod, Solid = bestSolid, Work = Task.Run(() => IslandMesh.Build(WorldMap.Shared, chunk, detail)) }; return;
             }
         }
 
         bool Busy(Tile t) { foreach (var j in jobs) if (j != null && j.Tile == t) return true; return false; }
+        bool Busy(Far f) { foreach (var j in jobs) if (j != null && j.Far == f) return true; return false; }
 
         bool Finish(Job j)
         {
             if (!j.Work.IsCompleted) return false;
+            if (j.Far != null) { var f = j.Far; f.Feed = new MeshFeed(f.Go.name, j.Work.Result, f.Box); f.Go.GetComponent<MeshFilter>().sharedMesh = f.Feed.Mesh; return true; }
             var t = j.Tile;
-            if (!j.Solid)
-            {
-                t.Feed ??= new MeshFeed(t.Go.name, false); t.Feed.Upload(j.Work.Result, t.Box); t.Go.GetComponent<MeshFilter>().sharedMesh = t.Feed.Mesh; t.Go.GetComponent<MeshRenderer>().enabled = t.Feed.Any; t.Shown = j.Lod; return true;
-            }
+            if (!j.Solid) { t.Feed ??= new MeshFeed(t.Go.name, false); t.Feed.Upload(j.Work.Result, t.Box); t.Go.GetComponent<MeshFilter>().sharedMesh = t.Feed.Mesh; t.Shown = j.Lod; return true; }
             if (j.Baking == null)
             {
                 // Cooking takes milliseconds, so it happens over there; the collider then finds it done.
@@ -273,7 +299,7 @@ namespace Chum.Rendering
             t.Solid = new GameObject("Solid") { layer = Layers.Locomotion }; t.Solid.transform.SetParent(t.Go.transform, false); t.Solid.AddComponent<MeshCollider>().sharedMesh = t.SolidMesh.Mesh; t.SolidBusy = false; return true;
         }
 
-        public void Destroy() { if (tiles != null) foreach (var t in tiles) { t.Feed?.Destroy(); t.SolidMesh?.Destroy(); } if (heights != null) UnityEngine.Object.Destroy(heights); }
+        public void Destroy() { if (tiles != null) foreach (var t in tiles) { t.Feed?.Destroy(); t.SolidMesh?.Destroy(); } if (fars != null) foreach (var f in fars) f.Feed?.Destroy(); if (heights != null) UnityEngine.Object.Destroy(heights); }
     }
 
     /// <summary>Palms, rocks, ferns, wrecks, coral: one draw call per model and level of detail. Solid things get their collider when the player comes near.</summary>

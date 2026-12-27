@@ -45,9 +45,9 @@ namespace Concentus.Silk.Structs
         /// Buffer for quantized output signal
         /// </summary>
         internal readonly short[] xq = new short[2 * SilkConstants.MAX_FRAME_LENGTH]; //opt: make these arrays variable-sized since construction cost is significant here
-        internal readonly int[] sLTP_shp_Q14 = new int[2 * SilkConstants.MAX_FRAME_LENGTH];
-        internal readonly int[] sLPC_Q14 = new int[SilkConstants.MAX_SUB_FRAME_LENGTH + SilkConstants.NSQ_LPC_BUF_LENGTH];
-        internal readonly int[] sAR2_Q14 = new int[SilkConstants.MAX_SHAPE_LPC_ORDER];
+        internal readonly int[] sLTP_shp_Q14 = Concentus.Common.Scratch.Ints(2 * SilkConstants.MAX_FRAME_LENGTH);
+        internal readonly int[] sLPC_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_SUB_FRAME_LENGTH + SilkConstants.NSQ_LPC_BUF_LENGTH);
+        internal readonly int[] sAR2_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_SHAPE_LPC_ORDER);
         internal int sLF_AR_shp_Q14 = 0;
         internal int lagPrev = 0;
         internal int sLTP_buf_idx = 0;
@@ -89,12 +89,12 @@ namespace Concentus.Silk.Structs
 
         private class NSQ_del_dec_struct
         {
-            internal readonly int[] sLPC_Q14 = new int[SilkConstants.MAX_SUB_FRAME_LENGTH + SilkConstants.NSQ_LPC_BUF_LENGTH];
-            internal readonly int[] RandState = new int[SilkConstants.DECISION_DELAY];
-            internal readonly int[] Q_Q10 = new int[SilkConstants.DECISION_DELAY];
-            internal readonly int[] Xq_Q14 = new int[SilkConstants.DECISION_DELAY];
-            internal readonly int[] Pred_Q15 = new int[SilkConstants.DECISION_DELAY];
-            internal readonly int[] Shape_Q14 = new int[SilkConstants.DECISION_DELAY];
+            internal readonly int[] sLPC_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_SUB_FRAME_LENGTH + SilkConstants.NSQ_LPC_BUF_LENGTH);
+            internal readonly int[] RandState = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
+            internal readonly int[] Q_Q10 = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
+            internal readonly int[] Xq_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
+            internal readonly int[] Pred_Q15 = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
+            internal readonly int[] Shape_Q14 = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
             internal int[] sAR2_Q14;
             internal int LF_AR_Q14 = 0;
             internal int Seed = 0;
@@ -103,7 +103,7 @@ namespace Concentus.Silk.Structs
 
             internal NSQ_del_dec_struct(int shapingOrder)
             {
-                sAR2_Q14 = new int[shapingOrder];
+                sAR2_Q14 = Concentus.Common.Scratch.Ints(shapingOrder);
             }
 
             internal void PartialCopyFrom(NSQ_del_dec_struct other, int q14Offset)
@@ -193,9 +193,9 @@ namespace Concentus.Silk.Structs
                 LSF_interpolation_flag = 1;
             }
 
-            sLTP_Q15 = new int[psEncC.ltp_mem_length + psEncC.frame_length];
-            sLTP = new short[psEncC.ltp_mem_length + psEncC.frame_length];
-            x_sc_Q10 = new int[psEncC.subfr_length];
+            sLTP_Q15 = Concentus.Common.Scratch.Ints(psEncC.ltp_mem_length + psEncC.frame_length);
+            sLTP = Concentus.Common.Scratch.Shorts(psEncC.ltp_mem_length + psEncC.frame_length);
+            x_sc_Q10 = Concentus.Common.Scratch.Ints(psEncC.subfr_length);
             /* Set up pointers to start of sub frame */
             this.sLTP_shp_buf_idx = psEncC.ltp_mem_length;
             this.sLTP_buf_idx = psEncC.ltp_mem_length;
@@ -665,10 +665,10 @@ namespace Concentus.Silk.Structs
                 LSF_interpolation_flag = 1;
             }
 
-            sLTP_Q15 = new int[psEncC.ltp_mem_length + psEncC.frame_length];
-            sLTP = new short[psEncC.ltp_mem_length + psEncC.frame_length];
-            x_sc_Q10 = new int[psEncC.subfr_length];
-            delayedGain_Q10 = new int[SilkConstants.DECISION_DELAY];
+            sLTP_Q15 = Concentus.Common.Scratch.Ints(psEncC.ltp_mem_length + psEncC.frame_length);
+            sLTP = Concentus.Common.Scratch.Shorts(psEncC.ltp_mem_length + psEncC.frame_length);
+            x_sc_Q10 = Concentus.Common.Scratch.Ints(psEncC.subfr_length);
+            delayedGain_Q10 = Concentus.Common.Scratch.Ints(SilkConstants.DECISION_DELAY);
 
             /* Set up pointers to start of sub frame */
             pxq = psEncC.ltp_mem_length;

@@ -80,7 +80,7 @@ namespace Chum.Presentation
         public static float FitCap(UiFontAtlas atlas, UiFont font, float cap, float minCap, string text, float maxWidth)
         {
             float w = Width(atlas, font, cap, text);
-            return w <= maxWidth || w <= 0 ? cap : Math.Max(minCap, cap * maxWidth / w);
+            return w <= maxWidth || w <= 0 ? cap : Math.Max(minCap, cap * maxWidth / w * 0.998f); // exactly as wide as the room is a hair too wide for whoever cuts it
         }
 
         internal static char DotsChar => Ellipsis;

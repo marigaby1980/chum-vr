@@ -42,7 +42,7 @@ namespace Chum.Game
             paper.mainTexture = picture;
             var devices = Devices != null ? Devices() : headset ? new XrControls() : (IControls)new DesktopControls();
             Game = GameLoop.Create(transform, devices, Entrance != null ? Entrance() : new Doors(), new UiFontAtlas(metrics.bytes), paper, Path.Combine(Folder, "player.txt"));
-            if (headset) FrameGuard.Create(transform);
+            Game.Boards.View.Version = Application.version; if (headset) FrameGuard.Create(transform, Game.Boards.View);
         }
 
         // A sentence in front of the eyes, made of nothing but a font, for the day when everything else is missing.

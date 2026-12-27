@@ -15,11 +15,15 @@ namespace Chum.Rendering
         {
             if (string.IsNullOrEmpty(name)) return null;
             if (prefabs.TryGetValue(name, out var p) && (p != null || ReferenceEquals(p, null))) return p;
+            if (Warmup.Done) Warmup.Late.Add(name);
             p = Resources.Load<GameObject>("Chum/Models/" + name);
             if (p == null) { p = null; Debug.LogWarning("Model " + name + " is missing from Resources/Chum/Models."); }
             else if (p.TryGetComponent(out ModelInfo info)) Dress(info);
             return prefabs[name] = p;
         }
+
+        /// <summary>A model that was loaded on the side.</summary>
+        internal static void Keep(string name, GameObject p) { if (prefabs.TryGetValue(name, out var have) && have != null) return; if (p.TryGetComponent(out ModelInfo info)) Dress(info); prefabs[name] = p; }
 
         static void Dress(ModelInfo info)
         {

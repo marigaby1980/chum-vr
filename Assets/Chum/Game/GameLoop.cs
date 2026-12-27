@@ -19,7 +19,7 @@ namespace Chum.Game
     public sealed class GameLoop : MonoBehaviour
     {
         IControls controls; readonly ControlFrame frame = new ControlFrame(); string settingsFile; int settingsSeen = -1;
-        Play play; Boards boards; Hands hands; SessionDesk desk; Rig rig; Views views; GoreStage gore; FxView fx; WorldView world; VisorView visor; Ambience ambience; VoiceHub voices; MicCapture mic; BoardSurface[] faces;
+        Play play; Boards boards; Hands hands; SessionDesk desk; FirstSteps steps; float slow = 1 / 72f; Rig rig; Views views; GoreStage gore; FxView fx; WorldView world; VisorView visor; Ambience ambience; VoiceHub voices; MicCapture mic; BoardSurface[] faces;
         readonly DesktopBody desktop = new DesktopBody(); readonly SwimModel swim = new SwimModel(); readonly TurnControl turning = new TurnControl(); readonly Blinkers blinkers = new Blinkers(); readonly WaveField waves = new WaveField(); readonly BodyPose body = new BodyPose();
         IClientSession heard; bool joined, landed, headUnder; float landBy; int raft, carriedBy; Num.Vector3 onRaft; float raftYaw, turned, fade = 1, fadeTo = 1, diedAt = -1, lasted, outBack; DeathCause cause; uint poseSeq; readonly bool[] touching = new bool[2], handWet = new bool[2]; readonly Num.Vector3[] palmBefore = new Num.Vector3[2], palmLocal = new Num.Vector3[2];
         Num.Vector3 boardAt; float boardHeading;
@@ -35,7 +35,7 @@ namespace Chum.Game
         {
             controls = devices; settingsFile = file; var settings = PlayerSettings.Fresh(Environment.TickCount);
             try { if (File.Exists(file)) PlayerSettings.Read(File.ReadAllText(file), settings); } catch (Exception e) { Debug.LogWarning("Your settings could not be read, so the usual ones are used. " + e.Message); }
-            play = new Play(settings); boards = new Boards(play, atlas); hands = new Hands(play, boards); boards.View.Headset = controls.Headset;
+            play = new Play(settings); steps = new FirstSteps(settings); play.Cards.Step = steps.Card; boards = new Boards(play, atlas); hands = new Hands(play, boards); boards.View.Headset = controls.Headset;
             rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform); gore = new GoreStage(transform, (m, at) => views.OnBody(m, at));
             var ui = new UiMeshBuilder(atlas); views = new Views(transform, play, boards, hands, fx, ui, paper);
             faces = new BoardSurface[boards.All.Length]; for (int i = 0; i < faces.Length; i++) faces[i] = BoardSurface.Create(transform, boards.All[i], ui, paper);
@@ -53,7 +53,7 @@ namespace Chum.Game
 
         // ------------------------------------------------------------------ settings and sessions
 
-        void Asked(SessionRequest r) { if (r.Ask == SessionAsk.Settings) { Apply(); Save(); } desk.Ask(r); }
+        void Asked(SessionRequest r) { if (r.Ask == SessionAsk.Mute) { byte who = (byte)r.Index; voices.SetMuted(who, !voices.IsMuted(who)); return; } if (r.Ask == SessionAsk.Settings) { Apply(); Save(); } desk.Ask(r); }
 
         void Apply()
         {
@@ -93,12 +93,7 @@ namespace Chum.Game
         }
 
         // Ground and scenery are built on worker threads. Until they stand it is dark and nobody can fall; if they never come, better a bare beach than the dark.
-        void Land()
-        {
-            landed = true; fadeTo = 0; if (play.Settings.Welcomed) return;
-            play.Settings.Welcomed = true; Save();
-            foreach (var card in Card.FirstSteps(controls.Headset)) play.Tell(card);
-        }
+        void Land() { landed = true; fadeTo = 0; }
 
         static float HeadingTo(Num.Vector3 from, Num.Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);
 
@@ -201,15 +196,23 @@ namespace Chum.Game
                 play.Carried.Refresh(play.Session.Inventory, play.Session.LastProcessedCommand, play.World, play.Time);
                 if (!controls.Headset) desktop.Pose(body, frame.Keys, play, boards, hands);
                 hands.Step(body); if (joined) { pose = Pose(); if (play.Alive) play.Session.SetLocalPose(pose); }
-                Slaps();
+                Slaps(); Lessons();
             }
-            play.Cards.Tick(play.Time); boards.Step(body); Crew(); foreach (var f in faces) f.Show();
+            else steps.Card.Show = false;
+            play.Cards.Tick(play.Time); boards.Step(body); Crew(); if (play.Live) BoardSurface.Hour = play.World.Hour; foreach (var f in faces) f.Show();
             if (!play.Live) { Finish(dt, 0); return; }
             double now = play.Session.RenderTime; views.Step(body, pose, now, dt); gore.Step(play.World, now, dt, play.Settings.Gore, rig.View.position, world, visor); world.Render(play.World, now, rig.Eye);
             SoundBank.ListenerUnderwater = body.HeadUnder; ambience.Tick(play.World, play.Me, rig.View, now); mic.TalkHeld = controls.Headset ? frame.Hands[0].StickClick : frame.Keys.Talk; voices.Tick(play.Session, rig.View, body.HeadUnder);
             float danger = play.Alive ? play.Me.HuntMeter : 0, beat = ambience.HeartBeat; visor.SetDanger(danger, beat); if (danger > 0.35f && beat > 0.5f) play.Rumble.Hum(2, beat * danger * 0.45f);
             play.World.Rafts.TryGetValue(raft, out var on); bool held = hands.Left.Hanging || hands.Right.Hanging || (controls.Headset && (rig.Walker.IsHandTouching(true) || rig.Walker.IsHandTouching(false)));
             Finish(dt, blinkers.Step(controls.Headset ? play.Settings.Vignette : 0, on != null ? on.Velocity.Length() : 0, (body.Velocity - (on != null ? on.Velocity : default)).Length(), held, turned, diedAt >= 0 && outBack < 1 || play.Me.GrabbedBy != 0, dt));
+        }
+
+        // The first steps wait for calm: they are gone while something hunts, holds or eats you, and come back where they were.
+        void Lessons()
+        {
+            var f = new LessonFacts { Time = play.Time, Alive = play.Alive && landed && diedAt < 0 && fade < 0.3f, Busy = play.Me.GrabbedBy != 0 || WristWatch.Hunted(play.Me), Head = body.Head, OnFoot = !body.Wet && body.Raft == 0, Raft = body.Raft, Inv = play.Inv, PackOpen = boards.PackOpen, GhostGood = hands.Ghost.Good, WithFriends = !boards.View.Solo, Online = boards.View.OnlineReady, Headset = controls.Headset };
+            if (steps.Step(f)) Save(); if (steps.Ticked) { play.SoundHere("learn_recipe", 0.5f); play.Buzz(2, 0.45f, 0.09f); }
         }
 
         void Finish(float dt, float blinker)
@@ -265,8 +268,8 @@ namespace Chum.Game
 
         void Crew()
         {
-            var v = boards.View; v.MicLevel = mic.Loudness; v.MicTrouble = mic.State == MicState.NoPermission ? "Microphone not allowed" : mic.State == MicState.NoDevice ? "No microphone found" : ""; v.Crew.Clear(); if (!play.Live) return;
-            foreach (var kv in play.World.Players) v.Crew.Add(new SessionView.Row { Id = kv.Key, Name = kv.Value.Name, Fur = kv.Value.FurColor, Loudness = kv.Key == play.Me.Id ? mic.Loudness : voices.Loudness(kv.Key), Muted = voices.IsMuted(kv.Key) });
+            var v = boards.View; v.MicLevel = mic.Loudness; v.MicTrouble = mic.State == MicState.NoPermission ? "Microphone not allowed" : mic.State == MicState.NoDevice ? "No microphone found" : ""; v.Crew.Clear(); float real = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.5f); slow += (real - slow) * Mathf.Min(1, real * 1.5f); v.Fps = 1 / slow; if (!play.Live) return;
+            foreach (var kv in play.World.Players) v.Crew.Add(new SessionView.Row { Id = kv.Key, Name = kv.Value.Name, Fur = kv.Value.FurColor, Loudness = kv.Key == play.Me.Id ? mic.Loudness : voices.Loudness(kv.Key), Muted = voices.IsMuted(kv.Key), Mine = kv.Key == play.Me.Id });
         }
 
         // ------------------------------------------------------------------ things that happened
@@ -283,6 +286,7 @@ namespace Chum.Game
                 case Core.EventType.NodeHit: { var kind = WorldGen.Nodes[e.A].Kind; fx.Play(kind == NodeKind.Boulder || kind == NodeKind.StonePile || kind == NodeKind.ObsidianVein || kind == NodeKind.ScrapHeap ? FxKind.StoneChips : kind == NodeKind.FiberBush || kind == NodeKind.GrapeBush ? FxKind.Leaves : FxKind.WoodChips, at, Vector3.up); break; }
                 case Core.EventType.CellHit: fx.Play(FxKind.WoodChips, at, Vector3.up); if (e.A == raft) play.Buzz(2, 0.5f, 0.12f); break;
                 case Core.EventType.CellDestroyed: case Core.EventType.StructureDestroyed: fx.Play(FxKind.WoodChips, at, Vector3.up, 2.5f); break;
+                case Core.EventType.CellPlaced: if (e.C == (int)CellKind.LogFloat && far < 7 && (play.Inv.Hands[0].Id == ItemId.BuildersHammer || play.Inv.Hands[1].Id == ItemId.BuildersHammer)) { if (steps.Built()) Save(); } break;
                 case Core.EventType.StructurePlaced: if (w.Structures.TryGetValue(e.A, out var s)) fx.Play(FxKind.SandPuff, w.WorldPosition(s).ToUnity(), Vector3.up); break;
                 case Core.EventType.Explosion: fx.Play(e.C == 1 ? FxKind.ExplosionUnderwater : FxKind.Explosion, at, Vector3.up, Mathf.Max(0.5f, e.F / 4)); if (far < 25) play.Buzz(2, 1 - far / 30, 0.35f); break;
                 case Core.EventType.TetherSnapped: fx.Play(FxKind.Sparks, at, Vector3.up, 0.5f); if (far < 3) play.Buzz(2, 0.8f, 0.1f); break;
@@ -291,8 +295,8 @@ namespace Chum.Game
                 case Core.EventType.PlayerDied: if (e.A == me) Die((DeathCause)e.C, e.F); break;
                 case Core.EventType.Swallowed: if (e.A == me) fade = fadeTo = 1; break;
                 case Core.EventType.PlayerRespawned: if (e.A == me) Wake(e.P); break;
-                case Core.EventType.CraftFinished: if (e.Audience == Audience.Only) { var r = RecipeTable.Get((ushort)e.A); if (r != null) { play.Tell(Card.Made(r)); boards.Craft.Celebrate((ushort)e.A, play.Time); play.Buzz(2, 0.5f, 0.08f); fx.Play(FxKind.CraftPuff, ((body.Palm[0] + body.Palm[1]) / 2).ToUnity(), Vector3.up); } } break;
-                case Core.EventType.RecipeLearned: { var r = RecipeTable.Get((ushort)e.A); if (r != null) play.Tell(Card.Learned(r)); break; }
+                case Core.EventType.CraftFinished: if (e.Audience == Audience.Only) { var r = RecipeTable.Get((ushort)e.A); if (r != null) { if (!steps.Teaches(r.Output)) play.Tell(Card.Made(r)); boards.Craft.Celebrate((ushort)e.A, play.Time); play.Buzz(2, 0.5f, 0.08f); fx.Play(FxKind.CraftPuff, ((body.Palm[0] + body.Palm[1]) / 2).ToUnity(), Vector3.up); } } break;
+                case Core.EventType.RecipeLearned: { var r = RecipeTable.Get((ushort)e.A); if (r != null && !steps.On) play.Tell(Card.Learned(r)); break; } // ten of these in the first minute would bury the first steps; the craft page has them all
                 case Core.EventType.CommandRejected: Rejected((CommandType)e.A, (RejectReason)e.B); break;
                 case Core.EventType.BeaconLit: play.Tell(Card.Note("The beacon burns", "Every ship for a hundred miles can see it. You did it.", "icon_conch", 15, 0)); break;
                 case Core.EventType.ServerNotice: play.Tell(Card.Note("Word goes round", e.Text ?? "")); break;

@@ -55,10 +55,10 @@ namespace Concentus.Silk
             int x_buf, x_buf_ptr;
             short[] Wsig;
             int Wsig_ptr;
-            int[] auto_corr = new int[SilkConstants.MAX_FIND_PITCH_LPC_ORDER + 1];
-            short[] rc_Q15 = new short[SilkConstants.MAX_FIND_PITCH_LPC_ORDER];
-            int[] A_Q24 = new int[SilkConstants.MAX_FIND_PITCH_LPC_ORDER];
-            short[] A_Q12 = new short[SilkConstants.MAX_FIND_PITCH_LPC_ORDER];
+            int[] auto_corr = Concentus.Common.Scratch.Ints(SilkConstants.MAX_FIND_PITCH_LPC_ORDER + 1);
+            short[] rc_Q15 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_FIND_PITCH_LPC_ORDER);
+            int[] A_Q24 = Concentus.Common.Scratch.Ints(SilkConstants.MAX_FIND_PITCH_LPC_ORDER);
+            short[] A_Q12 = Concentus.Common.Scratch.Shorts(SilkConstants.MAX_FIND_PITCH_LPC_ORDER);
 
 
             /******************************************/
@@ -77,7 +77,7 @@ namespace Concentus.Silk
 
             /* Calculate windowed signal */
 
-            Wsig = new short[psEnc.pitch_LPC_win_length];
+            Wsig = Concentus.Common.Scratch.Shorts(psEnc.pitch_LPC_win_length);
 
             /* First LA_LTP samples */
             x_buf_ptr = x_buf + buf_len - psEnc.pitch_LPC_win_length;

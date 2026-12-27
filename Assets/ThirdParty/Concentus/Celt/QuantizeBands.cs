@@ -203,8 +203,8 @@ namespace Concentus.Celt
             }
             enc_start_state.Assign(enc);
 
-            oldEBands_intra = Arrays.InitTwoDimensionalArray<int>(C, m.nbEBands);
-            error_intra = Arrays.InitTwoDimensionalArray<int>(C, m.nbEBands);
+            oldEBands_intra = Concentus.Common.Scratch.Ints(C, m.nbEBands);
+            error_intra = Concentus.Common.Scratch.Ints(C, m.nbEBands);
             Arrays.MemCopy(oldEBands[0], 0, oldEBands_intra[0], 0, m.nbEBands);
             if (C == 2)
                 Arrays.MemCopy(oldEBands[1], 0, oldEBands_intra[1], 0, m.nbEBands);
@@ -237,7 +237,7 @@ namespace Concentus.Celt
 
                 if (save_bytes != 0)
                 {
-                    intra_bits = new byte[(int)save_bytes];
+                    intra_bits = Concentus.Common.Scratch.Bytes((int)save_bytes);
                     /* Copy bits from intra bit-stream */
                     encodedData.Slice(intra_buf, (int)save_bytes).CopyTo(intra_bits);
                 }

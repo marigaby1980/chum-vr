@@ -174,7 +174,7 @@ namespace Concentus.Celt
             int tf_max;
             int len2;
             tf_chan = 0;
-            tmp = new int[len];
+            tmp = Concentus.Common.Scratch.Ints(len);
 
             len2 = len / 2;
             for (c = 0; c < C; c++)
@@ -284,7 +284,7 @@ namespace Concentus.Celt
         {
             int i, c;
             int mean_diff = 0;
-            int[] spread_old = new int[26];
+            int[] spread_old = Concentus.Common.Scratch.Ints(26);
             /* Apply an aggressive (-6 dB/Bark) spreading function to the old frame to
                avoid false detection caused by irrelevant bands */
             if (C == 1)
@@ -878,8 +878,8 @@ namespace Concentus.Celt
             int i, c;
             int tot_boost = 0;
             int maxDepth;
-            int[][] follower = Arrays.InitTwoDimensionalArray<int>(2, nbEBands);
-            int[] noise_floor = new int[C * nbEBands]; // opt: partitioned array
+            int[][] follower = Concentus.Common.Scratch.Ints(2, nbEBands);
+            int[] noise_floor = Concentus.Common.Scratch.Ints(C * nbEBands); // opt: partitioned array
 
             Arrays.MemSetInt(offsets, 0, nbEBands);
             /* Dynamic allocation code */
@@ -1022,7 +1022,7 @@ namespace Concentus.Celt
                 return;
             }
 
-            int[] scratch = new int[N];
+            int[] scratch = Concentus.Common.Scratch.Ints(N);
             coef0 = coef[0];
             Nd = N / downsample;
             c = 0; do
@@ -1135,7 +1135,7 @@ namespace Concentus.Celt
             overlap = mode.overlap;
             nbEBands = mode.nbEBands;
             N = mode.shortMdctSize << LM;
-            freq = new int[N]; /*< Interleaved signal MDCTs */
+            freq = Concentus.Common.Scratch.Ints(N); /*< Interleaved signal MDCTs */
             M = 1 << LM;
 
             if (isTransient != 0)

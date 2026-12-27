@@ -11,7 +11,7 @@ namespace Chum.Game
     /// <summary>Draws one board: its list as a single mesh with a single material, and small models for the things in its pockets.</summary>
     public sealed class BoardSurface : MonoBehaviour
     {
-        struct Piece { public string Name; public Transform At, Model; }
+        struct Piece { public string Name; public Transform At, Model; public int Lamp; public ItemId Lit; }
         static readonly VertexAttributeDescriptor[] layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
@@ -20,6 +20,18 @@ namespace Chum.Game
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public Board Board; UiMeshBuilder builder; readonly UiMeshData data = new UiMeshData(); Mesh mesh; MeshRenderer face; int shown = -1; readonly List<Piece> pieces = new List<Piece>();
+
+        /// <summary>The time of day, for the lamp over the things on the boards.</summary>
+        public static float Hour = 12;
+        static readonly int tint = Shader.PropertyToID("_Tint"), glow = Shader.PropertyToID("_Glow"); static MaterialPropertyBlock block;
+
+        // Steps of a sixth are fine enough; the lamp follows the sun, and that is slow.
+        void Light(ref Piece p, ItemId item)
+        {
+            int step = Mathf.RoundToInt(BoardLamp.Strength(Board.Rotation, Hour) * 6); if (p.Lamp == step && p.Lit == item) return; p.Lamp = step; p.Lit = item;
+            block ??= new MaterialPropertyBlock(); var t = BoardLamp.Tint(item, step / 6f); block.SetVector(tint, new Vector4(t.X, t.Y, t.Z, 1)); block.SetVector(glow, new Vector4(0, 0, 0, BoardLamp.Awake(item)));
+            foreach (var r in p.Model.GetComponentsInChildren<MeshRenderer>(true)) r.SetPropertyBlock(block);
+        }
 
         public static BoardSurface Create(Transform parent, Board board, UiMeshBuilder builder, Material material)
         {
@@ -63,7 +75,7 @@ namespace Chum.Game
                     var frame = new GameObject("Piece") { layer = Layers.Board }; frame.transform.SetParent(transform, false); pieces[n] = p = new Piece { Name = name, At = frame.transform, Model = Look.Spawn(name, frame.transform, Layers.Board).transform };
                     p.Model.localPosition = Vector3.zero; p.Model.localScale = Vector3.one;
                 }
-                n++; if (!p.At.gameObject.activeSelf) p.At.gameObject.SetActive(true);
+                Light(ref p, e.Item); pieces[n] = p; n++; if (!p.At.gameObject.activeSelf) p.At.gameObject.SetActive(true);
                 // ItemFit turns the model and then presses it flat; a transform does it the other way round, so the frame presses and the model in it turns.
                 var box = Look.Size(name, p.Model.gameObject); var m = ItemFit.OnBoard(e, box.min.ToNumerics(), box.max.ToNumerics());
                 var x = new Vector3(m.M11, m.M21, m.M31); var y = new Vector3(m.M12, m.M22, m.M32); var z = new Vector3(m.M13, m.M23, m.M33); float sx = x.magnitude, sy = y.magnitude, sz = z.magnitude;

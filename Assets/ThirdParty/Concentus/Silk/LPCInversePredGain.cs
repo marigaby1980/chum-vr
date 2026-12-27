@@ -126,7 +126,7 @@ namespace Concentus.Silk
         )
         {
             int k;
-            int[][] Atmp_QA = Arrays.InitTwoDimensionalArray<int>(2, SilkConstants.SILK_MAX_ORDER_LPC);
+            int[][] Atmp_QA = Concentus.Common.Scratch.Ints(2, SilkConstants.SILK_MAX_ORDER_LPC);
             int[] Anew_QA;
             int DC_resp = 0;
 
@@ -152,7 +152,7 @@ namespace Concentus.Silk
         )
         {
             int k;
-            int[][] Atmp_QA = Arrays.InitTwoDimensionalArray<int>(2, SilkConstants.SILK_MAX_ORDER_LPC);
+            int[][] Atmp_QA = Concentus.Common.Scratch.Ints(2, SilkConstants.SILK_MAX_ORDER_LPC);
             int[] Anew_QA;
 
             Anew_QA = Atmp_QA[order & 1];

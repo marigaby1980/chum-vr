@@ -231,7 +231,8 @@ namespace Chum.Core
                 Ground("camp_shelter", -10, -76.5, Math.Atan2(6.5, -3.0), 1, PropCollider.Mesh, 200, 0.4f);
                 Ground("camp_crate", -13.2, -79.6, 0.5, 1, PropCollider.Box, 90); Ground("camp_crate", -12.3, -80.8, 1.9, 0.9, PropCollider.Box, 90); Ground("camp_crate", 6.6, -81.4, 2.6, 1, PropCollider.Box, 90);
                 Ground("camp_barrel", -7.2, -74.4, 0.2, 1, PropCollider.Box, 90); Ground("camp_barrel", 7.6, -82.5, 1.1, 1, PropCollider.Box, 90); Ground("camp_barrel", 5.9, -80.2, 4.1, 0.95, PropCollider.Box, 90);
-                Ground("camp_torch", 5.9, -85.2, 0, 1, PropCollider.Capsule, 120, 0); Ground("camp_torch", -7.0, -79.0, 1, 1, PropCollider.Capsule, 120, 0); Ground("camp_torch", -0.6, -76.4, 2, 1, PropCollider.Capsule, 120, 0);
+                // One torch to each side of the board (they burn at night, see CampTorches), one by the fire.
+                Ground("camp_torch", 4.8, -84.7, 0, 1, PropCollider.Capsule, 120, 0); Ground("camp_torch", 1.1, -82.6, 1, 1, PropCollider.Capsule, 120, 0); Ground("camp_torch", -0.6, -76.4, 2, 1, PropCollider.Capsule, 120, 0);
                 // Driftwood benches round the cold fire.
                 Ground("driftwood_log", -5.9, -81.3, 0.75, 0.75, PropCollider.Mesh, 120); Ground("driftwood_log", -2.4, -76.9, 1.75, 0.8, PropCollider.Mesh, 120); Ground("driftwood_log", -0.9, -80.3, 3.0, 0.7, PropCollider.Mesh, 120);
             }
@@ -269,9 +270,11 @@ namespace Chum.Core
                     if (top < 4.5) continue;
                     double gx = Evaluate(x + 2, z, out _) - Evaluate(x - 2, z, out _), gz = Evaluate(x, z + 2, out _) - Evaluate(x, z - 2, out _);
                     double yaw = Math.Atan2(-gx, -gz) + Between(-0.16, 0.16), scale = Between(0.95, 1.25);
-                    string model = cliffs[(i * 7 + (i >> 2)) % 3];
-                    Prop(model, x - cx * 0.6, -1.6 + Between(-0.5, 0.3), z - cz * 0.6, Yaw(yaw), scale, PropCollider.Mesh, 450);
-                    if (top > 9 && i % 3 != 1) Prop(cliffs[(i * 5 + 1) % 3], x - cx * 3.6, top - 6.6 + Between(-0.6, 0.2), z - cz * 3.6, Yaw(yaw + Between(-0.35, 0.35)), scale * 0.72, PropCollider.Mesh, 450);
+                    // From the land side a module is a black block with a flat top: none may stand higher than the ground it holds up.
+                    string model = cliffs[(i * 7 + (i >> 2)) % 3], upper = cliffs[(i * 5 + 1) % 3];
+                    double Tall(string m) => m == "cliff_a" ? 9.4 : m == "cliff_b" ? 10.2 : 8.1;
+                    Prop(model, x - cx * 0.6, Math.Min(-1.6 + Between(-0.5, 0.3), top + 0.3 - Tall(model) * scale), z - cz * 0.6, Yaw(yaw), scale, PropCollider.Mesh, 450);
+                    if (top > 9 && i % 3 != 1) Prop(upper, x - cx * 3.6, Math.Min(top - 6.6 + Between(-0.6, 0.2), top + 0.4 - Tall(upper) * scale * 0.72), z - cz * 3.6, Yaw(yaw + Between(-0.35, 0.35)), scale * 0.72, PropCollider.Mesh, 450);
                     // Low shelves at the foot: the only way out for whoever falls off.
                     if (i % 4 == 2) { double sx = x + cx * 3.2, sz = z + cz * 3.2; Prop("rock_flat", sx, 0.05, sz, Yaw(Turn), Between(1.3, 1.8), PropCollider.Mesh, 300); }
                     if (top > 8 && i % 2 == 0) Prop("vine_a", x - cx * 4.5, top - 0.2, z - cz * 4.5, Yaw(yaw), Between(0.9, 1.4), PropCollider.None, 80);
