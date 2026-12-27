@@ -21,6 +21,7 @@ namespace Chum.Game
         IControls controls; readonly ControlFrame frame = new ControlFrame(); string settingsFile; int settingsSeen = -1;
         Play play; Boards boards; Hands hands; SessionDesk desk; FirstSteps steps; float slow = 1 / 72f; Rig rig; Views views; GoreStage gore; FxView fx; WorldView world; VisorView visor; Ambience ambience; VoiceHub voices; MicCapture mic; BoardSurface[] faces;
         readonly DesktopBody desktop = new DesktopBody(); readonly SwimModel swim = new SwimModel(); readonly TurnControl turning = new TurnControl(); readonly Blinkers blinkers = new Blinkers(); readonly WaveField waves = new WaveField(); readonly BodyPose body = new BodyPose();
+        readonly PaceBook pace = new PaceBook(); readonly Board dark = new Board(BoardId.Card); DarkCard darkCard = new DarkCard(); BoardSurface darkFace; float darkFor, darkHeading;
         IClientSession heard; bool joined, landed, headUnder; float landBy; int raft, carriedBy; Num.Vector3 onRaft; float raftYaw, turned, fade = 1, fadeTo = 1, diedAt = -1, lasted, outBack; DeathCause cause; uint poseSeq; readonly bool[] touching = new bool[2], handWet = new bool[2]; readonly Num.Vector3[] palmBefore = new Num.Vector3[2], palmLocal = new Num.Vector3[2];
         Num.Vector3 boardAt; float boardHeading;
 
@@ -39,6 +40,7 @@ namespace Chum.Game
             rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform); gore = new GoreStage(transform, (m, at) => views.OnBody(m, at));
             var ui = new UiMeshBuilder(atlas); views = new Views(transform, play, boards, hands, fx, ui, paper);
             faces = new BoardSurface[boards.All.Length]; for (int i = 0; i < faces.Length; i++) faces[i] = BoardSurface.Create(transform, boards.All[i], ui, paper);
+            darkFace = BoardSurface.Create(transform, dark, ui, new Material(paper) { name = "Ui in the dark", renderQueue = 4100 }); // after the darkness, which is an overlay
             // The session board is nailed to the mast of the wreck, tilted back a little like a lectern.
             foreach (var p in WorldGen.Props) if (p.Model == "camp_mast") { var toReader = Num.Vector3.Transform(Num.Vector3.UnitZ, p.Rotation * Num.Quaternion.CreateFromAxisAngle(Num.Vector3.UnitX, -8 * MathF.PI / 180)); boardAt = p.Position + new Num.Vector3(0, 0.78f, 0) + toReader * 0.025f; boardHeading = MathF.Atan2(-toReader.X, -toReader.Z); boards.Nail(boardAt, Rot.Look(-toReader, Num.Vector3.UnitY)); }
             boards.Asked = Asked; controls.HeadMoved += LateHead; desk = new SessionDesk(doors, settings, boards.View); desk.Changed += Changed; desk.Trouble += Debug.LogWarning; Apply(); desk.Start();
@@ -217,9 +219,23 @@ namespace Chum.Game
 
         void Finish(float dt, float blinker)
         {
-            foreach (var c in play.Cues) if (c.InHead) SoundBank.PlayHere(c.Sound, c.Volume, c.Pitch); else SoundBank.Play(c.Sound, c.At.ToUnity(), c.Volume, c.Pitch); play.Cues.Clear();
+            InTheDark(dt); foreach (var c in play.Cues) if (c.InHead) SoundBank.PlayHere(c.Sound, c.Volume, c.Pitch); else SoundBank.Play(c.Sound, c.At.ToUnity(), c.Volume, c.Pitch); play.Cues.Clear();
             var buzz = play.Rumble.Step(dt); controls.Vibrate(0, buzz.X); controls.Vibrate(1, buzz.Y);
             fade = Mathf.MoveTowards(fade, fadeTo, dt * (fadeTo > fade ? 2.5f : 0.9f)); visor.SetComfortVignette(blinker); visor.SetFade(fade, Color.black);
+        }
+
+        // Plain darkness in a headset looks like a crash. After half a second of it something says what is going on; it hangs where you look, not on your nose.
+        void InTheDark(float dt)
+        {
+            bool waiting = fade > 0.97f && (!play.Live || !landed); darkFor = waiting ? darkFor + dt : 0; bool show = darkFor > 0.5f;
+            if (show)
+            {
+                float heading = BodyZones.Heading(rig.Head.rotation.ToNumerics()); if (!dark.Open) { darkHeading = heading; darkCard = new DarkCard(); }
+                darkHeading += MathF.IEEERemainder(heading - darkHeading, 2 * MathF.PI) * (1 - MathF.Exp(-dt * 2.5f)); var ahead = new Num.Vector3(MathF.Sin(darkHeading), 0, MathF.Cos(darkHeading));
+                dark.Position = rig.Head.position.ToNumerics() + ahead * 1.5f - Num.Vector3.UnitY * 0.04f; dark.Rotation = Rot.Look(ahead, Num.Vector3.UnitY); dark.Scale = 1.9f;
+                darkCard.Doing = !string.IsNullOrEmpty(boards.View.Notice) && !play.Live ? boards.View.Notice : desk.Waiting; darkCard.Share = play.Live ? world.Progress : -1; darkCard.Draw(boards.Painter, dark.List, play.Time, darkFor);
+            }
+            dark.Open = show; darkFace.Show();
         }
 
         // Whatever goes wrong with colliders, nobody falls out of the world.
@@ -269,6 +285,7 @@ namespace Chum.Game
         void Crew()
         {
             var v = boards.View; v.MicLevel = mic.Loudness; v.MicTrouble = mic.State == MicState.NoPermission ? "Microphone not allowed" : mic.State == MicState.NoDevice ? "No microphone found" : ""; v.Crew.Clear(); float real = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.5f); slow += (real - slow) * Mathf.Min(1, real * 1.5f); v.Fps = 1 / slow; if (!play.Live) return;
+            if (landed && fade < 0.05f) pace.Step(Time.unscaledDeltaTime); v.Slowest = pace.Slowest; v.Jolts = pace.Jolts;
             foreach (var kv in play.World.Players) v.Crew.Add(new SessionView.Row { Id = kv.Key, Name = kv.Value.Name, Fur = kv.Value.FurColor, Loudness = kv.Key == play.Me.Id ? mic.Loudness : voices.Loudness(kv.Key), Muted = voices.IsMuted(kv.Key), Mine = kv.Key == play.Me.Id });
         }
 

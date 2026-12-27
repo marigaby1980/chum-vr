@@ -33,7 +33,7 @@ public sealed class GameLoopTests : IDisposable
     {
         public bool OnlineReady => false; static WorldConfig Config => new WorldConfig { Seed = 7, AllowDebug = true, StartHour = 11, FreezeTime = true };
         public IClientSession Solo(PlayerProfile me) => Sessions.Solo(me, Config); public IClientSession HostLan(PlayerProfile me) => Sessions.Solo(me, Config);
-        public Task<IClientSession> HostOnline(PlayerProfile me) => throw new NotSupportedException(); public Task<IClientSession> JoinOnline(PlayerProfile me, string code) => throw new NotSupportedException();
+        public Task<IClientSession> HostOnline(PlayerProfile me) => throw new NotSupportedException(); public static Task<IClientSession> Friends; public Task<IClientSession> JoinOnline(PlayerProfile me, string code) => Friends ?? throw new NotSupportedException();
         public IClientSession JoinLan(PlayerProfile me, string address, int port) => Sessions.Failed("Nobody answers at " + address + "."); public bool Look(bool on, float dt, List<LanGame> into) => true;
     }
 
@@ -51,7 +51,7 @@ public sealed class GameLoopTests : IDisposable
         var atlas = new UiFontAtlas(File.ReadAllBytes(Path.Combine(Here(), "../../../Assets/Chum/Resources/Chum/Textures/Ui/ui_metrics.bytes")));
         string settings = Path.Combine(Path.GetTempPath(), "chum-test-player.txt"); File.Delete(settings);
         game = GameLoop.Create(new GameObject("CHUM").transform, pad, new Rooms(), atlas, new Material((Shader)null), settings);
-        Until(() => Play.Live && Play.Alive, 6, "the world to open"); if (!built) { Run(1); Assert.Equal(1, VisorView.Fade); Assert.True(game.Rig.Frozen); WorldView.Built = true; } Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CommandRejected) refused.Add((CommandType)e.A + " " + (RejectReason)e.B); }; Run(1.6f); Assert.Equal(0, VisorView.Fade);
+        Until(() => Play.Live && Play.Alive, 6, "the world to open"); if (!built) { Run(1); Assert.Equal(1, VisorView.Fade); Assert.True(game.Rig.Frozen); Assert.True(Dark.Open); Assert.Contains("CHUM", Words(Dark)); Assert.InRange((Dark.Position - game.Body.Head).Length(), 1.3f, 1.7f); WorldView.Built = true; } Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CommandRejected) refused.Add((CommandType)e.A + " " + (RejectReason)e.B); }; Run(1.6f); Assert.Equal(0, VisorView.Fade);
     }
     public static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => Path.GetDirectoryName(file);
     DesktopBody Desk => (DesktopBody)typeof(GameLoop).GetField("desktop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
@@ -137,6 +137,22 @@ public sealed class GameLoopTests : IDisposable
 
         game.Rig.MoveHead((raft.Position + new N.Vector3(0, 0.75f, 0)).ToUnity()); Run(1); raft = World.Rafts[raft.Id]; Assert.Equal(raft.Id, game.Body.Raft); var local = raft.ToLocal(game.Body.Head); Assert.InRange(local.Y, 0.5f, 0.75f); Assert.False(game.Swim.Wet);
         var before = raft.Position; Run(3); raft = World.Rafts[raft.Id]; output.WriteLine("Drifted " + N.Vector3.Distance(before, raft.Position).ToString("0.00") + " m"); Assert.InRange(N.Vector3.Distance(raft.ToLocal(game.Body.Head), local), 0, 0.12f); Assert.Equal(raft.Id, Me.Pose.FrameRaft);
+    }
+
+    Board Dark => (Board)typeof(GameLoop).GetField("dark", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
+    static string Words(Board b) => string.Join(" ", b.List.Elements.Where(e => !string.IsNullOrEmpty(e.Text)).Select(e => e.Text));
+
+    /// <summary>A headset that shows nothing looks broken. Whenever it is dark for longer than a moment, a sign says why.</summary>
+    [Fact]
+    public void The_dark_says_what_it_is_waiting_for()
+    {
+        Begin(true, false); // looks at the sign while the ground is still missing
+        Until(() => !Dark.Open && VisorView.Fade < 0.1f, 4, "light");
+
+        var knock = new TaskCompletionSource<IClientSession>(); Rooms.Friends = knock.Task; game.Boards.Asked(new SessionRequest { Ask = SessionAsk.JoinCode, Text = "K7QWPD" });
+        Run(1); Assert.Equal(1, VisorView.Fade); Assert.True(Dark.Open); Assert.Contains("Looking for your friends", Words(Dark)); Assert.Null(Play.Session);
+        knock.SetException(new InvalidOperationException("Nobody hosts K7QWPD.")); Rooms.Friends = null;
+        Until(() => Play.Live && !Dark.Open && VisorView.Fade < 0.1f, 8, "the way home"); Assert.Contains("Nobody hosts K7QWPD.", game.Boards.View.Notice);
     }
 
     [Fact]

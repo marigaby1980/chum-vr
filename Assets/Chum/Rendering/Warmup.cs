@@ -14,6 +14,8 @@ namespace Chum.Rendering
 
         /// <summary>Everything is ready. The view may brighten.</summary>
         public static bool Done { get; private set; }
+        /// <summary>How much of it is done, 0 .. 1.</summary>
+        public static float Share => Done ? 1 : waiting == null ? 0 : models / (float)Mathf.Max(1, models + loading.Count + waiting.Count);
         /// <summary>For a few frames near the end: whatever is made of drops, foam and ropes draws itself once, with nothing in it.</summary>
         internal static bool Air => air > 0;
         /// <summary>Models that were first asked for later than that. Should stay empty.</summary>

@@ -17,7 +17,7 @@ namespace ShotDump
         /// <summary>For looking round while building: the camera and the weather come from the command line.</summary>
         public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party,
 #if UI
-            ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep,
+            ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep, ["dark"] = Dark,
 #endif
         };
 
@@ -84,11 +84,18 @@ namespace ShotDump
 
         static Chum.Presentation.SessionView Crew(string[] names, uint[] furs)
         {
-            var view = new Chum.Presentation.SessionView { OnlineReady = true, Headset = true, Solo = false, IsHost = true, Code = "K7QWPD", PingMs = 48, Fps = 71.6f, FpsWanted = 72, Sharpness = 0.9f, Version = "0.9.12" };
+            var view = new Chum.Presentation.SessionView { OnlineReady = true, Headset = true, Solo = false, IsHost = true, Code = "K7QWPD", PingMs = 48, Fps = 71.6f, FpsWanted = 72, Slowest = 64, Jolts = 2, Sharpness = 0.9f, Version = "0.9.12" };
             for (int i = 0; i < names.Length; i++) view.Crew.Add(new Chum.Presentation.SessionView.Row { Id = (byte)(i + 1), Name = names[i], Fur = furs[i % furs.Length], Mine = i == 0, Muted = i == 5, Loudness = i == 1 ? 0.6f : 0 }); return view;
         }
 
         /// <summary>The camp board with a full crew. dist: how far off, page: which page, crew: how many.</summary>
+        /// <summary>The sign that hangs in the dark while the game loads (share 0 .. 1) or looks for friends (share -1).</summary>
+        static void Dark(Stage s)
+        {
+            s.World.Hour = 1; s.World.WindSpeed = 5; var eye = new Vector3(60, 30, -480); s.Camera(eye, eye + new Vector3(0, 0.9f, 1), 90); var way = Vector3.Normalize(new Vector3(0, 0.9f, 1)); var turn = Stage.LookRotation(way, Vector3.UnitY); float share = s.Get("share", 0.6f);
+            s.Board(eye + way * 1.5f, turn, 1.9f, (p, list) => new Chum.Presentation.DarkCard { Share = share, Doing = share < 0 ? "Looking for your friends" : "" }.Draw(p, list, 1.3f, s.Get("since", 3))); s.Run(0.5f);
+        }
+
         static void CampBoard(Stage s)
         {
             s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; if (!Mast(s, out var at, out var facing)) return; float dist = s.Get("dist", 2); var along = Vector3.Transform(Vector3.UnitZ, facing); s.Camera(at - along * dist, at, s.Get("fov", 62));

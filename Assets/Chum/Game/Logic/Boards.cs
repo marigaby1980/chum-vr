@@ -47,6 +47,7 @@ namespace Chum.Game
         /// <summary>Set when a key on the session board asks for something only the game can do.</summary>
         public Action<SessionRequest> Asked;
 
+        public UiPainter Painter => painter;
         readonly Play play; readonly UiPainter painter; readonly List<ClientCommand> moves = new List<ClientCommand>();
         float ledgerAt = -10, peekAt = -10, lessonAt = -10; int peeked; Vector3 cardAt; bool cardPlaced;
 

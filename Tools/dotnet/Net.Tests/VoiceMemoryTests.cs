@@ -71,7 +71,7 @@ public class VoiceMemoryTests
             for (int half = 0; half < 2; half++) { for (int i = 0; i < 480; i++) chunk[i] = mic[half * 240 + i / 2]; plain.Push(chunk); aside.Push(chunk); }
             aside.Step(); if (f % 3 == 0) Thread.Sleep(1);
         }
-        for (int i = 0; i < 500 && there.Count < here.Count; i++) { aside.Step(); Thread.Sleep(1); }
+        for (int i = 0; i < 20000 && there.Count < here.Count; i++) { aside.Step(); Thread.Sleep(1); }
         Assert.InRange(here.Count, 258, 260); Assert.Equal(here, there); Assert.False(strayed); Assert.Null(aside.Trouble);
     }
 }

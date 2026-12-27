@@ -116,6 +116,7 @@ public sealed class BoardTests
         // From far away only what can be read from there is left.
         var far = Crowd(8); far.Far = true; board.Draw(p, list, default, far); Fits(p, list, 0.0150f, "From afar"); far.Solo = true; board.Draw(p, list, default, far); Fits(p, list, 0.0170f, "Alone, from afar");
         Assert.Equal("72 of 72 fps  \u00b7  picture 90 %  \u00b7  48 ms  \u00b7  version 0.9.12", SessionBoard.Vitals(Crowd(2)));
+        var ran = Crowd(8); ran.Slowest = 61.4f; ran.Jolts = 3; Assert.Equal("72 of 72 fps, slowest 61, 3 jolts  \u00b7  picture 90 %  \u00b7  48 ms  \u00b7  version 0.9.12", SessionBoard.Vitals(ran)); board.Draw(p, list, default, ran); Fits(p, list, 0.0080f, "The testers' line");
     }
 
     static void CornersAreFree(UiDrawList list)

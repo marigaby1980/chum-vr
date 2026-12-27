@@ -16,7 +16,9 @@ public class WorldLookAsideTests
         {
             w.Hour = hour; w.Storm01 = Math.Clamp((hour - 17) / 3, 0, 1) * 0.6f;
             for (int i = 0; i < 100; i++) here.Update(w, now += 0.02, Vector3.Zero, Array.Empty<BloodCloud>(), 0); // the table is done twice over
-            for (int t = 0, still = 0; t < 400 && still < 5; t++) { int before = there.SkyVersion; there.Update(w, now += 0.02, Vector3.Zero, Array.Empty<BloodCloud>(), 0); Thread.Sleep(1); still = there.SkyVersion == before && !there.Busy ? still + 1 : 0; }
+            // Until nothing changes any more, however long the other cores are busy with something else.
+            var patience = System.Diagnostics.Stopwatch.StartNew(); int still = 0;
+            while (still < 5) { int before = there.SkyVersion; there.Update(w, now += 0.02, Vector3.Zero, Array.Empty<BloodCloud>(), 0); if (there.Busy) Thread.Sleep(1); still = there.SkyVersion == before && !there.Busy ? still + 1 : 0; Assert.True(patience.Elapsed.TotalSeconds < 30, "the other core never finished"); }
             for (int k = 0; k < here.SkyPixels.Length; k++) { var a = here.SkyPixels[k]; worst = MathF.Max(worst, (a - there.SkyPixels[k]).Length() / (0.05f + a.Length())); }
         }
         Assert.True(there.SkyVersion > first + 20, "the sky never changed"); Assert.True(worst < 0.06f, $"the two skies differ by {worst:P1}");

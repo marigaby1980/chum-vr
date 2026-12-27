@@ -24,7 +24,7 @@ namespace Chum.Presentation
         public bool Looking = true;         // the device lets us search the local network
         public float MicLevel; public string MicTrouble = "";
         public bool Far;                    // the reader is too far away for small print
-        public float Fps, FpsWanted, Sharpness = 1; public string Version = ""; // for whoever tests the game; wanted 0 = nobody asked for a rate
+        public float Fps, FpsWanted, Slowest, Sharpness = 1; public int Jolts; public string Version = ""; // for whoever tests the game; wanted 0 = nobody asked for a rate
         public readonly List<Row> Crew = new List<Row>();
         public readonly List<Game> Nearby = new List<Game>();
     }
@@ -124,14 +124,14 @@ namespace Chum.Presentation
 
             float kw = (R - L - gap * 2) / 3;
             void Tab(int action, int i, string label, string icon) => p.Key(action, L + kw / 2 + i % 3 * (kw + gap), B + tabH / 2 + (1 - i / 3) * (tabH + gap), kw, tabH, label, UiTheme.Slot, icon, true, false, 0.0280f, UiFont.Bold, 0.010f);
-            if (!v.Far) p.Text(Vitals(v), 0, B - 0.0094f, 0.0066f, UiTheme.Faint, UiFont.Body, UiAlign.Centre);
+            if (!v.Far) p.FitText(Vitals(v), 0, B - 0.0094f, 0.0086f, UiTheme.Muted, R - L, UiFont.Body, UiAlign.Centre, 0, 0.0064f);
             Tab(GoName, 0, "Name", "icon_hand"); Tab(GoFur, 1, "Fur", "icon_gear"); Tab(GoComfort, 2, "Comfort", "icon_settings"); Tab(GoGore, 3, "Gore", "icon_health"); Tab(GoMic, 4, "Mic", s.Mic == MicMode.Off ? "icon_mic_muted" : "icon_mic"); Tab(GoHow, 5, "How to", "icon_conch");
         }
 
         /// <summary>One quiet line for whoever tests the game and is asked how it ran.</summary>
         public static string Vitals(SessionView v)
         {
-            string t = v.Fps > 0 ? (int)(v.Fps + 0.5f) + (v.FpsWanted > 0 ? " of " + (int)(v.FpsWanted + 0.5f) : "") + " fps  \u00b7  picture " + (int)(v.Sharpness * 100 + 0.5f) + " %" : "picture " + (int)(v.Sharpness * 100 + 0.5f) + " %";
+            string t = v.Fps > 0 ? (int)(v.Fps + 0.5f) + (v.FpsWanted > 0 ? " of " + (int)(v.FpsWanted + 0.5f) : "") + " fps" + (v.Slowest > 0 ? ", slowest " + (int)(v.Slowest + 0.5f) + ", " + v.Jolts + (v.Jolts == 1 ? " jolt" : " jolts") : "") + "  \u00b7  picture " + (int)(v.Sharpness * 100 + 0.5f) + " %" : "picture " + (int)(v.Sharpness * 100 + 0.5f) + " %";
             if (!v.Solo) t += "  \u00b7  " + v.PingMs + " ms"; return v.Version.Length > 0 ? t + "  \u00b7  version " + v.Version : t;
         }
 

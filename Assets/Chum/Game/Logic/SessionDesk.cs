@@ -30,6 +30,8 @@ namespace Chum.Game
         Task<IClientSession> opening; bool own, reached; float slowSince = -1;
 
         public IClientSession Session { get; private set; }
+        /// <summary>What is being waited for while there is no world to see.</summary>
+        public string Waiting => opening != null ? own ? "Asking for a room code" : "Looking for your friends" : Session != null && !own ? "Swimming over" : "";
         /// <summary>Raised when Session is a different one. The old one is already gone.</summary>
         public event Action Changed;
 

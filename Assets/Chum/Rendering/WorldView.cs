@@ -30,6 +30,8 @@ namespace Chum.Rendering
 
         /// <summary>The ground round the eye is there to be seen and stood on. Hold the fade until then.</summary>
         public bool Ready => ground != null && ground.Ready && scenery.Ready && Warmup.Done;
+        /// <summary>For whoever waits for that, 0 .. 1.</summary>
+        public float Progress => 0.85f * Warmup.Share + (ground != null && ground.Ready ? 0.10f : 0) + (scenery != null && scenery.Ready ? 0.05f : 0);
 
         void Awake()
         {
