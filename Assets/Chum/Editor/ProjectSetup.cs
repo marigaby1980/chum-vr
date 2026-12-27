@@ -23,6 +23,8 @@ namespace Chum.Editor
     public static class ProjectSetup
     {
         public const string Scene = "Assets/Scenes/Main.unity", Loader = "UnityEngine.XR.OpenXR.OpenXRLoader", Quest = "com.unity.openxr.feature.metaquest";
+        /// <summary>What Meta takes for headset games: Android 12L at least (every Quest since the second has it), made for Android 14.</summary>
+        const int OldestAndroid = 32, MetaAndroid = 34;
         static readonly string[] questControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.metaquestplus", "com.unity.openxr.feature.input.metaquestpro" };
         static readonly string[] pcControllers = { "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.valveindex", "com.unity.openxr.feature.input.htcvive", "com.unity.openxr.feature.input.microsoftmotioncontroller", "com.unity.openxr.feature.input.hpreverb", "com.unity.openxr.feature.input.khrsimpleprofile" };
 
@@ -64,7 +66,7 @@ namespace Chum.Editor
         {
             var android = NamedBuildTarget.Android; PlayerSettings.colorSpace = ColorSpace.Linear;
             if (PlayerSettings.GetScriptingBackend(android) != ScriptingImplementation.IL2CPP) PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64; if ((int)PlayerSettings.Android.minSdkVersion < 29) PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)29;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64; PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)OldestAndroid; PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)MetaAndroid; PlayerSettings.Android.preferredInstallLocation = AndroidPreferredInstallLocation.Auto;
             PlayerSettings.Android.forceInternetPermission = true; PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity; PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft; PlayerSettings.runInBackground = true;
             if (PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android)) PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android); if (apis.Length != 1 || apis[0] != GraphicsDeviceType.Vulkan) PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
@@ -130,7 +132,8 @@ namespace Chum.Editor
             bad.AddRange(global::Chum.Editor.Pipeline.PipelineSetup.Problems());
             Need(PlayerSettings.colorSpace == ColorSpace.Linear, "The colour space is not Linear.");
             Need(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "The scripting backend for Android is not IL2CPP."); Need(PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "The Android build is not ARM64 only.");
-            Need((int)PlayerSettings.Android.minSdkVersion >= 29, "The minimum Android version is below 10 (API level 29)."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");
+            Need((int)PlayerSettings.Android.minSdkVersion == OldestAndroid && (int)PlayerSettings.Android.targetSdkVersion == MetaAndroid && PlayerSettings.Android.preferredInstallLocation == AndroidPreferredInstallLocation.Auto,
+                "Meta's store takes headset games only with minimum API level " + OldestAndroid + ", target API level " + MetaAndroid + " and install location Automatic."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");
             Need(PlayerSettings.GetGraphicsAPIs(BuildTarget.Android).FirstOrDefault() == GraphicsDeviceType.Vulkan, "Vulkan is not the graphics interface for Android.");
 #if !ENABLE_INPUT_SYSTEM
             bad.Add("The Input System is switched off: Player settings, Active Input Handling should say Input System Package.");

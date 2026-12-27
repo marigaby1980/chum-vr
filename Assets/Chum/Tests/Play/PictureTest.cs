@@ -54,7 +54,7 @@ namespace Chum.Tests
             public bool Look(bool on, float dt, List<LanGame> into) => false;
         }
 
-        const float Longest = 480; // seconds for everything; the build machine is slow and its minutes are counted
+        const float Longest = 560; // seconds for everything; the build machine is slow and its minutes are counted
         Puppet hands; Photographer camera; float end; readonly List<string> missed = new List<string>();
         static GameLoop Game => Boot.Game; static Play Me => Boot.Game.Player; static WorldState World => Boot.Game.Player.World;
         bool Late => Time.realtimeSinceStartup > end;
@@ -76,7 +76,7 @@ namespace Chum.Tests
             camera = new GameObject("Photographer").AddComponent<Photographer>(); camera.Eye = Game.Rig.Eye; yield return Ready();
 
             yield return Wait(4); yield return Photo("01_wake");
-            yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Leviathan(); yield return Night();
+            yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Leviathan(); yield return Night(); yield return Eyes();
 
             Debug.Log("##CHUMFACT all: " + camera.Taken + " pictures" + (missed.Count > 0 ? ", missed: " + string.Join("; ", missed) : ""));
             Assert.Greater(camera.Taken, 6, "Too few pictures: " + string.Join("; ", missed));
@@ -200,6 +200,22 @@ namespace Chum.Tests
             if (name != "01_wake" && name != "16_eaten_later") Me.Cards.Clear(); // hints are for players, not for pictures
             camera.Free = at.HasValue; camera.View = view; if (at.HasValue) { camera.At = at.Value.ToUnity(); camera.To = to.Value.ToUnity(); }
             yield return null; yield return null; yield return Ready(); camera.Want = name; while (camera.Want != null) yield return null; camera.Free = false; camera.View = 80;
+        }
+
+        // Last, because a pretended headset that falls over takes the whole test with it.
+        IEnumerator Eyes()
+        {
+            if (Late) { missed.Add("both eyes: no time left"); yield break; }
+            if (!Me.Alive) yield return Alive(); World.Storm01 = 0; Hour(9); hands.Rest(); yield return Put(Ground(6, -84, 0.9f), 1.9f); yield return Stock(ItemId.StoneAxe, 1); yield return Hold(ItemId.StoneAxe);
+            Game.Boards.CloseAll(); Me.Cards.Clear(); hands.Pitch = 0.25f; yield return Wait(1);
+            using (var eyes = new BothEyes(Game.Rig.Eye))
+            {
+                yield return eyes.Photo("20_both_eyes_beach");
+                var visor = typeof(GameLoop).GetField("visor", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Game) as VisorView; if (visor == null) missed.Add("the visor was not found"); else { visor.Blood(1); yield return Wait(0.3f); }
+                Game.Boards.Show(BoardId.Pack, Game.Body); yield return Wait(0.8f); yield return eyes.Photo("21_both_eyes_pack_and_blood"); Game.Boards.CloseAll();
+                yield return Put(Deep(-30, 12) + new Num.Vector3(0, -3, 0), 0); hands.Pitch = -0.3f; yield return Wait(0.5f); yield return eyes.Photo("22_both_eyes_underwater");
+                yield return Put(Deep(-30, 12) + new Num.Vector3(0, 0.5f, 0), 0); hands.Pitch = 0; yield return eyes.Photo("23_both_eyes_waves"); if (eyes.Trouble != null) missed.Add("both eyes: " + eyes.Trouble);
+            }
         }
 
         // There is no command for the weather, so this goes to the island's own copy of it.

@@ -160,7 +160,7 @@ namespace Chum.Game
             float want = Math.Clamp((carrier - 1.5f) / 6f, 0, 0.45f);
             if (!hands) want = MathF.Max(want, Math.Clamp((adrift - 2.5f) / 6f, 0, 0.8f));
             if (MathF.Abs(turning) > 5) want = MathF.Max(want, 0.65f);
-            if (dragged) want = 1;
+            if (dragged) want = MathF.Max(want, 0.62f); // more would hide what is eating you
             want *= setting == 0 ? 0 : setting == 1 ? 0.55f : 1;
             Now += (want - Now) * (1 - MathF.Exp(-dt * (want > Now ? 10 : 3)));
             return Now < 0.01f ? 0 : Now;

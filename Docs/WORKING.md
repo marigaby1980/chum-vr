@@ -49,3 +49,9 @@ Unity's build service has opened this project (Android, 6000.3.31f1). All C# com
 - Unity compiles shaders with FXC, not with DXC like the preview. FXC reserves words such as `pass`, `point`, `line`, `triangle`, `sample`. `check_shaders.py` now refuses them. FXC is also stricter about sampling with derivatives inside loops and branches: use the `_LOD` or `_GRAD` form there.
 - One broken include breaks every shader. Run `python3 Tools/preview/check_shaders.py --quick` (6 seconds) before you stop.
 - New files under Assets need `python3 Tools/meta/gen_meta.py`.
+- Bone poses are measured from the model's root. The importer once nested the bones instead, and every body stretched like rubber: the tests here could not see it, the first photo did.
+- Textures for the Quest are ASTC, which a PC's graphics card cannot stack into a Texture2DArray. `ChumGraphics.cs` unpacks them where that is so; a new texture array needs nothing more than an entry in `Materials.Shared`.
+- The body that falls and slides has no friction (`Rig.cs`). A test body with Unity's usual 0.6 hides every slide, so `LocomotionRig.cs` copies ours.
+- In a headset each eye's picture has its own centre, so the same screen position is another direction for each eye. Anything drawn straight onto the screen has to be placed by direction, as in `Visor.shader`.
+- After a jump in time or weather nothing may still be based on the last frame's light (`WorldLook.cs`), or a night photo gets day clouds.
+- The build service cuts log lines at about 2,450 characters. The report of the build is not cut: `Tools/cloud/pictures.py` reads that one.

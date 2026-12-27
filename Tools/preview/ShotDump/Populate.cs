@@ -248,7 +248,8 @@ namespace ShotDump
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
             if (Eye.Y < surface) { Quads("Motes", Chum.Presentation.Quads.Motes(Chum.Presentation.Quads.MoteCount(Desktop))); Quads("Shafts", Chum.Presentation.Quads.Shafts(Chum.Presentation.Quads.ShaftCount(Desktop))); }
             else if (World.Storm01 > 0.4f) Quads("Rain", Chum.Presentation.Quads.Rain(Chum.Presentation.Quads.RainCount(Desktop)));
-            Visor.Step(0); Quads("Visor", Visor.Mesh);
+            if (Get("lens", 0) > 0) { Visor.Blood(Get("lens", 0)); Visor.Step(Get("dry", 0.5f)); } else Visor.Step(0);
+            Quads("Visor", Visor.Mesh);
         }
 
         // ------------------------------------------------------------------ gore

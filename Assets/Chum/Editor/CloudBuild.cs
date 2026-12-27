@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -14,7 +15,10 @@ namespace Chum.Editor
     {
         public static void PreExport()
         {
-            Debug.Log("CHUM: setting the project up."); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Check();
+            Debug.Log("CHUM: setting the project up.");
+            // A headset, and Meta's upload page, only take a build that is numbered higher than the one before: the minutes since 2026 began.
+            PlayerSettings.Android.bundleVersionCode = (int)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes; Debug.Log("CHUM: this is build " + PlayerSettings.Android.bundleVersionCode + ".");
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Check();
             Debug.Log("CHUM: everything the build needs is in place.");
         }
 
@@ -31,11 +35,24 @@ namespace Chum.Editor
         public void OnPreprocessBuild(BuildReport report) { if (report.summary.platform == BuildTarget.Android || BuildPipeline.GetBuildTargetGroup(report.summary.platform) == BuildTargetGroup.Standalone) CloudBuild.Check(); }
     }
 
+    /// <summary>Writes the manifest that really went into the game file to the log. A build machine's files are gone afterwards, its log is not.</summary>
+    sealed class AfterEveryAndroidBuild : IPostprocessBuildWithReport
+    {
+        public int callbackOrder => 1000;
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            const string gradle = "Library/Bee/Android/Prj"; if (report.summary.platform != BuildTarget.Android || !Directory.Exists(gradle)) return;
+            string packed = Directory.GetFiles(gradle, "AndroidManifest.xml", SearchOption.AllDirectories).Select(f => f.Replace('\\', '/')).Where(f => f.Contains("/launcher/build/intermediates/") && f.Contains("manifest"))
+                .OrderByDescending(f => f.Contains("/packaged_manifests/") ? 2 : f.Contains("/merged_manifests/") ? 1 : 0).FirstOrDefault();
+            Debug.Log(packed == null ? "CHUM: the packed manifest was not found." : "CHUM: this manifest is in the game file (" + packed + "):\n" + File.ReadAllText(packed));
+        }
+    }
+
     /// <summary>
-    /// What Unity does not work out by itself: hearing games announce themselves on a home network needs two Wi-Fi permissions, and talking
-    /// needs the microphone, which must not keep the game off headsets that have none.
+    /// What Unity does not work out by itself: hearing games announce themselves on a home network needs two Wi-Fi permissions, talking
+    /// needs the microphone, which must not keep the game off headsets that have none, and Meta wants the game kept out of the list of recent apps.
     /// </summary>
-    sealed class Permissions : IPostGenerateGradleAndroidProject
+    sealed class Manifest : IPostGenerateGradleAndroidProject
     {
         const string Android = "http://schemas.android.com/apk/res/android";
         public int callbackOrder => 100;
@@ -45,7 +62,10 @@ namespace Chum.Editor
             string file = Path.Combine(path, "src/main/AndroidManifest.xml"); if (!File.Exists(file)) throw new BuildFailedException("Unity did not write an Android manifest at " + file + ".");
             var doc = new XmlDocument(); doc.Load(file); var root = doc.DocumentElement;
             foreach (string p in new[] { "INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS" }) Add(doc, root, "uses-permission", "android.permission." + p);
-            Add(doc, root, "uses-feature", "android.hardware.microphone").SetAttribute("required", Android, "false"); doc.Save(file);
+            Add(doc, root, "uses-feature", "android.hardware.microphone").SetAttribute("required", Android, "false");
+            var starts = root.GetElementsByTagName("activity").OfType<XmlElement>().Where(a => a.GetElementsByTagName("action").OfType<XmlElement>().Any(e => e.GetAttribute("name", Android) == "android.intent.action.MAIN")).ToList();
+            if (starts.Count == 0) throw new BuildFailedException("Nothing in " + file + " starts the game."); foreach (var a in starts) a.SetAttribute("excludeFromRecents", Android, "true");
+            doc.Save(file);
         }
 
         static XmlElement Add(XmlDocument doc, XmlElement root, string tag, string name)
