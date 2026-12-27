@@ -29,11 +29,11 @@ def poses(scene, times):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("scene"); ap.add_argument("out"); ap.add_argument("times"); ap.add_argument("--view", default="55,8,2.6"); ap.add_argument("--light", default="day"); ap.add_argument("--size", default="480x400"); ap.add_argument("--cols", type=int, default=4); ap.add_argument("--fov", type=float, default=36); ap.add_argument("--wet", type=float, default=0); ap.add_argument("--extra", default="")
+    ap = argparse.ArgumentParser(); ap.add_argument("scene"); ap.add_argument("out"); ap.add_argument("times"); ap.add_argument("--view", default="55,8,2.6"); ap.add_argument("--light", default="day"); ap.add_argument("--size", default="480x400"); ap.add_argument("--cols", type=int, default=4); ap.add_argument("--fov", type=float, default=36); ap.add_argument("--wet", type=float, default=0); ap.add_argument("--at", help="bone to look at instead of the middle of the animal"); ap.add_argument("--extra", default="")
     o = ap.parse_args(); model = o.scene.split(":")[0]; size = tuple(map(int, o.size.split("x"))); T = [float(t) for t in o.times.split(",")]; ims = []
     for p, R, s, bones, hp, hr in poses(o.scene, T):
         if o.view == "first": cam = dict(eye=(hp - p), target=(hp - p) + hr @ [0, 0, 1], up=hr @ [0, 1, 0], fov=90); ob = [x for x in view.objects(model, bones, root=(R * s, [0, 0, 0]), only=("ape",))]
-        else: yaw, pitch, dist = map(float, o.view.split(",")); mid = np.mean([bones[n][0] for n in bones], 0) @ (R * s).T if "ape" not in model else np.array([0, .36, 0]); cam = look.camera(mid, yaw, pitch, dist, o.fov); ob = view.objects(model, bones, root=(R * s, [0, 0, 0]), wet=o.wet)
+        else: yaw, pitch, dist = map(float, o.view.split(",")); mid = (bones[o.at][0] if o.at else np.mean([bones[n][0] for n in bones], 0)) @ (R * s).T if "ape" not in model else np.array([0, .36, 0]); cam = look.camera(mid, yaw, pitch, dist, o.fov); ob = view.objects(model, bones, root=(R * s, [0, 0, 0]), wet=o.wet)
         if o.extra: ob += view.objects(o.extra, bones, root=(R * s, [0, 0, 0]))
         ims.append(look.render(ob, cam, size, view.LIGHTS[o.light], ss=1.5, ao_dist=.3))
     look.sheet(ims, o.cols, o.out, [f"{t:.2f} s" for t in T], 90)

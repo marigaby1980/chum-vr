@@ -18,3 +18,6 @@ Tools/**/obj/
 Tools/**/__pycache__/
 Server/**/bin/
 Server/**/obj/
+
+# working copies; the pictures of each critique round are kept in Docs/critique
+/Docs/renders/shots/

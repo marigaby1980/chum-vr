@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.SceneManagement;
@@ -55,7 +54,7 @@ namespace Chum.Editor
 
         public static void Apply()
         {
-            Player(); Pipeline(); Headsets(BuildTargetGroup.Standalone, pcControllers, false); Headsets(BuildTargetGroup.Android, questControllers, true); Shaders(); Scenes();
+            Player(); global::Chum.Editor.Pipeline.PipelineSetup.EnsureAll(); Headsets(BuildTargetGroup.Standalone, pcControllers, false); Headsets(BuildTargetGroup.Android, questControllers, true); Shaders(); Scenes();
             AssetDatabase.SaveAssets();
         }
 
@@ -71,14 +70,6 @@ namespace Chum.Editor
             var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android); if (apis.Length != 1 || apis[0] != GraphicsDeviceType.Vulkan) PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             if (string.IsNullOrEmpty(PlayerSettings.GetApplicationIdentifier(android)) || PlayerSettings.GetApplicationIdentifier(android).StartsWith("com.DefaultCompany")) PlayerSettings.SetApplicationIdentifier(android, "com.chum.survival");
             EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
-        }
-
-        // The graphics folder looks after its own assets; it is found by name so that either side can be worked on without the other.
-        static void Pipeline()
-        {
-            var set = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("Chum.Editor.Pipeline.PipelineSetup")).FirstOrDefault(t => t != null)?.GetMethod("EnsureAll", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
-            if (set == null) return;
-            try { set.Invoke(null, null); } catch (TargetInvocationException e) { throw new InvalidOperationException("The graphics set-up stopped: " + e.InnerException?.Message, e.InnerException); }
         }
 
         static XRGeneralSettingsPerBuildTarget Everything(bool create)
@@ -136,7 +127,7 @@ namespace Chum.Editor
         {
             var bad = new List<string>(); void Need(bool ok, string otherwise) { if (!ok) bad.Add(otherwise); }
             Need(AssetDatabase.LoadAssetAtPath<SceneAsset>(Scene) != null, "The scene " + Scene + " is missing or could not be imported."); Need(SceneListed(), Scene + " is not the first scene in the build.");
-            Need(GraphicsSettings.defaultRenderPipeline != null, "No Universal Render Pipeline asset is assigned in Graphics settings. The graphics set-up (Chum.Editor.Pipeline.PipelineSetup) creates it.");
+            bad.AddRange(global::Chum.Editor.Pipeline.PipelineSetup.Problems());
             Need(PlayerSettings.colorSpace == ColorSpace.Linear, "The colour space is not Linear.");
             Need(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "The scripting backend for Android is not IL2CPP."); Need(PlayerSettings.Android.targetArchitectures == AndroidArchitecture.ARM64, "The Android build is not ARM64 only.");
             Need((int)PlayerSettings.Android.minSdkVersion >= 29, "The minimum Android version is below 10 (API level 29)."); Need(PlayerSettings.Android.forceInternetPermission, "The Internet permission is off, so nobody could join.");

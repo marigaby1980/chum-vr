@@ -14,7 +14,7 @@ namespace Chum.Editor
     {
         public static void PreExport()
         {
-            Debug.Log("CHUM: setting the project up."); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Check();
+            Debug.Log("CHUM: setting the project up."); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); ProjectSetup.Apply(); AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); Check();
             Debug.Log("CHUM: everything the build needs is in place.");
         }
 

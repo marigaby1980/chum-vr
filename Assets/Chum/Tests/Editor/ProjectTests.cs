@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Chum.Game;
 using Chum.Presentation;
+using Chum.Rendering;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -27,6 +29,23 @@ namespace Chum.Tests
             Assert.IsNotNull(Resources.Load<Texture2D>("Chum/Textures/Ui/ui_atlas"), "ui_atlas.png is missing."); var data = Resources.Load<TextAsset>("Chum/Textures/Ui/ui_metrics"); Assert.IsNotNull(data, "ui_metrics.bytes is missing.");
             var atlas = new UiFontAtlas(data.bytes); Nothing(AssetNames.Icons(".").Where(n => !atlas.TryIcon(n, out _)), "icons are missing from the interface atlas");
             Nothing(AssetNames.Any(".").Where(n => !atlas.TryIcon(n, out _) && !Sound(n) && !Model(n)), "names in the code are neither a sound, a model nor an icon");
+        }
+
+        [Test]
+        public void Every_model_file_becomes_a_prefab_with_materials()
+        {
+            Chum.Editor.Pipeline.PipelineSetup.EnsureAll(); var bad = new List<string>(); var files = Directory.GetFiles("Assets/Chum/Resources/Chum/Models", "*.glb"); Assert.IsNotEmpty(files);
+            foreach (string name in files.Select(Path.GetFileNameWithoutExtension))
+            {
+                var go = Resources.Load<GameObject>("Chum/Models/" + name); var info = go != null ? go.GetComponent<ModelInfo>() : null; if (info == null || info.Parts.Length == 0) { bad.Add(name + ": not imported"); continue; }
+                foreach (var part in info.Parts)
+                {
+                    var mesh = part.Renderer is SkinnedMeshRenderer s ? s.sharedMesh : part.Renderer.GetComponent<MeshFilter>().sharedMesh; if (mesh == null || mesh.vertexCount == 0 || mesh.subMeshCount != part.Materials.Length) bad.Add(name + ": " + part.Renderer.name + " has no proper mesh");
+                    foreach (string m in part.Materials) { var made = Resources.Load<Material>("Chum/Materials/" + Materials.Find(m).Name); if (made == null) bad.Add(name + ": no material called " + m); else if (made.shader == null || made.shader.name == "Hidden/InternalErrorShader" || ShaderUtil.ShaderHasError(made.shader)) bad.Add(name + ": " + m + " would be magenta"); }
+                }
+                foreach (var bone in info.Bones) if (bone == null) bad.Add(name + ": a bone is missing");
+            }
+            Nothing(bad, "models are broken");
         }
 
         [Test]

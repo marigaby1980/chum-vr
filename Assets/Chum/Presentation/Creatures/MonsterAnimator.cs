@@ -147,7 +147,7 @@ namespace Chum.Presentation
                     // the skin is exactly as it was sculpted (Tools/art/creatures/hookmaw.py); a full gape goes on past 90
                     float k = jaw01 * 1.45f; rig.Bend(jawHinge, About(Vector3.UnitX, 24 * k * Deg)); rig.At[jawHinge] += Rotate(rig.Turn[head], new Vector3(0, -0.10f, 0.10f) * (k * rig.Size)); rig.Bend(jaw, About(Vector3.UnitX, 40 * k * Deg)); break;
                 default:
-                    rig.Bend(jawTop, About(Vector3.UnitX, -jaw01 * 34 * Deg)); rig.Bend(jawBottom, About(Vector3.UnitX, jaw01 * 46 * Deg)); rig.Bend(jawL, About(Vector3.UnitY, -jaw01 * 42 * Deg)); rig.Bend(jawR, About(Vector3.UnitY, jaw01 * 42 * Deg)); rig.Bend(rig.Find("horn_l"), Quaternion.Identity); rig.Bend(rig.Find("horn_r"), Quaternion.Identity); break;
+                    rig.Bend(jawTop, About(Vector3.UnitX, -jaw01 * 42 * Deg)); rig.Bend(jawBottom, About(Vector3.UnitX, jaw01 * 56 * Deg)); rig.Bend(jawL, About(Vector3.UnitY, -jaw01 * 54 * Deg)); rig.Bend(jawR, About(Vector3.UnitY, jaw01 * 54 * Deg)); rig.Bend(rig.Find("horn_l"), Quaternion.Identity); rig.Bend(rig.Find("horn_r"), Quaternion.Identity); break;
             }
         }
 

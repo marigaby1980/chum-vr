@@ -66,7 +66,8 @@ public class Playthrough
         Must(a.WalkTo(Game.Sea(0.45f), 0.6f), "could not get to the water"); int raft = a.Launch(a.Head + new Vector3(-0.75f, 0, -4.4f), 2, 2, no => Say($"The raft was refused: {no}")); Must(raft != 0, "no raft"); Say("Builds a raft of four log squares in the shallows.");
         Must(a.Build(StructureKind.Mast, new Vector3(0, 0, 0)) == RejectReason.None && a.Build(StructureKind.Rudder, new Vector3(1.5f, 0, 2.2f)) == RejectReason.None, "no mast or rudder"); Say("Puts up a mast with a sail and hangs a rudder on the back.");
         var out0 = Game.Sea(1) + new Vector3(0, 0, -45); double t1 = g.T; Must(a.PaddleTo(() => out0, 5, 240), "could not paddle out"); var r = g.State.Rafts[raft]; Say($"Paddles through a gap in the reef and out to {WorldGen.Depth(r.Position.X, r.Position.Z):0} m of water, {SimMath.FlatDistance(r.Position, WorldGen.CampFire):0} m from the fire, in {g.T - t1:0} s.");
-        var mast = a.Find(StructureKind.Mast); g.Run(6); var from = r.Position; a.Do(ClientCommand.Interact(mast.Id, 3, 1)); g.Run(20); Say($"Lets the wind work alone: with {g.State.WindSpeed:0.0} m/s towards the {Compass(new Vector3(MathF.Sin(g.State.WindHeading), 0, MathF.Cos(g.State.WindHeading)))} the sail carries the raft {SimMath.FlatDistance(from, r.Position):0} m {Compass(r.Position - from)} in 20 s."); a.Do(ClientCommand.Interact(mast.Id, 3, 0)); Must(SimMath.FlatDistance(from, r.Position) > 8, "the sail does nothing");
+        var mast = a.Find(StructureKind.Mast); g.Run(15); var from = r.Position; g.Run(20); float drift = SimMath.FlatDistance(from, r.Position); from = r.Position; a.Do(ClientCommand.Interact(mast.Id, 3, 1)); g.Run(20); float sailed = SimMath.FlatDistance(from, r.Position);
+        Say($"Puts the paddle down. With the sail furled the raft drifts {drift:0} m in 20 s, with the sail up it makes {sailed:0} m towards the {Compass(r.Position - from)} (wind {g.State.WindSpeed:0.0} m/s towards the {Compass(new Vector3(MathF.Sin(g.State.WindHeading), 0, MathF.Cos(g.State.WindHeading)))})."); a.Do(ClientCommand.Interact(mast.Id, 3, 0)); Must(sailed > drift + 3, "the sail does nothing");
         if (WorldGen.Depth(a.Head.X, a.Head.Z) < 3) a.PaddleTo(() => out0, 6, 120);
 
         MonsterState prey = null; bool eaten = false;
@@ -79,9 +80,9 @@ public class Playthrough
         if (a.Count(ItemId.Wood) < 12) Must(a.Gather(NodeKind.PalmTree, ItemId.Wood, 12, ItemId.StoneAxe), "no wood for a workbench"); if (a.Count(ItemId.Stone) < 4) Must(a.Gather(NodeKind.StonePile, ItemId.Stone, 4), "no stone for a workbench"); Must(a.WalkTo(WorldGen.CampFire + new Vector3(1.2f, 0, 1.2f), 0.4f), "lost the way");
         a.Raft = 0; Must(a.Build(StructureKind.Workbench, a.Head + new Vector3(1.6f, 0, 0)) == RejectReason.None && a.Make(14, 2) == RejectReason.None, "no workbench"); Say($"Builds a workbench next to the fire and saws the first {a.Count(ItemId.Plank)} planks. It is {Clock}.");
 
-        Say("Now what the game warns about: Bobo wades in, swims out and stays there."); telling = true; int deaths = a.S.Deaths; Must(a.WalkTo(Game.Sea(0.45f), 0.6f), "could not get to the water"); a.SwimTo(Game.Sea(3), 0.5f); g.Until(() => a.S.Deaths > deaths, 60); Must(a.S.Deaths > deaths, "nobody came to eat it"); double died = g.T;
+        Say("Now what the game warns about: Bobo wades in, swims out and stays there."); telling = true; int deaths = a.S.Deaths; var owned = a.Inv.Hands.Concat(a.Inv.Belt).Concat(a.Inv.Pack).Where(x => !x.IsEmpty).Select(x => x.Id).ToHashSet(); Must(a.WalkTo(Game.Sea(0.45f), 0.6f), "could not get to the water"); a.SwimTo(() => Game.Sea(3), 0.5f); g.Until(() => a.S.Deaths > deaths, 60); Must(a.S.Deaths > deaths, "nobody came to eat it"); double died = g.T;
         Must(g.Until(() => a.Alive, 20), "never woke up again"); telling = false; Say($"Wakes up on the beach {g.T - died:0.0} s later with {(Pocket(a).Length == 0 ? "empty hands" : Pocket(a))}, all limbs back, health {a.S.Health:0}.");
-        Must(Fetch(a, out string how), "could not get the bag back: " + how); Say(how); Say($"Has everything back: {Pocket(a)}.");
+        Must(Fetch(a, out string how), "could not get the bag back: " + how); Say(how); var gone = owned.Where(x => a.Count(x) == 0).Select(Name).ToList(); Say($"Has back what was in the bag: {Pocket(a)}.{(gone.Count > 0 ? $" Lost for good: {string.Join(", ", gone)}, which was in a hand that got bitten off." : "")}");
         Say($"End of part 1. {a.S.Kills} Ripjaw killed, eaten {a.S.Deaths} time, {g.State.Rafts.Count} raft on the beach.");
     }
 
@@ -104,9 +105,9 @@ public class Playthrough
         how = "the bag is gone"; g.Run(12); var bag = g.State.Items.Values.FirstOrDefault(i => i.OwnerId == a.Id && i.ContainerKind == ContainerKind.ChumBag && i.ContainerId != 0); if (bag == null) return false;
         Vector3 At() => g.State.WorldPosition(bag); if (!a.WalkTo(At(), 2)) a.WalkTo(At(), 14); // as near as one can get with dry feet
         double t0 = -1; float most = 0; g.On += e => { if (t0 < 0 && e.Type == EventType.HuntPhaseChanged && e.A == a.Id && e.B == (int)HuntPhase.Splash) t0 = e.Time; }; g.Every = () => most = MathF.Max(most, a.S.HuntMeter); var shore = a.Head; float far = SimMath.FlatDistance(shore, At()); how = "eaten on the way";
-        if (!a.SwimTo(At(), 1.5f)) return false; if (a.Do(ClientCommand.Open(bag.ContainerId)) != RejectReason.None) { how = "it would not open"; return false; }
+        if (!a.SwimTo(At, 1.5f)) return false; var no = a.Do(ClientCommand.Open(bag.ContainerId)); if (no != RejectReason.None) { how = $"{no}, it is at {At()}, {bag.Motion}, and the ape at {a.Head}"; return false; }
         for (int i = 0; g.State.Containers.TryGetValue(bag.ContainerId, out var c) && i < c.Slots.Length; i++) if (!c.Slots[i].IsEmpty) for (int k = 0; k < a.Inv.Pack.Length; k++) if (a.Inv.Pack[k].IsEmpty) { a.Do(ClientCommand.Move(SlotRef.OfContainer(bag.ContainerId, i), SlotRef.OfPack(k))); if (i % 3 == 2) g.Tick(); break; }
-        a.SwimTo(shore, 0.6f, 2.4f); g.Every = null; how = $"Swims {far:0} m out to the bag, empties it and is back on the beach{(t0 > 0 ? $" {g.T - t0:0.0} s after the splash" : "")}, having used {most * 100:0}% of the safe time. Not a scratch: health {a.S.Health:0}."; return a.Alive;
+        a.SwimTo(() => shore, 0.6f); g.Every = null; how = $"Swims {far:0} m out to the bag, empties it and is back on the beach{(t0 > 0 ? $" {g.T - t0:0.0} s after the splash" : "")}, having used {most * 100:0}% of the safe time. Not a scratch: health {a.S.Health:0}."; return a.Alive;
     }
 
     // ------------------------------------------------------------------ part two: the end of the game

@@ -18,12 +18,40 @@ Nothing is given to it, and the tester's commands are switched off.
 02:48  Lights the old campfire on the beach. It is 12:16.
 02:54  Builds a raft of four log squares in the shallows.
 02:54  Puts up a mast with a sail and hangs a rudder on the back.
-03:04  DBG pos 1.8 0.21 -117.4 v -0.13 -1.76 depth 0.82 spin 0.02 wind 6.4 0.1 goal -185 sail 0 last None
-03:14  DBG pos 1.1 0.22 -132.1 v -0.00 0.00 depth 0.11 spin -0.00 wind 7.5 0.1 goal -185 sail 0 last BadPlacement
-03:25  DBG pos 1.2 0.21 -131.8 v 0.01 0.05 depth 0.15 spin -0.01 wind 6.8 -0.0 goal -185 sail 0 last BadPlacement
-03:35  DBG pos 1.3 0.25 -131.7 v 0.01 0.05 depth 0.17 spin -0.01 wind 4.3 -0.3 goal -185 sail 0 last BadPlacement
-03:45  DBG pos 1.5 0.25 -131.6 v 0.02 0.09 depth 0.18 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
-03:55  DBG pos 1.6 0.22 -131.6 v 0.02 0.04 depth 0.19 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
-04:05  DBG pos 1.7 0.17 -131.6 v 0.02 0.03 depth 0.18 spin -0.00 wind 3.1 -0.4 goal -185 sail 0 last BadPlacement
-04:16  DBG pos 1.9 0.19 -131.6 v 0.02 0.04 depth 0.19 spin -0.00 wind 3.8 -0.2 goal -185 sail 0 last BadPlacement
-06:46  STOPPED HERE: could not paddle out
+03:46  Paddles through a gap in the reef and out to 9 m of water, 99 m from the fire, in 52 s.
+04:41  Puts the paddle down. With the sail furled the raft drifts 13 m in 20 s, with the sail up it makes 22 m towards the north-west (wind 5.1 m/s towards the north).
+04:44  Jumps in next to the raft and splashes. After 3.9 seconds there are 7 fins around, so out again.
+04:48  Kills a Ripjaw with 2 stabs of a wooden spear, standing on the raft. Health 100.
+04:53  Paddles over and cuts it up. In the pack now: 13 wood, 8 stone, 2 coconut, 3 raw meat, 4 bone, 1 hide, 3 ripjaw tooth, 3 rope, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear.
+05:30  Paddles home and beaches the raft.
+05:48  Cooks 3 pieces of meat and eats one: food 62 to 100. Drinks a coconut: water 84.
+05:57  Builds a workbench next to the fire and saws the first 4 planks. It is 15:57.
+05:57  Now what the game warns about: Bobo wades in, swims out and stays there.
+06:19  1.0 s in the water: noticed. Shapes come up from the dark.
+06:22  3.9 s: 7 fins are circling.
+06:25  6.5 s: the safe time is over.
+06:25  6.5 s: bitten for 18. Health 82.
+06:26  7.3 s: bitten for 18. Health 64.
+06:26  8.1 s: bitten for 18, and that was the right leg. Health 45.
+06:27  8.8 s: bitten for 18, and that was the left leg. Health 26.
+06:28  9.5 s: bitten for 18. Health 5.
+06:28  10.2 s: bitten for 18. Health 0.
+06:28  Eaten by Ripjaws after a life of 6.5 minutes. Everything it carried is floating in a bag.
+06:36  Wakes up on the beach 8.0 s later with empty hands, all limbs back, health 100.
+07:22  Swims 13 m out to the bag, empties it and is back on the beach 8.9 s after the splash, having used 88% of the safe time. Not a scratch: health 100.
+07:22  Has back what was in the bag: 2 wood, 4 stone, 1 coconut, 4 bone, 1 hide, 3 ripjaw tooth, 1 rope, 4 plank, 1 stone axe, 1 builder's hammer, 1 bone knife, 1 paddle, 2 wooden spear, 2 cooked meat.
+07:22  End of part 1. 1 Ripjaw killed, eaten 1 time, 1 raft on the beach.
+
+PART 2: THREE APES AND THE LEVIATHAN
+To keep this short the tester's commands hand out the building materials, call the Leviathan and skip the voyage home.
+Building, loading, aiming, shooting, cutting up, climbing and lighting the beacon go by the same rules as for players.
+
+00:07  A raft of fifteen squares, 28 m of water under it.
+00:07  Bobo, Kiki and Momo each build a ballista and take their places.
+00:07  Something 42 m long comes up out of the deep.
+00:16  It comes for the raft, jaws open.
+00:26  The Leviathan has 43% of its health left after 3 hits. The raft has lost 0 squares.
+00:30  The Leviathan has 22% of its health left after 7 hits. The raft has lost 0 squares.
+00:36  It comes for the raft, jaws open.
+00:38  The Leviathan is dead: 15 bolts shot, 12 hits, 31 s of fighting, 0 squares of raft lost.
+04:08  STOPPED HERE: did not get the heart

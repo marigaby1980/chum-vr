@@ -8,25 +8,6 @@ namespace Chum.Rendering
 {
     // The surface Chum.Game codes against. GFX replaces these bodies; the signatures are agreed with VR.
 
-    public enum QualityTier { Quest, Desktop }
-
-    public static class ChumGraphics
-    {
-        /// <summary>Call once before anything is spawned: builds texture arrays, picks shader keywords and gore budgets for the tier.</summary>
-        public static void Initialize(QualityTier tier) { Tier = tier; }
-        public static QualityTier Tier { get; private set; }
-    }
-
-    /// <summary>Models by manifest name. Prefabs come from Resources/Chum/Models and already carry the right shared material.</summary>
-    public static class ModelLibrary
-    {
-        public static GameObject Prefab(string name) => Resources.Load<GameObject>("Chum/Models/" + name);
-        /// <summary>Instantiate visuals only (no colliders). Child nodes keep their manifest names.</summary>
-        public static GameObject Spawn(string name, Transform parent) => UnityEngine.Object.Instantiate(Prefab(name), parent, false);
-        /// <summary>Collision hull: the _COL node's mesh if the model has one, else null.</summary>
-        public static Mesh CollisionMesh(string name) => null;
-    }
-
     /// <summary>Island ground, scenery, ocean, sky, fog, weather and their light, all driven from WorldState every frame. Also creates the ground and scenery colliders.</summary>
     public sealed class WorldView : MonoBehaviour
     {

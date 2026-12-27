@@ -123,12 +123,12 @@ sealed class Ape
     }
 
     /// <summary>Swims in a straight line; false when it did not arrive alive.</summary>
-    public bool SwimTo(Vector3 target, float within, float speed = 2.4f, Func<bool> stop = null)
+    public bool SwimTo(Func<Vector3> target, float within, float speed = 2.4f)
     {
         Raft = 0; Afloat = true;
         for (int i = 0; i < 30 * 60 && Alive; i++)
         {
-            var to = SimMath.Flat(target - Head); if (to.Length() <= within || (stop != null && stop())) { Velocity = default; return true; }
+            var to = SimMath.Flat(target() - Head); if (to.Length() <= within) { Velocity = default; return true; }
             Velocity = SimMath.SafeNormalize(to, Vector3.UnitZ) * speed; Head += Velocity * Game.Dt; Afloat = WorldGen.Depth(Head.X, Head.Z) > 0.55f; if (!Afloat) Head.Y = Stand(Head); g.Tick();
         }
         return false;
