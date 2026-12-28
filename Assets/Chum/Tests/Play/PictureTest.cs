@@ -29,12 +29,13 @@ namespace Chum.Tests
             public float Pitch, Yaw; public readonly Num.Vector3[] Palm = new Num.Vector3[2]; public readonly float[] Grip = new float[2];
             public Puppet() => Rest();
             public void Rest() { Palm[0] = new Num.Vector3(-0.24f, -0.30f, 0.40f); Palm[1] = new Num.Vector3(0.24f, -0.30f, 0.40f); Pitch = Yaw = 0; Grip[0] = Grip[1] = 0; }
-            public bool Headset => true;
+            public bool Headset { get; set; } = true;
 #pragma warning disable 67
             public event Action<Num.Vector3, Num.Quaternion> HeadMoved;
 #pragma warning restore 67
             public void Read(ControlFrame f)
             {
+                if (!Headset) { f.HeadTracked = false; f.Keys = default; f.Typed = ""; return; }
                 var way = Num.Quaternion.CreateFromYawPitchRoll(Yaw, 0, 0); f.HeadTracked = true; f.Head = new Num.Vector3(0, 1.2f, 0); f.HeadRotation = Num.Quaternion.CreateFromYawPitchRoll(Yaw, Pitch, 0); f.Keys = default; f.Typed = "";
                 for (int i = 0; i < 2; i++) f.Hands[i] = new HandInput { Tracked = true, Position = f.Head + Num.Vector3.Transform(Palm[i], way), Rotation = way, Grip = Grip[i] };
             }
@@ -77,7 +78,7 @@ namespace Chum.Tests
             for (int i = 0; i < 20; i++) yield return null; camera.Want = "00_dark"; while (camera.Want != null) yield return null; // the sign that hangs in the dark while the island is made ready; pictures come slowly here, so count them and not the seconds
             yield return Ready();
 
-            yield return Wait(4); yield return Photo("01_wake");
+            Weather(0); yield return Wait(4); yield return Photo("01_wake");
             yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Night(); yield return Leviathan(); yield return Desk(); yield return Eyes();
 
             Debug.Log("##CHUMFACT late: " + (Warmup.Done ? Warmup.Late.Count == 0 ? "every model was ready before play" : "first asked for during play: " + string.Join(", ", Warmup.Late) : "the warm-up never ended"));
@@ -97,6 +98,7 @@ namespace Chum.Tests
             hands.Palm[0] = new Num.Vector3(-0.30f, -0.45f, 0.26f); hands.Palm[1] = new Num.Vector3(0.30f, -0.45f, 0.26f); yield return Wait(0.5f); // knuckles in the sand, as an ape sits
             yield return Photo("04_ape", head + ahead * 1.7f + new Num.Vector3(0.5f, 0.15f, 0), head + new Num.Vector3(0, -0.2f, 0), 50);
             hands.Rest(); yield return Screen(6.5f, "02_camp_screen_from_afar"); yield return Screen(1.7f, "02_camp_screen");
+            Me.Settings.StepsOn = false; // from here on somebody who has played before
             yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
         }
 
@@ -111,10 +113,13 @@ namespace Chum.Tests
         /// <summary>What a player without a headset has on the screen: the keys, and the crosshair once the mouse is taken.</summary>
         IEnumerator Desk()
         {
-            if (!Me.Alive) yield return Alive(); World.Storm01 = 0; Hour(9.6f); yield return Put(Ground(-4.5f, -92, Tuning.EyeToFeet), -0.05f); hands.Rest(); hands.Pitch = 0.12f; Game.Boards.CloseAll();
+            if (!Me.Alive) yield return Alive(); Weather(0); Hour(9.6f); hands.Rest(); yield return Put(Ground(-4.5f, -92, Tuning.EyeToFeet), 0.42f); yield return Hold(ItemId.StoneAxe); Game.Boards.CloseAll();
+            // From here on without the headset: the arms, the words and the way of walking are those of a player with a mouse. The first steps begin again.
+            hands.Headset = false; Game.Rig.Walker.enabled = false; Me.Settings.Steps = 0; Me.Settings.StepsOn = true; if (typeof(GameLoop).GetField("desktop", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Game) is DesktopBody body) { body.Yaw = 0.42f; body.Pitch = -0.05f; }
             var metrics = Resources.Load<TextAsset>("Chum/Textures/Ui/ui_metrics"); var paper = Resources.Load<Material>("Chum/Materials/Ui"); if (metrics == null || paper == null) { missed.Add("the desk: no lettering"); yield break; }
             var keyboard = new DesktopControls(); var help = DesktopHelp.Create(Game.transform, Game.Rig.Eye, new UiFontAtlas(metrics.bytes), paper, keyboard, new PlayerSettings(), null);
-            yield return Wait(0.4f); yield return Photo("20_pc_keys", null, null, 74); keyboard.Take(); yield return Wait(0.2f); yield return Photo("21_pc_playing", null, null, 74); keyboard.Close(); UnityEngine.Object.Destroy(help.gameObject);
+            yield return Wait(1.2f); yield return Photo("20_pc_keys", null, null, 74); keyboard.Take(); yield return Wait(0.3f); yield return Photo("21_pc_playing", null, null, 74); keyboard.Close(); UnityEngine.Object.Destroy(help.gameObject);
+            Me.Settings.StepsOn = false; hands.Headset = true; Game.Rig.Walker.enabled = true;
         }
 
         IEnumerator Boards()
@@ -181,7 +186,7 @@ namespace Chum.Tests
             yield return Wait(0.35f); yield return Photo(name + "_1_just_died");
             for (float t = 0; (Me.Me.LostLimbs & LimbFlags.Halved) == 0 && t < 3.5f; t += Time.deltaTime) yield return null;
             yield return Wait(0.45f); yield return Photo(name + "_2_pulled"); yield return Wait(0.75f); yield return Photo(name + "_3_torn");
-            var middle = Game.Views.OnApe(Me.Me.Id, "spine") ?? Game.Body.Head; var eye = Game.Rig.Eye.transform.position.ToNumerics(); var way = Num.Vector3.Normalize(middle - eye); yield return Photo(name + "_4_from_in_front", middle + way * 1.9f + new Num.Vector3(0, 0.25f, 0), middle, 70);
+            var middle = Me.Me.Pose.Head - Num.Vector3.UnitY * SimTuning.BodyBelowHead; var eye = Game.Rig.Eye.transform.position.ToNumerics(); var way = Num.Vector3.Normalize(middle - eye); yield return Photo(name + "_4_from_in_front", middle + way * 1.9f + new Num.Vector3(0, 0.25f, 0), middle, 70);
             yield return Wait(0.5f); yield return Photo(name + "_5_apart"); yield return Alive();
         }
 
@@ -196,7 +201,7 @@ namespace Chum.Tests
         IEnumerator Leviathan()
         {
             // A raft of four squares over deep water, as in Tools/dotnet/Core.Tests/LeviathanTests.cs. A swimmer would be gone before it arrives.
-            World.Storm01 = 0; Hour(17.3f); if (!Me.Alive) yield return Alive(); var sea = Deep(60, 34); yield return Hold(ItemId.BuildersHammer); yield return Put(sea, 0); int first = raft; raft = 0;
+            Weather(0); Hour(17.3f); if (!Me.Alive) yield return Alive(); var sea = Deep(60, 34); yield return Hold(ItemId.BuildersHammer); yield return Put(sea, 0); int first = raft; raft = 0;
             yield return Stock(ItemId.Wood, 12); yield return Stock(ItemId.Rope, 6); Me.Do(ClientCommand.PlaceCell(0, default, sea + new Num.Vector3(1.3f, -sea.Y, 0), 0)); yield return Wait(0.8f);
             foreach (var kv in World.Rafts) if (kv.Key != first && SimMath.FlatDistance(kv.Value.Position, sea) < 8) raft = kv.Key;
             if (raft == 0) { missed.Add("13_leviathan: no raft to wait on"); yield break; }
@@ -219,7 +224,7 @@ namespace Chum.Tests
         {
             if (!Me.Alive) yield return Alive(); Hour(0.6f); yield return Put(Ground(1, -84, 0.9f), -0.75f); yield return Wait(1); yield return Photo("17_camp_at_night");
             if (raft == 0 || !World.Rafts.ContainsKey(raft)) yield break;
-            if (!Storm()) { missed.Add("storm: the weather could not be reached"); yield break; }
+            if (!Weather(1)) { missed.Add("storm: the weather could not be reached"); yield break; }
             yield return Aboard(new CellCoord(1, 0)); yield return Wait(3); yield return Photo("18_storm_on_the_raft"); var middle = World.Rafts[raft].ToWorld(new CellCoord(1, 1).LocalCentre); yield return Photo("19_storm", middle + new Num.Vector3(7, 2.2f, -5), middle + new Num.Vector3(0, 1.6f, 0), 62);
         }
 
@@ -259,7 +264,7 @@ namespace Chum.Tests
         {
             if (Environment.GetEnvironmentVariable("CHUM_BOTH_EYES") != "1") yield break; // slow, and only of interest after a change to what is drawn straight onto the screen
             if (Late) { missed.Add("both eyes: no time left"); yield break; }
-            if (!Me.Alive) yield return Alive(); World.Storm01 = 0; Hour(9); hands.Rest(); yield return Put(Ground(6, -84, 0.9f), 1.9f); yield return Stock(ItemId.StoneAxe, 1); yield return Hold(ItemId.StoneAxe);
+            if (!Me.Alive) yield return Alive(); Weather(0); Hour(9); hands.Rest(); yield return Put(Ground(6, -84, 0.9f), 1.9f); yield return Stock(ItemId.StoneAxe, 1); yield return Hold(ItemId.StoneAxe);
             Game.Boards.CloseAll(); Me.Cards.Clear(); hands.Pitch = 0.25f; yield return Wait(1);
             using (var eyes = new BothEyes(Game.Rig.Eye))
             {
@@ -272,11 +277,11 @@ namespace Chum.Tests
         }
 
         // There is no command for the weather, so this goes to the island's own copy of it.
-        static bool Storm()
+        static bool Weather(float storm)
         {
             var world = Find(Me.Session, 4) as ServerWorld; if (world == null) return false;
-            foreach (var (name, value) in new (string, object)[] { ("stormPeak", 1f), ("stormEnds", 1e9) }) { var f = typeof(ServerWorld).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic); if (f == null) return false; f.SetValue(world, value); }
-            world.State.Storm01 = 1; return true;
+            foreach (var (name, value) in new (string, object)[] { ("stormPeak", storm), ("stormEnds", storm > 0 ? 1e9 : 0), ("nextWeather", 1e9) }) { var f = typeof(ServerWorld).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic); if (f == null) return false; f.SetValue(world, value); }
+            world.State.Storm01 = World.Storm01 = storm; return true;
         }
 
         static object Find(object from, int steps)

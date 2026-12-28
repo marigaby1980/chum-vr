@@ -331,9 +331,9 @@ namespace Chum.Game
                 case Core.EventType.PlayerBitten: if (e.A == me) { visor.Blood(Mathf.Clamp01(0.3f + e.F / 40)); play.Buzz(2, 1, 0.35f); } break;
                 case Core.EventType.PlayerGrabbed: if (e.A == me) { boards.CloseAll(); hands.Forget(); play.Buzz(2, 1, 0.5f); play.Tell(Card.Alarm("It has you!", controls.Headset ? "Shake both hands as hard as you can." : "Hit F and X until it lets go.")); } break;
                 case Core.EventType.PlayerDied: if (e.A == me) Die(e.Cause, e.F, (e.C & GameEvent.Sea) != 0); break;
-                case Core.EventType.CorpseBitten: if (e.A == me) { play.Buzz(2, e.C == 0 ? 0.7f : 1, e.C == 0 ? 0.12f : 0.3f); if (e.C != 0) visor.Blood(0.35f); } break;
-                case Core.EventType.CorpseHeld: if (e.A == me) { play.Buzz(2, 0.8f, Remains.Stretch); visor.Blood(0.3f); } break;
-                case Core.EventType.CorpseHalved: if (e.A == me) { play.Buzz(2, 1, 0.7f); visor.Blood(0.7f); } break;
+                case Core.EventType.CorpseBitten: if (e.A == me) { play.Buzz(2, e.C == 0 ? 0.7f : 1, e.C == 0 ? 0.12f : 0.3f); if (e.C != 0) visor.Blood(0.12f); } break;     // little before the eyes: there is something to see
+                case Core.EventType.CorpseHeld: if (e.A == me) { play.Buzz(2, 0.8f, Remains.Stretch); visor.Blood(0.10f); } break;
+                case Core.EventType.CorpseHalved: if (e.A == me) { play.Buzz(2, 1, 0.7f); visor.Blood(0.35f); } break;
                 case Core.EventType.Swallowed: if (e.A == me) fade = fadeTo = 1; break;
                 case Core.EventType.PlayerRespawned: if (e.A == me) Wake(e.P); break;
                 case Core.EventType.CraftFinished: if (e.Audience == Audience.Only) { var r = RecipeTable.Get((ushort)e.A); if (r != null) { if (!steps.Teaches(r.Output)) play.Tell(Card.Made(r)); boards.Craft.Celebrate((ushort)e.A, play.Time); play.Buzz(2, 0.5f, 0.08f); fx.Play(FxKind.CraftPuff, ((body.Palm[0] + body.Palm[1]) / 2).ToUnity(), Vector3.up); } } break;

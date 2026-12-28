@@ -152,6 +152,30 @@ public class CreatureTests
         log.WriteLine($"{kind}: gapes {widest:0} degrees, {atHit:0.0} left when the damage lands"); Assert.True(widest > 40); Assert.True(atHit < 4);
     }
 
+    [Theory, InlineData(MonsterKind.Ripjaw), InlineData(MonsterKind.Hookmaw)]
+    public void NothingHidesYourOwnBodyFromYou(MonsterKind kind)
+    {
+        // It swims right through the gap between the eyes and the body, again and again, from every side.
+        var def = MonsterTable.Get(kind); var a = (MonsterAnimator)CreatureAnimators.Monster(kind, Skeleton(def.Model)); var sk = a.Skeleton; int head = sk.Find("head"); var bones = Enumerable.Range(0, sk.Names.Length).Where(i => sk.Names[i] == "head" || sk.Names[i].StartsWith("spine")).ToArray();
+        var w = new WorldState(); var eye = new Vector3(3, -3, 5); var body = eye + new Vector3(0, -0.35f, Remains.Behind); var r = new Random(4); int blocked = 0, looked = 0; float jump = 0, furthest = 0; const float dt = 1 / 72f;
+        for (int pass = 0; pass < 14; pass++)
+        {
+            var m = new MonsterState { Id = 1 + pass, Kind = kind, Action = MonsterAction.Cruise }; float yaw = pass * 0.9f; var way = Vector3.Normalize(new Vector3(MathF.Sin(yaw), 0.25f * MathF.Sin(pass * 2.1f), MathF.Cos(yaw))); m.Rotation = SimMath.Look(way); m.Velocity = way * def.CruiseSpeed; var middle = Vector3.Lerp(eye, body, 0.5f) + V(r, 0.15f);
+            float reach = def.Length + 3; Vector3 was = default; bool watching = false;
+            for (float at = -reach; at < reach + def.Length; at += def.CruiseSpeed * dt)
+            {
+                m.Position = middle + way * at; a.Update(m, w, looked * dt, dt); a.StepAside(eye, body, watching, dt); watching = at > -reach + 0.5f; Sane(a, "beside");
+                var shift = a.RootPosition - m.Position; if (watching && at > -reach + 1) jump = MathF.Max(jump, (shift - was).Length()); was = shift; furthest = MathF.Max(furthest, shift.Length()); looked++; bool hides = false;
+                foreach (int b in bones) { var p = World(a, b, sk.BindPosition[b]); float thin = def.BodyRadius * MathF.Max(0.2f, 1 - 0.85f * MathF.Max(0, -sk.BindPosition[b].Z) / def.TailLength); hides |= MathF.Sqrt(SimMath.SegmentDistanceSquared(p, eye, Vector3.Lerp(eye, body, 0.65f), out _)) < thin; }
+                if (hides) blocked++;
+            }
+            for (int i = 0; i < 260; i++) { a.Update(m, w, looked * dt, dt); a.StepAside(eye, body, false, dt); } Assert.True((a.RootPosition - m.Position).Length() < 0.01f, "it never went back");
+        }
+        log.WriteLine($"{kind}: in the way {blocked * 100f / looked:0.0} % of the time, moved {furthest:0.0} m at most and {jump / dt:0.0} m/s at the fastest"); Assert.True(blocked < looked * 0.02f); Assert.True(jump <= 7.1f * dt); Assert.True(furthest > 0.3f && furthest <= SightLine.Furthest + 0.01f);
+        // And whatever is not in the way stays where it is.
+        var far = new MonsterState { Id = 99, Kind = kind, Rotation = Quaternion.Identity, Position = eye + new Vector3(def.Length + 4, 0, 0) }; for (int i = 0; i < 90; i++) { a.Update(far, w, i * dt, dt); a.StepAside(eye, body, true, dt); } Assert.Equal(far.Position, a.RootPosition);
+    }
+
     [Fact]
     public void NoGarbageIsMadeOnceRunning()
     {

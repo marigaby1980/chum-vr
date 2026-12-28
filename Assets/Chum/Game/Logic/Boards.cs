@@ -49,7 +49,7 @@ namespace Chum.Game
 
         public UiPainter Painter => painter;
         readonly Play play; readonly UiPainter painter; readonly List<ClientCommand> moves = new List<ClientCommand>();
-        float ledgerAt = -10, peekAt = -10, lessonAt = -10; int peeked; Vector3 cardAt; bool cardPlaced;
+        float ledgerAt = -10, peekAt = -10, lessonAt = -10; int peeked; Vector3 cardAt; bool cardPlaced, onWrist, reading;
 
         public Boards(Play play, UiFontAtlas atlas)
         {
@@ -173,18 +173,21 @@ namespace Chum.Game
             w.Position = watch; w.Rotation = wrist * Quaternion.CreateFromRotationMatrix(new Matrix4x4(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1));
 
             var c = this[BoardId.Card]; c.Open = play.Cards.Showing; bool lesson = play.Cards.Lesson;
+            // The camp screen has the word while somebody stands before it and reads.
+            var camp = this[BoardId.Session]; var toCamp = camp.Position - body.Head; float campFar = toCamp.Length(); reading = camp.Open && campFar < (reading ? 3.4f : 3.0f) && Vector3.Dot(toCamp, body.Forward) > (reading ? 0.72f : 0.80f) * campFar && camp.ToLocal(body.Head).Z < 0;
+            if (lesson && reading && !PackOpen) c.Open = false;
             if (c.Open)
             {
-                // Over the wrist while you are looking anywhere near it; otherwise it comes to where you do look.
+                // Over the wrist while you are looking at that; otherwise it comes to where you do look.
                 float half = c.List.Height / 2; var at = watch + new Vector3(0, 0.062f + half, 0); var to = at - body.Head;
-                bool seen = w.Open && to.Length() < 0.95f && Vector3.Dot(Vector3.Normalize(to), body.Forward) > 0.8f;
-                var want = seen ? at : body.Head + Vector3.Transform(new Vector3(0, -0.17f, 0.60f), body.HeadRotation);
+                onWrist = w.Open && !body.Desktop && to.Length() < 0.95f && Vector3.Dot(Vector3.Normalize(to), body.Forward) > (onWrist ? 0.90f : 0.94f);
+                var want = onWrist ? at : Floating(body, half);
                 // An open pack would hide it, so it sits on its upper edge; under it when a chest is already up there.
                 if (PackOpen) { var b = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; float edge = PackBoard.Height / 2 + half + 0.018f; want = b.ToWorld(new Vector3(0, OpenChest == 0 ? edge : -edge, -0.012f)); }
                 // A lesson says its piece and goes. After that it is where you look for it: in the corner at a desk, at the watch when you raise your wrist.
                 else if (lesson && !play.Cards.Step.Call)
                 {
-                    if (body.Desktop) want = body.Head + Vector3.Transform(new Vector3(-0.46f, 0.29f, 0.62f), body.HeadRotation);
+                    if (body.Desktop) want = Above(body.Head + Vector3.Transform(new Vector3(-0.46f, 0.29f, 0.62f), body.HeadRotation), body, half);
                     else { want = at; if (w.Open && Raised(watch, w.Rotation, body)) lessonAt = play.Time; else if (play.Time - lessonAt > 0.45f) c.Open = false; }
                 }
                 if (lesson && (play.Cards.Step.Call || PackOpen)) lessonAt = play.Time;
@@ -202,6 +205,20 @@ namespace Chum.Game
             // At a desk it floats beside the crosshair and turns with the mouse wheel; nothing there can poke it.
             if (body.Desktop) { h.Position = body.Head + Vector3.Transform(new Vector3(-0.42f, -0.05f, 0.62f), body.HeadRotation); h.Rotation = Rot.Look(h.Position - body.Head, Vector3.Transform(Vector3.UnitY, body.HeadRotation)); return; }
             h.Position = body.Palm[palm] + Vector3.Transform(new Vector3(0, -0.055f, 0.075f), q); h.Rotation = q * Quaternion.CreateFromRotationMatrix(new Matrix4x4(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+        }
+
+        /// <summary>Where a card floats that comes to the eyes: upright, a little under the middle of the view. It does not follow a look at the feet into the sand, nor lie on the deck.</summary>
+        Vector3 Floating(BodyPose body, float half)
+        {
+            var f = body.Forward; float yaw = f.X * f.X + f.Z * f.Z > 0.04f ? MathF.Atan2(f.X, f.Z) : body.Heading, pitch = Math.Clamp(MathF.Asin(Math.Clamp(f.Y, -1, 1)), -0.42f, 0.45f) - 0.275f, flat = 0.624f * MathF.Cos(pitch);
+            return Above(body.Head + new Vector3(MathF.Sin(yaw) * flat, 0.624f * MathF.Sin(pitch), MathF.Cos(yaw) * flat), body, half);
+        }
+
+        /// <summary>The same place, but not in the ground.</summary>
+        Vector3 Above(Vector3 at, BodyPose body, float half)
+        {
+            float floor = WorldGen.Height(at.X, at.Z); if (body.Raft != 0 && play.World.Rafts.TryGetValue(body.Raft, out var r)) { var on = r.ToLocal(at); on.Y = 0.12f; floor = MathF.Max(floor, r.ToWorld(on).Y); }
+            at.Y = MathF.Max(at.Y, floor + half + 0.05f); return at;
         }
 
         // The way one looks at a watch: up from the ground, close by, its face towards the eyes.

@@ -46,13 +46,13 @@ Shader "Chum/Ink"
 
             half4 Noise(float2 uv) { return SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, uv); }
 
-            /// thick: how much of it the eye looks through. The same red all the way, only darker where there is more.
+            /// thick: how much of it the eye looks through. Blood swallows light long before it gives any back: a thin veil only darkens what is behind it,
+            /// and it is red where there is enough of it. Red light laid thinly over blue water would be violet, and over a dark animal a red lamp.
             half4 InkColor(half thick, half3 light)
             {
-                half a = 1 - exp(-thick * 3.4);
-                half3 c = lerp(half3(0.30, 0.010, 0.008), half3(0.21, 0.003, 0.004), saturate(thick * 2.4));
-                c = lerp(c, half3(0.075, 0.0015, 0.002), saturate(thick * 1.1 - 0.4));
-                return half4(c * light * a, a);
+                half a = 1 - exp(-thick * 4.2);
+                half3 c = lerp(half3(0.27, 0.008, 0.005), half3(0.080, 0.0016, 0.002), saturate(thick * 1.1 - 0.3));
+                return half4(c * light * (a * a), a);
             }
 
             half4 Frag(QuadOut i) : SV_Target
@@ -76,7 +76,8 @@ Shader "Chum/Ink"
                 {
                     // Red light is the first to go under water; blood keeps some of it, or it would be black at two metres.
                     half3 light = sky * 1.1 + sun * 0.42; light = lerp(light, ChumLum(light), 0.75) * 1.15;
-                    half near = saturate(i.positionCS.w * 2.2 - 0.5), thick;
+                    // A cloud right before the eyes would be a red wall: it opens as they come close to it, a large one sooner.
+                    half near = saturate((i.positionCS.w - 0.25) / (kind == INK ? 0.5 + 1.6 * i.uv.w : 0.45)), thick;
                     if (kind == INK)
                     {
                         float2 w = Noise(q * 0.13 + seed * 5.1 + CHUM_TIME * 0.004).rg - 0.5, p = q + w * 1.1;
@@ -91,6 +92,8 @@ Shader "Chum/Ink"
                         half2 n = Noise(float2(x * 0.24 + seed * 3, q.y * 0.030 + w.y * 0.1)).rg; half threads = saturate(n.x * 3.0 - 0.95 - 0.75 * thin);
                         thick = i.color.a * saturate((1 - e) * 1.8) * saturate((1 - abs(q.x)) * 5) * (0.06 + 0.45 * i.color.r * i.color.r + 0.16 * e * e + 1.25 * threads * (0.45 + 0.9 * n.y));
                     }
+                    // The surface would cut a cloud off in a straight line. It thins out towards it.
+                    half under = saturate(depth / min(0.30, 0.10 + 0.35 * i.uv.w)); fade *= under * under * (3 - 2 * under);
                     c = InkColor(thick * near * fade, light);
                 }
                 c.rgb = c.rgb * i.through + i.add * c.a;

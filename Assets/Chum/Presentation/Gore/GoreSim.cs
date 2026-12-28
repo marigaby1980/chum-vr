@@ -47,7 +47,7 @@ namespace Chum.Presentation
         struct Pair { public byte Player; public int A, B, Hauls; public bool Lengthwise; public Vector3 At, Way; public float Age; }
         struct Tie { public int A, B, Seed; public Vector3 OnA, OnB; public float Age, Life, Rest, Max, Radius; }
         struct SplatMind { public float Dry, Slid, Full; }
-        struct GutMind { public bool Used; public int A, B, Monster; public Vector3 Anchor, OnA, OnB; public float Age, Life, Link; }
+        struct GutMind { public bool Used; public int A, B, Monster; public Vector3 Anchor, OnA, OnB; public float Age, Life, Link, Seed; }
         struct CloudMind { public float Age, Radius, Ink, Grow, Life; }
         struct Spurt { public byte Player; public LimbFlags Limb; public float Age, Beat; }
 
@@ -316,7 +316,7 @@ namespace Chum.Presentation
                 ref var p = ref pairs[i]; p.Age += dt; if (p.Age > Remains.Stretch + 1.5f) { pairs[i] = pairs[--pairCount]; continue; } // never heard that it gave
                 float s = p.Age / Remains.Stretch; int due = s > 0.82f ? 3 : s > 0.46f ? 2 : s > 0.14f ? 1 : 0; if (due <= p.Hauls) continue; p.Hauls = due;
                 int a = IndexOf(p.A), b = IndexOf(p.B); if (a < 0 || b < 0) continue; var at = (Chunks[a].Position + Chunks[b].Position) * 0.5f; if (!p.Lengthwise) at.Y -= 0.02f; bool under = Under(at);
-                Spray(ref idle, at, p.Way * ((due & 1) * 2 - 1) - Vector3.UnitY * 0.4f, 1.1f, 40 + 25 * due, 0.7f, 2.6f, 0.018f, under, 0.25f);
+                Spray(ref idle, at, p.Way * ((due & 1) * 2 - 1) - Vector3.UnitY * 0.4f, 1.1f, 40 + 25 * due, 0.7f, 2.6f, 0.018f, under, 0.18f);
                 for (int k = 0; k < due; k++) Fling(ref idle, MeatA + idle.Range(0, 4), at + Any(ref idle) * 0.08f, Any(ref idle) * 1.2f, idle.Range(0.2f, 0.4f), Chunks[a].Tint, 1, 30);
             }
         }
@@ -325,7 +325,7 @@ namespace Chum.Presentation
         void CorpseBitten(ref Rng r, in GameEvent e, WorldState state)
         {
             state.Players.TryGetValue((byte)e.A, out var p); uint fur = p?.FurColor ?? 0; var at = e.P; bool under = Under(at); var pull = Unit(e.V, Vector3.UnitY); var up = Vector3.UnitY;
-            Spray(ref r, at + Any(ref r) * 0.15f, pull + up * 0.3f, 0.8f, 90, 1.2f, 5, 0.022f, under); if (under) Cloud(at, 1.3f, 0.45f);
+            Spray(ref r, at + Any(ref r) * 0.15f, pull + up * 0.3f, 0.8f, 90, 1.2f, 5, 0.022f, under, 0.5f); if (under) Cloud(at, 1.3f, 0.45f);
             if (r.Chance(0.55f)) Fling(ref r, MeatA + r.Range(0, 4), at + Any(ref r) * 0.15f, pull * r.Range(0.8f, 2) + Any(ref r), r.Range(0.35f, 0.65f), fur, 1, 40);
             if (r.Chance(0.3f)) Fling(ref r, Fur, at + Any(ref r) * 0.2f, pull + Any(ref r), r.Range(0.6f, 1.1f), fur, 0.7f, 30);
             var bits = (LimbFlags)e.C;
@@ -483,7 +483,7 @@ namespace Chum.Presentation
         {
             int slot = 0; float old = -1; if (settings.MaxGuts <= 0) return;
             for (int i = 0; i < gutMind.Length; i++) { if (!gutMind[i].Used) { slot = i; break; } float t = gutMind[i].Age / gutMind[i].Life; if (t > old) { old = t; slot = i; } }
-            gutMind[slot] = new GutMind { Used = true, A = a, B = b, Monster = monster, Anchor = anchor, OnA = onA, OnB = onB, Life = life, Link = length / (PointsPerGut - 1) }; Guts[slot].Radius = radius;
+            gutMind[slot] = new GutMind { Used = true, A = a, B = b, Monster = monster, Anchor = anchor, OnA = onA, OnB = onB, Life = life, Link = length / (PointsPerGut - 1), Seed = r.Next01() }; Guts[slot].Radius = radius;
             for (int i = 0; i < PointsPerGut; i++) { var p = at + Any(ref r) * (0.03f + length * 0.06f); GutPoints[slot * PointsPerGut + i] = p; gutWas[slot * PointsPerGut + i] = p - Any(ref r) * 0.02f; }
             gutRadius[slot % gutRadius.Length] = radius;
         }
@@ -661,7 +661,8 @@ namespace Chum.Presentation
                 ref var t = ref ties[i]; t.Age += dt; int a = IndexOf(t.A), b = IndexOf(t.B); if (a < 0 || b < 0) { ties[i] = ties[--tieCount]; continue; }
                 ref var ca = ref Chunks[a]; ref var cb = ref Chunks[b]; var pa = ca.Position + Vector3.Transform(t.OnA * ca.Scale, ca.Rotation); var pb = cb.Position + Vector3.Transform(t.OnB * cb.Scale, cb.Rotation);
                 var d = pb - pa; float l = d.Length(); bool fixA = chunkMind[a].Jaws != 0 || chunkMind[a].Resting, fixB = chunkMind[b].Jaws != 0 || chunkMind[b].Resting;   // jaws are stronger than sinew
-                if (l > t.Max || t.Age > t.Life) { if (Under(pa)) Ink.Burst((pa + pb) * 0.5f, l > 1e-4f ? d / l : Vector3.UnitY, 0.5f, 3, 0.4f, t.Radius * 0.7f, 0.5f, 3); ties[i] = ties[--tieCount]; continue; }
+                // A dozen of them snap in one place, and that place is what everybody looks at: hardly a cloud from each.
+                if (l > t.Max || t.Age > t.Life) { if (Under(pa)) Ink.Burst((pa + pb) * 0.5f, l > 1e-4f ? d / l : Vector3.UnitY, 0.5f, 3, 0.4f, t.Radius * 0.7f, 0.5f, 3, 0.16f); ties[i] = ties[--tieCount]; continue; }
                 if (l > t.Rest && !(fixA && fixB))
                 {
                     var pull = d * ((l - t.Rest) / l * MathF.Min(1, 14 * dt)); float share = fixA ? 0 : fixB ? 1 : 0.5f;
@@ -754,9 +755,22 @@ namespace Chum.Presentation
                 s.Age += dt; if (s.Age > s.Life) { s.Used = false; continue; }
                 int first = g * PointsPerGut, end = first + PointsPerGut - 1; bool a = FindChunk(s.A, s.OnA, out var pa), b = FindChunk(s.B, s.OnB, out var pb);
                 if (s.Monster != 0) { if (state.Monsters.TryGetValue(s.Monster, out var m) && m.ButcherStage < 3) { pa = On(m, s.Anchor); a = true; } else { s.Monster = 0; s.Life = MathF.Min(s.Life, s.Age + 20); } }
-                float length = s.Link * (PointsPerGut - 1); if (a && b && Vector3.Distance(pa, pb) > length * 1.5f) { s.B = -1; b = false; } // one end tears off
+                float length = s.Link * (PointsPerGut - 1);
+                if (a && b && Vector3.Distance(pa, pb) > length * (1.02f + 0.16f * s.Seed))
+                {
+                    // As soon as it is taut it tears, at either end, and springs back.
+                    bool keepA = s.Seed * 7 % 1 < 0.5f; if (keepA) { s.B = -1; b = false; } else { s.A = -1; a = false; } var home = keepA ? pa : pb;
+                    for (int i = first; i <= end; i++) { float loose = (keepA ? i - first : end - i) / (PointsPerGut - 1f); gutWas[i] -= Unit(home - GutPoints[i], Vector3.UnitY) * (loose * 4.5f * dt) + Any(ref idle) * (loose * 1.2f * dt); }
+                }
                 for (int i = first; i <= end; i++)
                 {
+                    // Whatever is dragged through water flutters, most where it is loose.
+                    if (GutPoints[i].Y < world.WaterHeight(GutPoints[i].X, GutPoints[i].Z))
+                    {
+                        float u = (i - first) / (PointsPerGut - 1f), loose = a && b ? 2.4f * u * (1 - u) : a ? u : b ? 1 - u : 0.35f, fast = MathF.Min(5, Vector3.Distance(GutPoints[i], gutWas[i]) / MathF.Max(dt, 1e-4f)), beat = s.Age * 8.5f + (b && !a ? 1 : -1) * u * 7.5f + s.Seed * 40;
+                        var along = Unit(GutPoints[Math.Min(i + 1, end)] - GutPoints[Math.Max(i - 1, first)], Vector3.UnitZ); var side = Unit(Vector3.Cross(along, MathF.Abs(along.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX), Vector3.UnitX); var up = Vector3.Cross(side, along);
+                        gutWas[i] -= (side * MathF.Sin(beat) + up * MathF.Cos(beat * 0.77f + 1)) * (loose * (0.8f + 3.6f * fast) * dt * dt);
+                    }
                     var p = GutPoints[i]; bool wet = p.Y < world.WaterHeight(p.X, p.Z); var v = Limit((p - gutWas[i]) * step, 14 * dt) * MathF.Exp((wet ? -3.5f : -0.4f) * dt);
                     gutWas[i] = p; GutPoints[i] = p + v + new Vector3(0, (wet ? -0.35f : -9.81f) * dt * dt, 0);
                 }

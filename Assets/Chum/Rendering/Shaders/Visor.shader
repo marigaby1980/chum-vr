@@ -90,8 +90,8 @@ Shader "Chum/Visor"
                     half thick;
                     if (i.kind > 4.5) { float2 q = i.a.xy; q.x *= abs(UNITY_MATRIX_P._m11 / UNITY_MATRIX_P._m00); float r = length(i.a.xy); half smoke = Smoke(q * 1.6, 0.37, i.a.z); half rim = smoothstep(0.42, 1.30, r + (smoke - 0.55) * 0.42); thick = i.color.a * rim * (0.35 + 1.1 * smoke); }
                     else { half young = saturate(i.a.w * 7) * (1 - i.a.w) * (1 - i.a.w); float r = length(i.a.xy); thick = young * saturate((1 - r) * 2.2) * Smoke(i.a.xy, i.a.z, i.a.w * 3) * 0.85; }
-                    half a = 1 - exp(-thick * 2.6); half3 red = lerp(half3(0.30, 0.010, 0.008), half3(0.075, 0.0015, 0.002), saturate(thick * 1.1)); light = lerp(light, ChumLum(light), 0.8) * 0.8;
-                    return half4(ChumFinish(red * light), a * 0.92);
+                    half a = 1 - exp(-thick * 3.2); half3 red = lerp(half3(0.27, 0.008, 0.005), half3(0.075, 0.0015, 0.002), saturate(thick * 1.1)); light = lerp(light, ChumLum(light), 0.8) * 0.7;
+                    return half4(ChumFinish(red * light * a), a * 0.92);    // thin it only darkens, as in Chum/Ink
                 }
                 // It dries from the rim inwards instead of fading, and covers what is behind it: half transparent blood looks like pink jelly.
                 float thick = i.kind < 2.5 ? Drop(i.a.xy, i.a.z) : Splash(i.a.xy, i.a.z, i.a.w); thick -= i.a.w * i.a.w * 1.1;

@@ -90,7 +90,7 @@ namespace Chum.Game
 
         public void Step(BodyPose body, in PlayerPose pose, double now, float dt)
         {
-            var w = play.World; fx.Shade.Hulls(w, body.Head); Structures(w, body.Head); Items(w, body, dt); Beasts(w, now, dt); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
+            var w = play.World; fx.Shade.Hulls(w, body.Head); Structures(w, body.Head); Items(w, body, dt); Beasts(w, now, dt, body); Apes(w, body, pose, now, dt); Lines(w, body); Ghost();
         }
 
         void Structures(WorldState w, System.Numerics.Vector3 eye)
@@ -167,13 +167,15 @@ namespace Chum.Game
         /// <summary>And where a joint of a player's body is, for the arms and legs of one that is torn in two.</summary>
         public System.Numerics.Vector3? OnApe(int player, string bone) => apes.TryGetValue((byte)player, out var v) && v.Seen > 0 ? Skinning.Joint(v.Animator, bone) : null;
 
-        void Beasts(WorldState w, double now, float dt)
+        void Beasts(WorldState w, double now, float dt, BodyPose body)
         {
+            // Whoever watches their own body should be able to see it: what gets in between is drawn beside it.
+            bool watching = FromOutside && play.Me != null && play.Me.Life == LifeState.Dying; var mine = watching ? play.Me.Pose.Head - System.Numerics.Vector3.UnitY * SimTuning.BodyBelowHead : default;
             foreach (var kv in w.Monsters)
             {
                 var m = kv.Value; var def = MonsterTable.Get(m.Kind); if (def == null) continue;
                 if (!beasts.TryGetValue(m.Id, out var v)) { beasts[m.Id] = v = new Beast { View = CreatureView.Create(def.Model, root) }; v.Animator = CreatureAnimators.Monster(m.Kind, v.View.Skeleton); }
-                v.Seen = frame; v.Animator.Update(m, w, now, dt); v.View.Apply(v.Animator, m.Wounds, now);
+                v.Seen = frame; v.Animator.Update(m, w, now, dt); if (v.Animator is MonsterAnimator a) a.StepAside(body.Head, mine, watching, dt); v.View.Apply(v.Animator, m.Wounds, now);
             }
             gone.Clear(); foreach (var kv in beasts) if (kv.Value.Seen != frame) gone.Add(kv.Key); foreach (int id in gone) { Object.Destroy(beasts[id].View.gameObject); beasts.Remove(id); }
         }

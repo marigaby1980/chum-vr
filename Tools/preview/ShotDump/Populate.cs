@@ -114,9 +114,12 @@ namespace ShotDump
 
         IApeAnimator AnimatorOf(PlayerState p) { if (!apes.TryGetValue(p.Id, out var a)) apes[p.Id] = a = NewApe(Model("ape")?.Skeleton); return a; }
 
+        /// <summary>Somebody who looks at their own body from outside, as in Views.Beasts.</summary>
+        public (bool On, Vector3 Eye, Vector3 Body) Watches;
+
         void Animate(float dt)
         {
-            foreach (var m in World.Monsters.Values) AnimatorOf(m)?.Update(m, World, World.Time, dt);
+            foreach (var m in World.Monsters.Values) { var a = AnimatorOf(m); a?.Update(m, World, World.Time, dt); if (a is MonsterAnimator b) b.StepAside(Watches.Eye, Watches.Body, Watches.On, dt); }
             foreach (var p in World.Players.Values) AnimatorOf(p)?.Update(p, World, World.Time, dt, p.Id == Self);
         }
 

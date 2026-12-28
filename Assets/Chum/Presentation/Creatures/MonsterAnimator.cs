@@ -24,6 +24,7 @@ namespace Chum.Presentation
         bool started; Vector3 lastPosition; double lastNow, lastAction = -1; float beat, wave = 1, speed, turnRate, lastYaw, jaw01, jawFrom, awash, flush, lastHealth = 1, glow, eyeGlow = 1, blood, roll, rollRate, sail = 0.5f, wet = 1, eyeYaw, eyePitch;
         Vector3 lureTip, lureVelocity; readonly Vector3[] guts = new Vector3[GutPoints], gutsBefore = new Vector3[GutPoints]; bool gutsOut;
         Vector3 rootPosition; Quaternion rootRotation = Quaternion.Identity; float rootScale = 1; CreatureLook look;
+        Vector3 aside; readonly SightLine.Bar[] bars; // how far out of somebody's view it is drawn
 
         public SkeletonDef Skeleton => rig.Def;
         public Vector3 RootPosition => rootPosition;
@@ -54,7 +55,7 @@ namespace Chum.Presentation
             finL = kind == MonsterKind.Hookmaw ? new[] { F("fin_l1"), F("fin_l2") } : new[] { F("fin_l"), -1 }; finR = kind == MonsterKind.Hookmaw ? new[] { F("fin_r1"), F("fin_r2") } : new[] { F("fin_r"), -1 };
             lure = new[] { F("lure1"), F("lure2"), F("lure3"), F("lure_tip") };
             int n = 0; bool Trunk(string b) => b.StartsWith("spine", StringComparison.Ordinal) || b.StartsWith("neck", StringComparison.Ordinal) || b == "tail"; foreach (var b in skeleton.Names) if (Trunk(b)) n++;
-            trunk = new int[n]; n = 0; for (int i = 0; i < skeleton.Names.Length; i++) if (Trunk(skeleton.Names[i])) trunk[n++] = i;
+            trunk = new int[n]; n = 0; for (int i = 0; i < skeleton.Names.Length; i++) if (Trunk(skeleton.Names[i])) trunk[n++] = i; bars = new SightLine.Bar[n + 5];
             // one hit sphere and the bone that carries it for every part, for PartPosition
             for (int p = 0; p < 10; p++)
             {
@@ -74,7 +75,7 @@ namespace Chum.Presentation
             var fwd = Rotate(rot, Vector3.UnitZ); if (trailScale != size) { trails[0] = SwimTrail.Of(def, size); trailScale = size; started = false; }
             var trail = trails[0]; bool fresh = !started || Vector3.DistanceSquared(at, lastPosition) > 36 * size * size + 400; if (fresh) { trail.Reset(at, fwd); started = true; lastPosition = at; lastYaw = MathF.Atan2(fwd.X, fwd.Z); lastHealth = m.Health01; jaw01 = 0.05f; lureVelocity = Vector3.Zero; lureTip = Vector3.Zero; gutsOut = false; }
             float t = (float)Math.Clamp(now - m.ActionStart, 0, 1e6); var act = m.Action; bool dying = act == MonsterAction.Dying, corpse = act == MonsterAction.Carcass, alive = !dying && !corpse;
-            rig.Size = size; rootPosition = at; rootRotation = rot; rootScale = size;
+            rig.Size = size; rootPosition = at; rootRotation = rot; rootScale = size; if (aside != Vector3.Zero && gutsOut) for (int i = 0; i < GutPoints; i++) { guts[i] -= aside; gutsBefore[i] -= aside; }
 
             // ---- pace: the tail beats as fast as the animal swims, and it leans into its turns
             float vel = m.Velocity.Length(); if (float.IsNaN(vel) || vel > 60) vel = 0; speed = Ease(speed, vel, 6, dt); float yawNow = MathF.Atan2(fwd.X, fwd.Z); if (dt > 1e-4f) turnRate = Ease(turnRate, Math.Clamp(Wrap(yawNow - lastYaw) / dt, -4, 4), 6, dt); lastYaw = yawNow;
@@ -107,6 +108,28 @@ namespace Chum.Presentation
 
             if (m.HasLost(MonsterPart.FinLeft)) rig.Cut(finL[0]); if (m.HasLost(MonsterPart.FinRight)) rig.Cut(finR[0]); if (m.HasLost(MonsterPart.Tail)) rig.Cut(tail); if (m.HasLost(MonsterPart.Lure)) rig.Cut(lure[1]);
             PoseGuts(m, dt, alive); Shade(m, act, t, now, dt, alive); lastPosition = at; lastNow = now; rig.Export(rootPosition, rootRotation);
+        }
+
+        /// <summary>After Update, for whoever watches their own body from outside: out of their view with it, see SightLine. Without anybody watching it goes back to where it is.</summary>
+        public void StepAside(Vector3 eye, Vector3 body, bool watching, float dt)
+        {
+            if (!watching && aside == Vector3.Zero || float.IsNaN(dt)) return; dt = Math.Clamp(dt, 0, 0.1f);
+            if (!watching) aside = SightLine.Rest(aside, dt);
+            else
+            {
+                int n = 0; float r = def.BodyRadius * rootScale; var before = rig.Carry(head, rig.Bind[head] + new Vector3(0, 0, def.HeadLength * 0.95f)); float thick = r * 0.45f; void Bar(Vector3 to, float now) { if (n < bars.Length) bars[n++] = new SightLine.Bar(before, thick, to, now); before = to; thick = now; }
+                Bar(rig.At[head], r); foreach (int b in trunk) Bar(rig.At[b], r * MathF.Max(0.22f, 1 - 0.8f * MathF.Max(0, -rig.Bind[b].Z) / def.TailLength));
+                // The fins and what stands up on its back.
+                for (int side = 0; side < 2; side++)
+                {
+                    var fin = side == 0 ? finL : finR; int root = fin[0]; if (root < 0 || rig.Scale[root] <= 0) continue; var way = fin[1] >= 0 ? (rig.Bind[fin[1]] - rig.Bind[root]) * 2.2f : new Vector3(MathF.Sign(rig.Bind[root].X) * 0.30f, -0.16f, -0.26f);
+                    before = rig.At[root]; thick = r * 0.30f; Bar(rig.Carry(fin[1] >= 0 ? fin[1] : root, rig.Bind[root] + way), r * 0.15f);
+                }
+                if (kind == MonsterKind.Ripjaw && dorsal >= 0) { before = rig.At[dorsal]; thick = r * 0.4f; Bar(rig.Carry(dorsal, rig.Bind[dorsal] + new Vector3(0, 0.26f, -0.12f)), r * 0.3f); }
+                aside = SightLine.Step(eye, body, new ReadOnlySpan<SightLine.Bar>(bars, 0, n), aside, dt);
+            }
+            if (aside == Vector3.Zero) return;
+            rootPosition += aside; for (int i = 0; i < rig.At.Length; i++) rig.At[i] += aside; if (gutsOut) for (int i = 0; i < GutPoints; i++) { guts[i] += aside; gutsBefore[i] += aside; }
         }
 
         /// <summary>How far open the mouth is, 0 shut .. 1 as wide as it goes.</summary>

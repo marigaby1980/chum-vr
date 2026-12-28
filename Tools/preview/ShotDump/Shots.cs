@@ -377,7 +377,7 @@ namespace ShotDump
             void Start()
             {
                 server = new ServerWorld(new WorldConfig { Seed = seed, AllowDebug = true, StartHour = hour, FreezeTime = true, Quiet = alone }); me = server.AddPlayer("Mango", Cocoa); poses = 0; asked = 0; died = false;
-                Ask(ClientCommand.DebugTeleport(at));
+                Ask(ClientCommand.DebugTeleport(at)); if (s.Get("giant", 0) > 0) Ask(ClientCommand.DebugSpawn(MonsterKind.Hookmaw, at + new Vector3(s.Get("gx", -3), -2.5f, s.Get("gz", -7))));
             }
             void Ask(ClientCommand c) { c.Seq = ++asked; server.SubmitCommand(me, c); }
             void Step(bool gaveUp)
@@ -414,7 +414,7 @@ namespace ShotDump
                         if (e.Type != EventType.PlayerBitten && e.Type != EventType.Swallowed && e.Type != EventType.PlayerDied && e.Type != EventType.CorpseBitten && e.Type != EventType.CorpseHeld && e.Type != EventType.CorpseHalved && e.Type != EventType.MonsterHit) continue;
                         s.Happens(e.Type, e.A, e.B, e.C, e.F, e.P, e.V, e.Seed);
                         if (e.A == me && e.Type == EventType.CorpseHalved) pair = e; if (e.A == me && e.Type == EventType.CorpseHalved) Console.WriteLine($"  ripped {e.Time - when:0.00} s after death, {(e.F > 0 ? "down the middle" : "at the waist")}");
-                        if (e.A == me && e.Type == EventType.CorpseBitten && e.C != 0) s.Visor.Blood(0.35f);
+                        if (e.A == me && e.Type == EventType.CorpseBitten && e.C != 0) s.Visor.Blood(0.12f); if (e.A == me && e.Type == EventType.CorpseHeld) s.Visor.Blood(0.10f); if (e.A == me && e.Type == EventType.CorpseHalved) s.Visor.Blood(0.35f);
                         if (e.A == me && e.Type == EventType.PlayerBitten) s.Visor.Blood(Math.Clamp(0.3f + e.F / 40, 0, 1));
                         if (e.A == me && e.Type == EventType.PlayerDied) { watching = true; var pose = server.State.Players[me].Pose; sunkFrom = e.P; floor = WorldGen.Height(sunkFrom.X, sunkFrom.Z) + Remains.OffFloor; surface = OceanWaves.Height(sunkFrom.X, sunkFrom.Z, server.State.Time, server.State.Storm01); Console.WriteLine($"  died of {e.Cause} at {when:0.0} s, sea {(e.C & GameEvent.Sea) != 0}, fed {(e.C & GameEvent.Fed) != 0}"); }
                     }
@@ -426,7 +426,7 @@ namespace ShotDump
                 var body = Remains.At(sunkFrom, surface, floor, (float)(now - when));
                 eye = body + Vector3.Transform(new Vector3(0, 0, -Remains.Behind), Quaternion.Identity); float sea = OceanWaves.Height(eye.X, eye.Z, now, server.State.Storm01);
                 eye.Y = MathF.Max(WorldGen.Height(eye.X, eye.Z) + 0.35f, MathF.Min(body.Y + 0.35f, sea - 0.4f));
-                float share = Math.Clamp((float)(now - when) / 0.9f, 0, 1); if (s.Get("friend", 0) <= 0) eye = Vector3.Lerp(player.Life == LifeState.Alive ? eye : sunkFrom + new Vector3(0, SimTuning.BodyBelowHead, 0), eye, share * share * (3 - 2 * share)); look = body; s.Camera(eye, look, 90); s.Inside = Vector3.Distance(eye, server.State.Players[me].Pose.Head) < 0.34f ? me : (byte)0;
+                float share = Math.Clamp((float)(now - when) / 0.9f, 0, 1); if (s.Get("friend", 0) <= 0) eye = Vector3.Lerp(player.Life == LifeState.Alive ? eye : sunkFrom + new Vector3(0, SimTuning.BodyBelowHead, 0), eye, share * share * (3 - 2 * share)); look = body; s.Camera(eye, look, 90); s.Watches = (s.Get("friend", 0) <= 0 && s.Get("polite", 1) > 0, eye, body); s.Inside = Vector3.Distance(eye, server.State.Players[me].Pose.Head) < 0.34f ? me : (byte)0;
             });
             if (s.Get("friend", 0) > 0)
             {

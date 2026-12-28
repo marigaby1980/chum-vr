@@ -128,6 +128,26 @@ public sealed class GameLoopTests : IDisposable
     }
 
     [Fact]
+    public void The_hint_card_keeps_out_of_the_way()
+    {
+        var left = new N.Vector3(-0.20f, -0.20f, 0.30f); var watch = N.Quaternion.Identity; var head = N.Quaternion.Identity;
+        pad.Do = f => { f.HeadTracked = true; f.Head = new N.Vector3(0, 1.2f, 0); f.HeadRotation = head; for (int i = 0; i < 2; i++) { f.Hands[i].Tracked = true; f.Hands[i].Position = f.Head + (i == 0 ? left : new N.Vector3(0.28f, -0.5f, 0.22f)); f.Hands[i].Rotation = i == 0 ? watch : N.Quaternion.Identity; } };
+        Begin(true); var card = game.Boards[BoardId.Card]; Assert.True(card.Open && Play.Cards.Lesson && Play.Cards.Step.Call); Run(0.8f);
+        float Off() => MathF.Acos(N.Vector3.Dot(N.Vector3.Normalize(card.Position - game.Body.Head), game.Body.Forward)) * 180 / MathF.PI; float Ground() => card.Position.Y - card.List.Height / 2 - WorldGen.Height(card.Position.X, card.Position.Z);
+
+        // A hand at the edge of the view does not take it there; one that is held up and looked at does.
+        output.WriteLine($"hand at the side: {Off():0} degrees from where you look"); Assert.InRange(Off(), 8, 24); left = new N.Vector3(-0.02f, -0.17f, 0.42f); Run(0.8f); Assert.InRange(N.Vector3.Distance(card.Position, game.Body.Palm[0]), 0.05f, 0.27f); left = new N.Vector3(-0.28f, -0.5f, 0.22f); Run(0.8f);
+
+        // Whoever looks at their feet does not push it into the sand.
+        head = N.Quaternion.CreateFromAxisAngle(N.Vector3.UnitX, 1.25f); Run(0.8f); output.WriteLine($"looking down: {Ground():0.00} m over the sand"); Assert.InRange(Ground(), 0.03f, 0.6f); head = N.Quaternion.Identity; Run(0.5f);
+
+        // Before the camp screen it is gone, and it is back for whoever turns away.
+        Assert.True(CampBoard.Find(out var board, out var facing)); var stand = board - N.Vector3.Transform(N.Vector3.UnitZ, facing) * 1.8f; stand.Y = WorldGen.Height(stand.X, stand.Z) + 0.7f; Play.Do(ClientCommand.DebugTeleport(stand)); game.Rig.MoveHead(stand.ToUnity()); Run(0.5f);
+        float Toward() => MathF.Atan2(board.X - game.Body.Head.X, board.Z - game.Body.Head.Z) - game.Body.Heading; void Turn(float by) { head = N.Quaternion.CreateFromAxisAngle(N.Vector3.UnitY, by) * head; Run(0.6f); }
+        Play.Settings.Steps = 0; Run(0.3f); Turn(Toward()); Assert.True(N.Vector3.Distance(game.Body.Head, board) < 3, "not there"); Assert.True(Play.Cards.Lesson && !card.Open, "The hint hangs before the camp screen."); Turn(MathF.PI); Assert.True(card.Open == Play.Cards.Step.Call, "It should be back.");
+    }
+
+    [Fact]
     public void A_raft_is_built_with_the_ghost_and_carries_its_builder()
     {
         Begin(false); Give(ItemId.BuildersHammer, 1); Give(ItemId.Wood, 30); Give(ItemId.Rope, 10); Give(ItemId.PalmFiber, 10); Arm(ItemId.BuildersHammer);
