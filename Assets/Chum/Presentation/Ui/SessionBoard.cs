@@ -94,7 +94,7 @@ namespace Chum.Presentation
                 p.Key(Lan, lx, bottom + kh / 2, lw, kh, "LAN GAMES", UiTheme.TealDark, "icon_lan", !v.Busy, false, 0.0240f, UiFont.Title, 0.011f);
                 p.Panel(cl + cw / 2, mid, cw, h, UiTheme.SlateDeep, 0.011f);
                 p.FitText("Nobody here but you", cl + 0.020f, top - 0.0320f, 0.0240f, UiTheme.Bone, cw - 0.040f, UiFont.Title);
-                if (!v.Far) p.Paragraph(v.OnlineReady ? "Poke HOST and a room code appears on this board. Read it out to your friends: they poke JOIN on theirs and type it in." : "HOST opens your island to everybody on your own network. Room codes for the rest of the world need the game to be linked to Unity Cloud.", cl + 0.020f, top - 0.0680f, cw - 0.040f, 0.0170f, UiTheme.Muted, 6);
+                if (!v.Far) p.Paragraph(v.OnlineReady ? "Poke HOST and a room code appears on this board. Read it out to your friends: they poke JOIN on theirs and type it in." : "Poke HOST and friends on your own network can come to your island: they poke LAN GAMES on theirs. Room codes are not switched on in this version.", cl + 0.020f, top - 0.0680f, cw - 0.040f, 0.0170f, UiTheme.Muted, 6);
             }
             else
             {

@@ -83,4 +83,27 @@ namespace Chum.Core
             return Vector3.Normalize(new Vector3(-hx, 2 * e, -hz));
         }
     }
+
+    /// <summary>
+    /// The hump of water a big body drives along when it swims close under the surface. It lifts rafts on the server and the drawn sea
+    /// alike (ChumSwell in ChumWaves.hlsl), so a deck begins to tip before anything breaks the surface.
+    /// </summary>
+    public struct Swell
+    {
+        public const int Most = 3;
+        public float X, Z, Height, Width;
+
+        /// <summary>False when the animal is too small, too slow or too deep to lift the sea.</summary>
+        public static bool Of(MonsterState m, float sea, out Swell s)
+        {
+            s = default; if (m.Action >= MonsterAction.Dying) return false;
+            float girth = MonsterTable.Get(m.Kind).BodyRadius * m.Scale, vx = m.Velocity.X, vz = m.Velocity.Z, speed = MathF.Sqrt(vx * vx + vz * vz); if (girth < 0.8f || speed < 1) return false;
+            // Full just under the surface; nothing any more four bodies down, nor once it has left the water.
+            float deep = (sea - m.Position.Y) / girth, near = Math.Clamp((4.5f - deep) / 3, 0, 1) * Math.Clamp(1 + deep, 0, 1); s.Height = 0.80f * girth * MathF.Min(1, speed / 9) * near * near * (3 - 2 * near); s.Width = 0.9f + 1.55f * girth;
+            float ahead = girth * 0.8f / speed; s.X = m.Position.X + vx * ahead; s.Z = m.Position.Z + vz * ahead; return s.Height > 0.02f;
+        }
+
+        /// <summary>How much higher the water stands here: a hump, and a shallow dip round it.</summary>
+        public float At(float x, float z) { float dx = x - X, dz = z - Z, q = (dx * dx + dz * dz) / (2 * Width * Width); return q > 9 ? 0 : Height * (1 - 0.4f * q) * MathF.Exp(-q); }
+    }
 }

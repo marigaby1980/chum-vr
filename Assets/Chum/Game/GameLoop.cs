@@ -322,7 +322,10 @@ namespace Chum.Game
                 case Core.EventType.MonsterBreach: fx.Play(FxKind.BreachColumn, at, Vector3.up, 2); break;
                 case Core.EventType.MonsterHit: if (w.Monsters.TryGetValue(e.A, out var m)) fx.Play(FxKind.HitFlash, MonsterBody.ToWorld(m, hands.TrailOf(m.Id), e.P).ToUnity(), -way, 0.5f + e.F / 40); break;
                 case Core.EventType.NodeHit: { var kind = WorldGen.Nodes[e.A].Kind; fx.Play(kind == NodeKind.Boulder || kind == NodeKind.StonePile || kind == NodeKind.ObsidianVein || kind == NodeKind.ScrapHeap ? FxKind.StoneChips : kind == NodeKind.FiberBush || kind == NodeKind.GrapeBush ? FxKind.Leaves : FxKind.WoodChips, at, Vector3.up); break; }
-                case Core.EventType.CellHit: fx.Play(FxKind.WoodChips, at, Vector3.up); if (e.A == raft) play.Buzz(2, 0.5f, 0.12f); break;
+                case Core.EventType.CellHit:
+                    fx.Play(FxKind.WoodChips, at, Vector3.up); bool hard = false;
+                    if (w.Monsters.TryGetValue(e.C, out var by)) { hard = by.Kind != MonsterKind.Ripjaw && by.Action == MonsterAction.RamRaft; fx.Play(!hard ? FxKind.SplashSmall : by.Kind == MonsterKind.Leviathan ? FxKind.BreachColumn : FxKind.SplashBig, at, Vector3.up, hard ? 1.2f : 1); }
+                    if (e.A == raft) play.Buzz(2, hard ? 1 : 0.5f, hard ? 0.4f : 0.12f); break;
                 case Core.EventType.CellDestroyed: case Core.EventType.StructureDestroyed: fx.Play(FxKind.WoodChips, at, Vector3.up, 2.5f); break;
                 case Core.EventType.CellPlaced: if (e.C == (int)CellKind.LogFloat && far < 7 && (play.Inv.Hands[0].Id == ItemId.BuildersHammer || play.Inv.Hands[1].Id == ItemId.BuildersHammer)) { if (steps.Built()) Save(); } break;
                 case Core.EventType.StructurePlaced: if (w.Structures.TryGetValue(e.A, out var s)) fx.Play(FxKind.SandPuff, w.WorldPosition(s).ToUnity(), Vector3.up); break;

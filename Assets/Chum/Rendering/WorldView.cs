@@ -106,9 +106,9 @@ namespace Chum.Rendering
             if (n > 0) Graphics.RenderMeshInstanced(new RenderParams(ChumMaterials.Get("Ocean")) { worldBounds = everywhere, receiveShadows = true }, sea.Mesh, 0, sectors, n);
             Graphics.RenderMesh(new RenderParams(ChumMaterials.Get("Sky")) { worldBounds = everywhere }, box.Mesh, 0, Matrix4x4.identity);
 
-            foam.Build(world, fx != null ? fx.Sim : silent ??= new FxSim(desktop), from); if (Warmup.Air) foamMesh.Prime(new MeshData(foam.Mesh.Positions.Length, foam.Mesh.Indices.Length, false, false, 1), "Foam", everywhere); foamMesh.Upload(foam.Mesh, everywhere); foamMesh.Draw("Foam");
+            foam.Build(world, fx != null ? fx.Sim : silent ??= new FxSim(desktop), from, FxView.Place); if (Warmup.Air) foamMesh.Prime(new MeshData(foam.Mesh.Positions.Length, foam.Mesh.Indices.Length, false, false, 1), "Foam", everywhere); foamMesh.Upload(foam.Mesh, everywhere); foamMesh.Draw("Foam");
             if (fx != null) fx.Draw(world, look, at);
-            bool wet = at.y < OceanWaves.Height(at.x, at.z, now, world.Storm01);
+            bool wet = at.y < look.SeaAtEye;
             if (wet || Warmup.Air) { motes.Draw("Motes"); shafts.Draw("Shafts"); }
             if (!wet && world.Storm01 > 0.4f || Warmup.Air) rain.Draw("Rain");
         }

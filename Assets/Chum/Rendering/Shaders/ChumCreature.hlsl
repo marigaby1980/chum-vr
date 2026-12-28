@@ -309,6 +309,10 @@ half4 CreatureFrag(Varyings i) : SV_Target
     // A pale coat in full sun stops at four fifths of white, so that its strands stay visible.
     half lit = max(ChumLum(c), 1e-3), more = max(lit - 0.40, 0), pale = saturate(1.6 * min(fur.r, min(fur.g, fur.b)) / max(max(fur.r, max(fur.g, fur.b)), 1e-3) - 0.6);
     c *= lerp(1, (lit - more + more / (1 + more * 4.4)) / lit, hair * pale);
+#if !defined(CHUM_GORE) && !defined(CHUM_CARCASS)
+    // Eyes get used to the dark: your own hands, and whoever is next to you, can be read in the blackest night by a cold light from nowhere.
+    c += s.albedo * half3(0.085, 0.115, 0.155) * (_ChumTime.w * fur.w * saturate(1.25 - 0.10 * distance(P, _WorldSpaceCameraPos)) * s.occlusion * (0.45 + 1.4 * ChumSq(1 - saturate(dot(s.normal, V)))));
+#endif
 #if !defined(CHUM_GORE)
     // From a deck or a beach one looks down on a monster through the mirror of the sky. Its pale rims, claws and teeth would come through and its dark
     // hide, which has the tone of deep water, would not: a drawing in neon. So hide under water is seen as one shape, darker than the sea round it.

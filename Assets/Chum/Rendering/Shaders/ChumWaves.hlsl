@@ -7,6 +7,26 @@
 float4 _ChumWaveDir[CHUM_WAVES];     // direction * k (x, z), phase now, height
 float4 _ChumWaveShape[CHUM_WAVES];   // direction * sideways push (x, z), k, push
 
+#define CHUM_SWELLS 3
+float4 _ChumSwell[CHUM_SWELLS];      // where (x, z), height, 1 / (2 * width * width)
+float4 _ChumSwellCount;
+
+/// The hump of water that something big pushes along under the surface: the same as Swell in Core/Contracts/OceanWaves.cs.
+float ChumSwell(float2 xz)
+{
+    float h = 0; int n = (int)_ChumSwellCount.x;
+    UNITY_LOOP
+    for (int i = 0; i < n; i++) { float2 d = xz - _ChumSwell[i].xy; float q = dot(d, d) * _ChumSwell[i].w; h += _ChumSwell[i].z * (1 - 0.4 * q) * exp(-min(q, 20)); }
+    return h;
+}
+float2 ChumSwellSlope(float2 xz)
+{
+    float2 g = 0; int n = (int)_ChumSwellCount.x;
+    UNITY_LOOP
+    for (int i = 0; i < n; i++) { float2 d = xz - _ChumSwell[i].xy; float q = dot(d, d) * _ChumSwell[i].w; g -= d * (2 * _ChumSwell[i].w * _ChumSwell[i].z * (1.4 - 0.4 * q) * exp(-min(q, 20))); }
+    return g;
+}
+
 float ChumShoreFactor(float depth) { float t = saturate((depth - 0.1) / 6); return 0.12 + 0.88 * t * t * (3 - 2 * t); }
 
 /// Offset of the particle that rests at xz. Waves shorter than a few grid steps are left out instead of aliasing.
@@ -51,6 +71,6 @@ float ChumWaterHeight(float2 xz)
 #if defined(CHUM_DESKTOP)
     o = ChumWaveOffset(xz - o.xz, shore, 0);
 #endif
-    return o.y;
+    return o.y + ChumSwell(xz);
 }
 #endif

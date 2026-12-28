@@ -16,6 +16,7 @@ namespace ShotDump
         public bool NoVisor;    // seen by somebody else
         bool EyeUnder => Eye.Y < OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
         readonly SeaFoam foam = new SeaFoam();
+        Vector3 OnBody(MonsterState m, Vector3 bind) => AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), bind) : m.Position;
         readonly Dictionary<int, IMonsterAnimator> monsters = new Dictionary<int, IMonsterAnimator>();
         readonly Dictionary<int, IApeAnimator> apes = new Dictionary<int, IApeAnimator>();
         public byte Self;                                           // whose eyes these are; 0 = a camera
@@ -99,7 +100,7 @@ namespace ShotDump
             {
                 World.Time = Now - (n - i) * (double)dt; script?.Invoke((float)(World.Time - Now));
                 Animate(dt);
-                Fx.Shed(World, World.Time, dt, (m, q) => AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), q) : m.Position);
+                Fx.Shed(World, World.Time, dt, OnBody);
                 Fx.Torches(CampTorches.Lit(World.Hour) > 0.1f);
                 Fx.Step(dt, World.Time, World.Storm01, World.WindHeading, World.WindSpeed);
                 StepGore(dt); Visor.Under(EyeUnder); Visor.Step(dt);
@@ -252,7 +253,7 @@ namespace ShotDump
 
         void Water()
         {
-            foam.Build(World, Fx, Eye); if (Get("foam", 1) > 0) Quads("Foam", foam.Mesh); Fx.Shade.Hulls(World, Eye);
+            foam.Build(World, Fx, Eye, OnBody); if (Get("foam", 1) > 0) Quads("Foam", foam.Mesh); Fx.Shade.Hulls(World, Eye);
             foreach (var s in World.Structures.Values) Fx.Shade.Structure(World, s, Eye); foreach (var p in World.Players.Values) if (p.Life != LifeState.Dead) Fx.Shade.Ape(World, p, Eye);
             var q = new Quads(4000); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);

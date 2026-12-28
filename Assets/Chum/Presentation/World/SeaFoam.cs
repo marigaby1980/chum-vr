@@ -47,7 +47,37 @@ namespace Chum.Presentation
             }
         }
 
-        public void Build(WorldState w, FxSim fx, Vector3 eye)
+        /// <summary>White water along a long body in the surface: a seam on either side where the sea closes round it, and churned water over what runs on just below.</summary>
+        void Along(MonsterState m, MonsterDef d, Func<MonsterState, Vector3, Vector3> place, WorldState w, float speed, Vector3 ahead)
+        {
+            const int trail = 6; float girth = d.BodyRadius * m.Scale, power = MathF.Min(0.95f, 0.40f + speed * 0.055f), reach = girth * (0.35f + 0.05f * speed), snout = d.HeadLength * 0.5f;
+            int n = Math.Clamp((int)(d.TailLength / d.BodyRadius), 6, 26); if (!Room((n + trail + 1) * 6)) return;
+            bool lifts = Swell.Of(m, OceanWaves.Height(m.Position.X, m.Position.Z, w.Time, w.Storm01), out var hump); Vector3 last = m.Position + ahead, step = -ahead; float before = 0, tail = 0;
+            for (int i = 0; i <= n + trail; i++)
+            {
+                float u = MathF.Min(1, i / (float)n), r = girth * MathF.Min(1, 1.2f * (1 - MathF.Pow(u, 2.4f))); var c = i <= n ? place(m, new Vector3(0, 0, snout - u * (d.TailLength + snout))) : last + step;
+                var way = c - last; way.Y = 0; if (way.LengthSquared() > 1e-4f) step = way; var on = Vector3.Normalize(step); var right = new Vector3(on.Z, 0, -on.X); last = c;
+                float down = OceanWaves.Height(c.X, c.Z, w.Time, w.Storm01) + (lifts ? hump.At(c.X, c.Z) : 0) - c.Y, half = MathF.Sqrt(MathF.Max(0, r * r - down * down)), amount = half > 0 ? power * (0.45f + 0.55f * half / r) : down > 0 ? power * 0.60f * Math.Clamp(1 - (down - r) / (1.6f * girth), 0, 1) : 0;
+                if (i == n) tail = amount; else if (i > n) { half = 0; amount = tail * (1 - (i - n) / (float)trail); }
+                float inner = half > 0 ? 0.05f : 0.30f, wide = reach * (0.8f + 0.5f * u); int v = V(c - right * (half + wide), 1, amount); V(c - right * (half + wide * 0.4f), 0.4f, amount); V(c - right * (half * 0.92f), inner, amount); V(c + right * (half * 0.92f), inner, amount); V(c + right * (half + wide * 0.4f), 0.4f, amount); V(c + right * (half + wide), 1, amount);
+                if (i > 0 && amount + before > 0.03f) for (int k = 0; k < 5; k++) if (k != 2) Mesh.Quad(v - 6 + k, v + k, v + k + 1, v - 5 + k);
+                before = amount;
+            }
+        }
+
+        /// <summary>One arm of the wake behind a fin. It swings out, wavers and is gone before it is a line.</summary>
+        void Arm(Vector3 at, Vector3 back, Vector3 out_, float length, float amount, float beat)
+        {
+            const int steps = 9; if (!Room((steps + 1) * 3)) return;
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps, wide = 0.06f + 0.26f * t; var p = at + back * (length * t) + out_ * (length * 0.26f * t * (1 - 0.3f * t) + 0.09f * t * MathF.Sin(t * 8 + beat)); float left = amount * (1 - t) * (1 - t);
+                int v = V(p, 0.03f, left); V(p + out_ * (wide * 0.4f), 0.4f, left); V(p + out_ * wide, 1, left); if (i > 0) { Mesh.Quad(v - 3, v, v + 1, v - 2); Mesh.Quad(v - 2, v + 1, v + 2, v - 1); }
+            }
+        }
+
+        /// <summary>place turns a point of a monster's bind pose into where it is now.</summary>
+        public void Build(WorldState w, FxSim fx, Vector3 eye, Func<MonsterState, Vector3, Vector3> place)
         {
             Mesh.Clear();
             foreach (var kv in w.Rafts)
@@ -94,13 +124,14 @@ namespace Chum.Presentation
                     Slick(mid, ahead, girth, half * 0.8f, 1.3f + 1.2f * MathF.Sqrt(girth) + 0.35f * m.ButcherStage, 0.45f + 0.13f * m.ButcherStage); Collar(mid, ahead, girth * 0.9f, half * 0.92f, 0.30f, 0.62f, 0.62f, 28); continue;
                 }
                 float deep = OceanWaves.Height(m.Position.X, m.Position.Z, w.Time, w.Storm01) - m.Position.Y, speed = new Vector2(m.Velocity.X, m.Velocity.Z).Length(), size = MonsterTable.Get(m.Kind).Length * m.Scale;
-                if (deep > size * 0.24f || deep < -size * 0.2f || speed < 0.4f || Vector3.DistanceSquared(m.Position, eye) > 90 * 90) continue;
+                float round = MonsterTable.Get(m.Kind).BodyRadius * m.Scale; bool big = round > 0.8f; if (deep > size * 0.24f || deep < -size * 0.2f || speed < 0.4f || Vector3.DistanceSquared(m.Position, eye) > (big ? 140 * 140 : 90 * 90)) continue;
                 var back = -Vector3.Normalize(new Vector3(m.Velocity.X, 0, m.Velocity.Z)); var right = Vector3.Cross(Vector3.UnitY, back); var at = m.Position + back * (size * 0.30f);
                 float length = MathF.Min(speed * 1.1f, 5) + size * 0.4f, amount = MathF.Min(0.95f, 0.45f + speed * 0.09f);
                 // Where head and neck come through the surface the water piles up in front and closes behind.
-                float round = MonsterTable.Get(m.Kind).BodyRadius * m.Scale; if (deep < round * 1.1f) Collar(m.Position - back * (size * 0.02f), -back, round * 0.85f, round * 1.5f, 0.10f + 0.5f * round, amount, amount * 0.6f);
-                for (int s = -1; s <= 1; s += 2) Band(at + right * (s * 0.02f), at + right * (s * 0.10f), at + back * length + right * (s * length * 0.30f), at + back * length + right * (s * (length * 0.30f + 0.65f)), amount, 0.05f, 8);
-                Band(at - right * 0.10f, at + right * 0.10f, at + back * length * 0.6f - right * 0.22f, at + back * length * 0.6f + right * 0.22f, amount, 0.1f, 5);
+                if (deep < round * 1.1f) Collar(m.Position - back * (size * 0.02f), -back, round * 0.85f, round * 1.5f, 0.10f + 0.5f * round, amount, amount * 0.6f);
+                if (big) { Along(m, MonsterTable.Get(m.Kind), place, w, speed, -back); continue; }
+                for (int s = -1; s <= 1; s += 2) Arm(at + right * (s * 0.02f), back, right * s, length, amount, m.Id * 1.7f + s);
+                Band(at - right * 0.09f, at + right * 0.09f, at + back * length * 0.5f - right * 0.18f, at + back * length * 0.5f + right * 0.18f, amount * 0.8f, 0.05f, 5);
             }
             for (int i = 0; i < fx.RingCount; i++)
             {

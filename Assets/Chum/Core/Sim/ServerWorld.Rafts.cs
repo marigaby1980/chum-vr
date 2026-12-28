@@ -61,8 +61,11 @@ namespace Chum.Core
 
         // ------------------------------------------------------------------ physics
 
+        readonly Swell[] swells = new Swell[Swell.Most]; int swellCount;
+
         void TickRafts()
         {
+            swellCount = 0; for (int i = 0; i < monsters.Count && swellCount < swells.Length; i++) { var at = monsters[i].S.Position; if (monsters[i].S.Kind != MonsterKind.Ripjaw && Swell.Of(monsters[i].S, sea.Height(at.X, at.Z), out swells[swellCount])) swellCount++; }
             for (int i = rafts.Count - 1; i >= 0; i--)
             {
                 var r = rafts[i];
@@ -106,7 +109,7 @@ namespace Chum.Core
                 {
                     float lx = c.X + ((k & 1) == 0 ? -half : half), lz = c.Z + ((k & 2) == 0 ? -half : half);
                     float x = lx * cos + lz * sin, z = lz * cos - lx * sin; // world offsets from Centre
-                    float y = sea.Height(r.Centre.X + x, r.Centre.Z + z, shore) + free;
+                    float y = sea.Height(r.Centre.X + x, r.Centre.Z + z, shore) + free; for (int j = 0; j < swellCount; j++) y += swells[j].At(r.Centre.X + x, r.Centre.Z + z);
                     if (near)
                     {
                         float sand = WorldGen.Height(r.Centre.X + x, r.Centre.Z + z) + Tuning.DeckThickness;

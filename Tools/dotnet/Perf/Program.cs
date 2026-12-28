@@ -38,7 +38,7 @@ for (int f = 0; f < frames; f++)
     Time("gore: pieces, drops, guts", () => { ground.State = w; ground.Time = t; gore.Eye = eye; foreach (var e in news) gore.Handle(e, w); gore.Update(w, t, dt); });
     Time("gore: ribbons in the water", () => { quads.Clear(); gore.Ink.Build(quads); });
     Time("spray, smoke, fire", () => { fx.Shed(w, t, dt, On); fx.Step(dt, t, w.Storm01, w.WindHeading, w.WindSpeed); quads.Clear(); fx.Build(quads, eye); });
-    Time("foam on the sea", () => foam.Build(w, fx, eye)); Time("light, sky, sea", () => look.Update(w, t, eye, gore.Clouds, gore.CloudCount));
+    Time("foam on the sea", () => foam.Build(w, fx, eye, (m, q) => m.Position + Vector3.Transform(q * m.Scale, m.Rotation))); Time("light, sky, sea", () => look.Update(w, t, eye, gore.Clouds, gore.CloudCount));
     foreach (var e in news) { if (e.Type == EventType.PlayerDied) deaths++; if (e.Type == EventType.PlayerBitten) bites++; } news.Clear(); totals.Add(frameSum); if (f > 720) garbage += GC.GetAllocatedBytesForCurrentThread() - before - rules;
     mostApes = Math.Max(mostApes, w.Players.Values.Count(p => Vector3.Distance(p.Pose.Head, eye) < 40)); mostBeasts = Math.Max(mostBeasts, w.Monsters.Values.Count(m => Vector3.Distance(m.Position, eye) < 40));
 }

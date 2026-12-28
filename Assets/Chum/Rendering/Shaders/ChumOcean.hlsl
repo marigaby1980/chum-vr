@@ -36,7 +36,7 @@ Varyings OceanVert(Attributes i)
     float3 P = TransformObjectToWorld(i.positionOS.xyz);
     o.rest = P.xz;
     float shore = ChumShoreFactor(-ChumGround(P.xz).x);
-    P = float3(P.x, 0, P.z) + ChumWaveOffset(P.xz, shore, i.uv.x);
+    P = float3(P.x, 0, P.z) + ChumWaveOffset(P.xz, shore, i.uv.x); P.y += ChumSwell(P.xz);
     o.positionWS = float4(P, shore);
     o.positionCS = TransformWorldToHClip(P);
     return o;
@@ -138,6 +138,8 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     float pinch, lost;
     float footprint = max(length(ddx(i.rest)), length(ddy(i.rest)));
     float3 big = ChumWaveNormal(i.rest, shore, footprint, pinch, lost);
+    UNITY_BRANCH
+    if (_ChumSwellCount.x > 0) { float2 g = ChumSwellSlope(P.xz) * big.y; big = normalize(big - float3(g.x, 0, g.y)); }
     Ripple r = ChumRipples(i.rest, _ChumRipple.x * lerp(0.45, 1, saturate(depth * 0.35)), footprint);
     float3 N = normalize(big + float3(-r.slope.x, 0, -r.slope.y));
     float variance = lost + r.lost + 0.0012;
@@ -287,7 +289,7 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     // the water between hides them, or the swell would be a pane of glass with a second horizon in it.
     float reach = dist * LinearEyeDepth(raw, _ZBufferParams) / i.positionCS.w, extra = max(reach - dist - max(-I.y, 0) * (reach - dist) * 1.5, 0);
     float3 Q = _WorldSpaceCameraPos + I * reach;
-    float sunkBy = ChumWaveOffset(Q.xz, shore, 0).y - Q.y; half air = smoothstep(0.0, 0.15, -sunkBy), high = saturate(_WorldSpaceCameraPos.y - P.y);
+    float sunkBy = ChumWaveOffset(Q.xz, shore, 0).y + ChumSwell(Q.xz) - Q.y; half air = smoothstep(0.0, 0.15, -sunkBy), high = saturate(_WorldSpaceCameraPos.y - P.y);
     // From just above the water one looks along it, not into it: there it swallows a thing sooner than from a deck. Out at sea no bright
     // bed throws light back up, so whatever reaches down fades faster than it would over a reef.
     half veil = raw < 1e-6 ? smoothstep(-0.003, 0.0, I.y) : 1 - exp(-extra * (lerp(0.5, 0.10, high) + 1.6 * air));

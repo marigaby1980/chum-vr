@@ -142,7 +142,15 @@ namespace Chum.Presentation
             shed += dt * 60; int turns = Math.Min(3, (int)shed); shed -= (int)shed; if (turns == 0) return;
             foreach (var kv in w.Monsters)
             {
-                var m = kv.Value; if (m.Action >= MonsterAction.Dying) continue; var def = MonsterTable.Get(m.Kind); float girth = def.BodyRadius * m.Scale, sea = OceanWaves.Height(m.Position.X, m.Position.Z, now, w.Storm01); if (m.Position.Y < sea + girth * 0.8f) continue;
+                var m = kv.Value; if (m.Action >= MonsterAction.Dying) continue; var def = MonsterTable.Get(m.Kind); float girth = def.BodyRadius * m.Scale, sea = OceanWaves.Height(m.Position.X, m.Position.Z, now, w.Storm01), pace = m.Velocity.Length();
+                // All along something big that runs in the surface the sea breaks.
+                if (girth > 0.8f && pace > 2) for (int t = turns * 2; t > 0; t--)
+                {
+                    var c = place(m, new Vector3(0, 0, def.HeadLength * 0.5f - R() * def.TailLength * 0.9f)); float h = OceanWaves.Height(c.X, c.Z, now, w.Storm01), down = h - c.Y; if (MathF.Abs(down) >= girth || R() > 0.25f + pace * 0.07f) continue;
+                    var on = m.Velocity / pace; var side = new Vector3(on.Z, 0, -on.X) * (R() < 0.5f ? -1 : 1); var at = new Vector3(c.X, h, c.Z) + side * MathF.Sqrt(girth * girth - down * down); var v = side * R(0.4f, 1.6f) + on * (pace * 0.25f) + Vector3.UnitY * R(0.8f, 1.6f + 0.22f * pace); float up = v.Y * 0.2f + 0.15f;
+                    if (R() < 0.4f) Add(ParticleLook.Drop, at, v, Water, 0.012f * Bead(), up, 0, 9.8f, 0.1f); else Add(ParticleLook.Spray, at, v, new Vector4(White.X, White.Y, White.Z, 0.8f), 0.13f * R(0.7f, 1.4f), up, 0.9f, 9.8f, 0.25f);
+                }
+                if (m.Position.Y < sea + girth * 0.8f) continue;
                 float soaked = m.Kind == MonsterKind.Leviathan ? 0.7f : MathF.Exp(-0.35f * MathF.Max(0, (float)(now - m.ActionStart) - 1)); if (soaked < 0.06f) continue;
                 for (int t = 0; t < turns; t++)
                     for (int k = 0; k < def.Parts.Length; k++)

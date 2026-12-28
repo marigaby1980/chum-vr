@@ -37,9 +37,9 @@ namespace Chum.Rendering
             g.AddComponent<FxAnchor>().Begin(Sim, (FxBurst)(int)kind, size); return g;
         }
 
-        internal void Step(WorldState w, double now, float dt) { Sim.Shed(w, now, dt, place ??= OnBody); Sim.Torches(CampTorches.Lit(w.Hour) > 0.1f); Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed); }
+        internal void Step(WorldState w, double now, float dt) { Sim.Shed(w, now, dt, Place); Sim.Torches(CampTorches.Lit(w.Hour) > 0.1f); Sim.Step(dt, now, w.Storm01, w.WindHeading, w.WindSpeed); }
 
-        System.Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> place;
+        internal static readonly System.Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> Place = OnBody;
 
         /// <summary>A point of a monster's bind pose where the body drawn for it has it now.</summary>
         static System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind)

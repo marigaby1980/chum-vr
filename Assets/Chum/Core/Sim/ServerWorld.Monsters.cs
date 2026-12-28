@@ -451,7 +451,7 @@ namespace Chum.Core
             m.Boarding = true; m.Avoid *= 0.3f; var line = edge - m.Jaws; m.Horizon = MathF.Max(0.2f, line.Length() - 0.3f);
             Swim(m, line, m.Def.RushSpeed, RunTurn);
             if (Vector3.Distance(m.Jaws, edge) > 0.6f + size) return Now > m.StageUntil;
-            PushRaft(r, edge, -outward * MathF.Min(shove, r.Mass * 1.2f));
+            PushRaft(r, edge, -outward * MathF.Min(shove, r.Mass * 1.2f)); float tip = 1.5f * MathF.Min(1, shove / (r.Mass * 1.2f)); r.RateX += outward.X * tip; r.RateZ += outward.Z * tip; // it comes from below: the struck side goes up
             m.Speed *= 0.3f; m.Shove += outward * (1 + size);
             var spikes = SpikesOn(r.S.Id, m.CellTarget, m.Outward);
             if (spikes == null) DamageCell(r, m.CellTarget, bite, m.S.Id, edge, -outward * 3);

@@ -72,7 +72,7 @@ namespace Chum.Presentation
             switch (lesson)
             {
                 case Lesson.Walk: c.Icon = "icon_hand"; c.Praise = "Who needs feet.";
-                    Put("Walk on your hands", headset ? "Plant your palms on the sand" : "W A S D walks, the mouse looks.", headset ? "and push the ground behind you." : "Take a little stroll."); break;
+                    Put(headset ? "Walk on your hands" : "Take a walk", headset ? "Plant your palms on the sand" : "W A S D walks, the mouse looks.", headset ? "and push the ground behind you." : "Take a little stroll."); break;
                 case Lesson.Gather: c.Item = ItemId.Wood; c.Praise = "Finders keepers.";
                     Put("Help yourself", headset ? "Squeeze the grip at Driftwood," : "Look at Driftwood, Loose Stones", headset ? "Loose Stones and a Fiber Bush." : "and a Fiber Bush, and click."); break;
                 case Lesson.Pack: c.Icon = "icon_pack"; c.Praise = "Roomier than it looks.";

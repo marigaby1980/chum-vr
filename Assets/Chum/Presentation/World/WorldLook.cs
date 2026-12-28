@@ -50,13 +50,13 @@ namespace Chum.Presentation
         float lutElevation = -10; int nextRow = Atmosphere.Height; float lutPending;
         float lookHour = -1, lookStorm = -1;
 
-        readonly ShaderValue time, sky, sun, disc, sh, haze, waveDir, waveShape, absorb, glow, fade, eye, map, wind, lightPos, lightColor, lightCount, blood, bloodInk, bloodCount, cloudLight, cloudShape, flash, ripple, night;
+        readonly ShaderValue time, sky, sun, disc, sh, haze, waveDir, waveShape, absorb, glow, fade, eye, map, wind, lightPos, lightColor, lightCount, blood, bloodInk, bloodCount, cloudLight, cloudShape, flash, ripple, night, swell, swellCount;
 
         public WorldLook(bool desktop)
         {
             this.desktop = desktop;
             time = Value("_ChumTime"); sky = Value("_ChumSky"); sun = Value("_ChumSun"); disc = Value("_ChumDisc"); sh = Value("_ChumSH", 7); haze = Value("_ChumHaze");
-            waveDir = Value("_ChumWaveDir", OceanWaves.Count); waveShape = Value("_ChumWaveShape", OceanWaves.Count);
+            waveDir = Value("_ChumWaveDir", OceanWaves.Count); waveShape = Value("_ChumWaveShape", OceanWaves.Count); swell = Value("_ChumSwell", Swell.Most); swellCount = Value("_ChumSwellCount");
             absorb = Value("_ChumWaterAbsorb"); glow = Value("_ChumWaterGlow"); fade = Value("_ChumWaterFade"); eye = Value("_ChumEye"); map = Value("_ChumMap"); wind = Value("_ChumWind");
             lightPos = Value("_ChumLightPos", SceneLights.Max); lightColor = Value("_ChumLightColor", SceneLights.Max); lightCount = Value("_ChumLightCount");
             blood = Value("_ChumBlood", MaxClouds); bloodInk = Value("_ChumBloodInk", MaxClouds); bloodCount = Value("_ChumBloodCount");
@@ -289,6 +289,9 @@ namespace Chum.Presentation
 
         // ------------------------------------------------------------------ the sea
 
+        /// <summary>Where the drawn surface is, straight over or under the eye.</summary>
+        public float SeaAtEye { get; private set; }
+
         void Sea(WorldState world, double now, Vector3 eyePosition, float storm)
         {
             float amp = OceanWaves.HeightScale(storm), steep = OceanWaves.Steepness(storm);
@@ -304,7 +307,14 @@ namespace Chum.Presentation
             var k = Vector3.Lerp(new Vector3(0.52f, 0.150f, 0.115f), new Vector3(0.60f, 0.22f, 0.21f), storm);
             var reflect = Vector3.Lerp(new Vector3(0.0032f, 0.034f, 0.056f), new Vector3(0.012f, 0.034f, 0.040f), storm);
             var source = reflect * (c + k) * Daylight;
-            float wave = OceanWaves.Height(eyePosition.X, eyePosition.Z, now, storm), below = wave - eyePosition.Y;
+            float wave = OceanWaves.Height(eyePosition.X, eyePosition.Z, now, storm); int humps = 0;
+            foreach (var kv in world.Monsters)
+            {
+                var at = kv.Value.Position; if (humps == Swell.Most || kv.Value.Kind == MonsterKind.Ripjaw || Vector3.DistanceSquared(at, eyePosition) > 150 * 150 || !Swell.Of(kv.Value, OceanWaves.Height(at.X, at.Z, now, storm), out var s)) continue;
+                swell.Data[humps++] = new Vector4(s.X, s.Z, s.Height, 1 / (2 * s.Width * s.Width)); wave += s.At(eyePosition.X, eyePosition.Z);
+            }
+            swellCount.Data[0] = new Vector4(humps, 0, 0, 0); for (int i = humps; i < Swell.Most; i++) swell.Data[i] = Vector4.Zero;
+            float below = wave - eyePosition.Y; SeaAtEye = wave;
             float variance = 0.003f + 0.00512f * MathF.Max(1, world.WindSpeed);
             absorb.Data[0] = new Vector4(c, variance); fade.Data[0] = new Vector4(k, 0); glow.Data[0] = new Vector4(source, Vector3.Dot(Daylight, new Vector3(0.21f, 0.72f, 0.07f)));
             eye.Data[0] = new Vector4(wave, MathF.Max(0, below), below > 0 ? 1 : 0, 0);
