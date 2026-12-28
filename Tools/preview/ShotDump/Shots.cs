@@ -15,7 +15,7 @@ namespace ShotDump
         };
 
         /// <summary>For looking round while building: the camera and the weather come from the command line.</summary>
-        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party, ["dying"] = Dying, ["icon"] = Icon,
+        public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["beside"] = Beside, ["party"] = Party, ["dying"] = Dying, ["icon"] = Icon,
 #if UI
             ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep, ["dark"] = Dark, ["desk"] = Desk,
 #endif
@@ -43,8 +43,27 @@ namespace ShotDump
         static void Free(Stage s)
         {
             s.World.Hour = s.Get("hour", 9); s.World.WindSpeed = s.Get("wind", 5); s.World.WindHeading = 0.4f; s.World.Storm01 = s.Get("storm", 0); s.Now = s.Get("time", 100);
+            if (s.Get("lamp", 0) > 0)            // a raft with a burning lantern post, tilted by a wave
+            {
+                var r = s.Raft(new Vector3(60, 0.1f, -380), 0.5f, CellKind.LogFloat, (0, 0), (1, 0), (0, 1), (1, 1)); r.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, s.Get("tilt", 0.16f)) * r.Rotation;
+                s.Build(StructureKind.LanternPost, r, new Vector3(0.4f, 0, 0.4f), s.Get("turn", 0.3f), true); s.Run(1); float a = s.Get("yaw", 0); s.Camera(r.Position + new Vector3(MathF.Sin(a) * 3.4f, 1.7f, MathF.Cos(a) * 3.4f), r.Position + Vector3.UnitY * 1.0f, 60); return;
+            }
+            if (s.Get("dip", -9) > -9)           // the eye this far under the surface, wherever the waves have it: for the moment between water and air
+            {
+                var at = new Vector3(s.Get("x", 60), 0, s.Get("z", -380)); at.Y = OceanWaves.Height(at.X, at.Z, s.Now, s.World.Storm01) - s.Get("dip", 0); float w = s.Get("yaw", 0); s.Camera(at, at + new Vector3(MathF.Sin(w), s.Get("pitch", 0.05f), MathF.Cos(w)), 80); return;
+            }
             float up = s.Get("above", 0);        // above the ground instead of above the sea
             s.Camera(up > 0 ? OnGround(s.Get("x", 0), s.Get("z", -100), up) : new Vector3(s.Get("x", 0), s.Get("y", 1.2f), s.Get("z", -100)), up > 0 ? OnGround(s.Get("ax", 0), s.Get("az", -200), s.Get("ay", 0)) : new Vector3(s.Get("ax", 0), s.Get("ay", 0), s.Get("az", -200)), 64);
+        }
+
+        /// <summary>What swims just under the surface, as somebody on a raft sees it: kind 1..3, deep: metres from the surface to its middle, off: metres from the raft, way: its heading.</summary>
+        static void Beside(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 17.3f); s.World.WindSpeed = s.Get("wind", 5); s.World.WindHeading = 0.4f; s.World.Storm01 = s.Get("storm", 0); s.Now = s.Get("time", 100); const float yaw = 0.3f;
+            var r = s.Raft(new Vector3(s.Get("x", 60), 0, s.Get("z", -380)), yaw, CellKind.LogFloat, (0, 0), (1, 0), (0, 1), (1, 1)); var pal = Aboard(s, r, 2, "Biscuit", Ginger, new Vector3(1.2f, 0, 1.3f), s.Get("way", 1.2f) + 0.4f, 0.4f);
+            var kind = (MonsterKind)s.Get("kind", 3); var def = MonsterTable.Get(kind); float way = s.Get("way", 1.2f), look = yaw + s.Get("look", 0.2f); var h = new Vector3(MathF.Sin(way), 0, MathF.Cos(way)); var f = new Vector3(MathF.Sin(look), 0, MathF.Cos(look));
+            var m = s.Monster(kind, Vector3.Zero, Swim(h), 1, (MonsterAction)s.Get("act", (int)MonsterAction.Cruise)); m.ActionStart = s.Now - s.Get("since", 1); var run = Approach(m, new Vector3(r.Position.X, -s.Get("deep", 1.4f), r.Position.Z) + f * s.Get("off", 7) + h * s.Get("on", 0), h, def.CruiseSpeed, s.Get("bend", 0.2f), s.Get("dive", 0));
+            Sail(s, r, yaw, Vector3.Zero, 4, run); var eye = r.ToWorld(new Vector3(0.75f, 0, 0.75f)) - f * s.Get("back", 1.6f) + Vector3.UnitY * s.Get("up", 1.5f); s.Camera(eye, r.Position + f * s.Get("off", 7) - Vector3.UnitY * s.Get("down", 0.6f), s.Get("fov", 74));
         }
 
         /// <summary>One monster by itself, right after a turn: kind 1..3, turn in rad/s for 'over' seconds, 'after' seconds later; yaw, up and away place the eye round its middle.</summary>
@@ -112,8 +131,8 @@ namespace ShotDump
             s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; Camp(s); SessionBoardAt(s); if (!Mast(s, out var board, out _)) return;
             var stand = OnGround(s.Get("x", -4.5f), s.Get("z", -92.0f)); var eye = stand + Vector3.UnitY * Tuning.EyeToFeet; var way = board - eye; way.Y = 0; var turn = Stage.LookRotation(Vector3.Normalize(way) - Vector3.UnitY * s.Get("down", 0.12f), Vector3.UnitY); Vector3 From(float x, float y, float z) => eye + Vector3.Transform(new Vector3(x, y, z), turn);
             var me = s.Ape(1, "Mango", Night, stand, MathF.Atan2(way.X, way.Z)); s.Self = 1; me.Pose.Head = eye; me.Pose.HeadRot = turn; me.Pose.Flags = 0;
-            for (int i = 0; i < 2; i++) { float side = i == 0 ? -1 : 1; var at = From(0.24f * side, -0.27f, 0.42f); var q = turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.25f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -side * MathF.PI / 2); if (i == 0) { me.Pose.HandL = at; me.Pose.HandLRot = q; } else { me.Pose.HandR = at; me.Pose.HandRRot = q; } }
-            Watch(s, me); const float ahead = 0.07f; float high = 2 * ahead * MathF.Tan(37 * MathF.PI / 180), wide = high * s.Get("wide", 1.6f), fit = Chum.Presentation.KeysCard.Fit(high, wide); bool keys = s.Get("keys", 1) > 0;
+            for (int i = 0; i < 2; i++) { float side = i == 0 ? -1 : 1; var at = From(0.24f * side, -0.27f, 0.42f); var q = turn * Quaternion.CreateFromAxisAngle(Vector3.UnitY, -side * s.Get("inward", 0.85f)) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.25f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -side * MathF.PI / 2); if (i == 0) { me.Pose.HandL = at; me.Pose.HandLRot = q; } else { me.Pose.HandR = at; me.Pose.HandRRot = q; } }
+            me.HeldR = new ItemStack((ItemId)s.Get("right", 0)); me.HeldL = new ItemStack((ItemId)s.Get("left", 0)); Watch(s, me); const float ahead = 0.07f; float high = 2 * ahead * MathF.Tan(37 * MathF.PI / 180), wide = high * s.Get("wide", 1.6f), fit = Chum.Presentation.KeysCard.Fit(high, wide); bool keys = s.Get("keys", 1) > 0;
             s.Board(From(0, 0, ahead), turn, fit, (p, list) => { var input = new Chum.Presentation.UiInput { Time = 1, Hover = (int)s.Get("hover", 0), Desktop = true }; if (keys) new Chum.Presentation.KeysCard { Speed = 5 }.Draw(p, list, input, wide / fit, high / fit); else Chum.Presentation.KeysCard.Aim(p, list, input, wide / fit, high / fit); });
             s.Run(1); s.Camera(eye, From(0, 0, 1), 74);
         }
@@ -432,7 +451,7 @@ namespace ShotDump
             {
                 // Somebody swimming near by, who looks at the body and has no blood on their own lens.
                 float turn = s.Get("turn", 90) * MathF.PI / 180, far = s.Get("far", 3.2f); var from = look + new Vector3(MathF.Sin(turn) * far, s.Get("up", 0.1f), MathF.Cos(turn) * far); float top = OceanWaves.Height(from.X, from.Z, when + after, server.State.Storm01);
-                from.Y = MathF.Max(WorldGen.Height(from.X, from.Z) + 0.35f, MathF.Min(from.Y, top - 0.35f)); s.NoVisor = true; s.Inside = 0; s.Camera(from, look, s.Get("fov", 80));
+                from.Y = MathF.Max(WorldGen.Height(from.X, from.Z) + 0.35f, MathF.Min(from.Y, top - 0.35f)); float deck = s.Get("deck", 0); if (deck > 0) { from.Y = top + deck; look.Y = surface; } s.NoVisor = true; s.Inside = 0; s.Camera(from, look, s.Get("fov", 80));
             }
             else s.Camera(eye, look, 90);
             if (s.Get("print", 0) > 0 && pair.B + pair.C > 0) foreach (var id in new[] { pair.B, pair.C }) if (server.State.Monsters.TryGetValue(id, out var mm)) Console.WriteLine($"  jaws {id}: {s.PartOf(mm, MonsterPart.MouthInside) - look} from the body, doing {mm.Action}");

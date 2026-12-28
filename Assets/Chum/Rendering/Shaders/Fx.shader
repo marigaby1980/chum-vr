@@ -34,6 +34,7 @@ Shader "Chum/Fx"
             #define SHEET 10
             #define SPRAY 11
             #define SHADE 12
+            #define HALO 13
 
             QuadOut Vert(QuadIn i)
             {
@@ -143,6 +144,12 @@ Shader "Chum/Fx"
                 }
                 else if (kind == SPARK) { half f = pow(saturate(1 - r), 1.5) * i.color.a; c = half4(i.color.rgb * f * 14, 0); }
                 else if (kind == FLASH) { half f = pow(saturate(1 - r), 2.2) * i.color.a; c = half4(i.color.rgb * f * 10 * fade, f * 0.2); }
+                else if (kind == HALO)
+                {
+                    // Light caught in damp air: bright at the flame and gone long before the rim, or it is a disc and not a glow.
+                    half f = exp(-r * 6.5) * saturate((1 - r) * 2.5) * i.color.a;
+                    c = half4(i.color.rgb * f * 13 * fade, 0);
+                }
                 else if (kind == BUBBLE)
                 {
                     // Clear in the middle, a soft sheen towards the rim, the bright surface mirrored in its crown. Far ones are only a glint.
@@ -161,6 +168,7 @@ Shader "Chum/Fx"
                 #if defined(CHUM_QUEST)
                 c.rgb = ChumFinish(c.rgb);
                 #endif
+                if (kind == HALO) c.rgb += (ChumHash(i.positionCS.xy) - 0.5) * min(c.rgb, 0.004); // its last faint light would end in coloured rings
                 return c;
             }
             ENDHLSL

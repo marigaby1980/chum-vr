@@ -42,13 +42,14 @@ namespace Chum.Presentation
         readonly SkeletonDef skeleton; readonly BonePose[] pose; Vector3 at; Quaternion rot = Quaternion.Identity; float scale = 1;
         public StiffAnimator(SkeletonDef s) { skeleton = s ?? new SkeletonDef(); pose = new BonePose[skeleton.Names.Length]; for (int i = 0; i < pose.Length; i++) pose[i] = new BonePose { Position = skeleton.BindPosition[i], Rotation = Quaternion.Identity, Scale = 1 }; }
         public SkeletonDef Skeleton => skeleton;
+        public int MonsterId { get; private set; }
         public Vector3 RootPosition => at;
         public Quaternion RootRotation => rot;
         public float RootScale => scale;
         public BonePose[] Pose => pose;
         public CreatureLook Look => new CreatureLook { Wetness = 0.5f, EyeGlow = 1 };
         public Vector3 PartPosition(MonsterPart part) => at;
-        public void Update(MonsterState m, WorldState world, double now, float dt) { at = m.Position; rot = m.Rotation; scale = m.Scale; }
+        public void Update(MonsterState m, WorldState world, double now, float dt) { MonsterId = m.Id; at = m.Position; rot = m.Rotation; scale = m.Scale; }
         public void Update(PlayerState p, WorldState world, double now, float dt, bool firstPerson) { at = p.Pose.Head - Vector3.UnitY * 0.56f; var f = Vector3.Transform(Vector3.UnitZ, p.Pose.HeadRot); rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(f.X, f.Z)); }
     }
 }

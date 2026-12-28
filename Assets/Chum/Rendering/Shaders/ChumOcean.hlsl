@@ -93,6 +93,38 @@ half ChumFoamCover(float2 xz, float amount, half2 warp)
     return saturate(max(net * 0.9, saturate((froth + amount * 1.55 - 1.35) * 2.2)));
 }
 
+/// Blood in the water for somebody who looks down on it: a cloud with a torn, curling edge, nearly black where it is thick and rosy where it thins out.
+/// rgb: its light, premultiplied, a: how much of the water's own picture it hides. It is part of the surface because Quest works the medium out at the corners of the mesh.
+half4 ChumSlick(float3 P, float3 I, float dist)
+{
+    // Each cloud is met where the line of sight reaches the upper half of it, so that it lies round the body it came from.
+    float2 down = I.xz / max(-I.y, 0.25), p = P.xz + down * 0.4;
+    float t = CHUM_TIME;
+    half4 wide = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, p * 0.075 + t * float2(0.0040, -0.0030));
+    half4 fine = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, p * 0.27 + (wide.rg - 0.5) * 0.45 + t * float2(-0.0060, 0.0045));
+    half torn = wide.g * 0.55 + fine.r * 0.65 - 0.62;
+    float thick = 0, under = 0;
+    int n = (int)_ChumBloodCount.x;
+    UNITY_LOOP
+    for (int i = 0; i < n; i++)
+    {
+        float r = _ChumBlood[i].w, deep = P.y - _ChumBlood[i].y;
+        float2 q = P.xz + down * max(deep - 0.5 * r, 0.1) - _ChumBlood[i].xz;
+        float x = dot(q, q) / (r * r);
+        if (x > 2.4) continue;
+        half here = saturate(1 - 0.85 * x - torn * (0.35 + 1.25 * x));
+        here *= here * (1.5 - 0.5 * here) * _ChumBloodInk[i].w * exp(-0.30 * max(deep - r, 0));
+        thick += here; under += here * max(deep - 0.6 * r, 0);
+    }
+    if (thick < 0.003) return 0;
+    under /= thick; thick *= 0.70 + 0.45 * fine.b + 0.30 * wide.r;
+    half3 light = _ChumWaterGlow.w * exp(-(_ChumWaterFade.rgb + _ChumWaterAbsorb.rgb * 0.8) * under); light.r = lerp(light.r, light.g, 0.4);
+    half3 red = lerp(half3(0.135, 0.0070, 0.0065), half3(0.048, 0.0020, 0.0024), saturate(thick * 0.9));
+    // It swallows the blue behind it before it gives back any red, or its edge would be violet. Never quite closed: teeth and limbs show in it.
+    // For an eye right over the water it is what it is for one in it (see ChumBloodFog).
+    return half4(red * light * (1 - exp(-1.9 * thick)), 0.93 * (1 - exp(-3.1 * thick))) * smoothstep(0.4, 2.0, dist);
+}
+
 half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
 {
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -234,7 +266,10 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     foam = max(foam * saturate(1.25 - dist * 0.0012), saturate(splash * 0.55));
 
     half3 dry = 0.86 * (sun * saturate(dot(big, L) * 0.8 + 0.2) * shade + day * (1 + 0.5 * storm) + ChumFlashOn(big, V) * 0.32) * (0.70 + 0.36 * noise.b);
-    half3 c = mirror * fresnel + road + body;
+    half4 slick = 0;
+    UNITY_BRANCH
+    if (_ChumBloodCount.x > 0) { slick = ChumSlick(P, I, dist); dry *= lerp(1, half3(1, 0.34, 0.32), slick.a * 0.8); }
+    half3 c = mirror * fresnel + road + body * (1 - slick.a);
     half passing = 1 - fresnel;
 
     ChumMedium(P, P.y - 1e-3, through, add);
@@ -258,15 +293,15 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     half veil = raw < 1e-6 ? smoothstep(-0.003, 0.0, I.y) : 1 - exp(-extra * (lerp(0.5, 0.10, high) + 1.6 * air));
     // Pale things fade first; a dark shape stays a dark shape.
     half3 deep = ChumDeep(-0.66, 0) * through + add; half sink = 1 - exp(-max(sunkBy, 0) * lerp(3.0, 0.9 * saturate(depth * 0.1 - 0.5), high));
-    seen = lerp(seen, deep, veil); seen = lerp(seen, min(seen, deep), sink);
+    seen = lerp(seen, deep, veil); seen = lerp(seen, min(seen, deep), sink); seen = lerp(seen, add, slick.a) + slick.rgb * through;
     c = lerp(c + seen * (passing / max(through, 0.05)), dry, foam);
     // The haze between here and the eye is already in what the opaque texture holds.
     return half4(ChumFinish(c * through + add - add * passing * (1 - foam)), 0);
 #else
     // Quest has no picture of what is behind, so the line of sight decides: only a swell that stands as high as the horizon is looked at level.
     half veil = smoothstep(-0.045, 0.0, I.y);
-    c = lerp(c + ChumDeep(-0.66, 0) * (passing * veil), dry, foam);
-    half keep = passing * (1 - foam) * (1 - veil);
+    c = lerp(c + (ChumDeep(-0.66, 0) * (veil * (1 - slick.a)) + slick.rgb) * passing, dry, foam);
+    half keep = passing * (1 - foam) * (1 - veil) * (1 - slick.a);
     return half4(ChumFinish(c * through + add * (1 - keep)), keep);
 #endif
 }

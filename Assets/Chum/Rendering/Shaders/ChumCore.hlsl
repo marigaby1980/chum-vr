@@ -131,8 +131,8 @@ half ChumUpGlow(float3 d, float s)
     return lerp(0.55, k, 1 - exp(-s * 0.20));
 }
 
-/// Blood that has mixed with the water, between two points: how much light gets through it, and how much red it adds. From inside the
-/// water it is only a gloom round a kill, because the strands of Chum/Fx show the blood itself; from above it is all there is to see.
+/// Blood that has mixed with the water, between two points: how much light gets through it, and how much red it adds. It is only a gloom
+/// round a kill: in the water the strands of Chum/Ink show the blood itself, and from above the sea does (ChumSlick in ChumOcean.hlsl).
 void ChumBloodFog(float3 from, float3 d, float s, float start, float air, inout half3 through, inout half3 add)
 {
     int n = (int)_ChumBloodCount.x;
@@ -162,11 +162,11 @@ void ChumBloodFog(float3 from, float3 d, float s, float start, float air, inout 
     if (tau <= 0) return;
     float3 light = _ChumWaterGlow.w * lit / tau;
     // Under water it mostly darkens: every bit of red light added over blue would show as violet.
-    // From a raft or the beach a slick is laid on thick, to be seen from there. For an eye right over the water it is what it is for one in it, or every
+    // From a raft or the beach it colours what swims in it a little more. For an eye right over the water it is what it is for one in it, or every
     // wave that washes over a swimmer would switch from one to the other. Nor on what is just under the surface: your own hands would turn into red lamps.
     float slick = smoothstep(0.4, 2.0, air), deep = saturate(s / 1.3);
     light.r = lerp(light.r, light.g, 0.5) * lerp(0.30, 1, slick);
-    tau = lerp(0.42 * (1 - exp(-tau * 0.8)), 3.2 * (1 - exp(-tau * 1.1)) * deep * deep * (3 - 2 * deep), slick);
+    tau = lerp(0.42 * (1 - exp(-tau * 0.8)), 0.80 * (1 - exp(-tau * 0.8)) * deep * deep * (3 - 2 * deep), slick);
     // It swallows blue before anything else: red over blue that is still there would be violet.
     half3 passing = exp(-tau * half3(0.35, 1.05, 1.70));
     half3 red = half3(0.26, 0.012, 0.007) * light * (1 - passing.b);
@@ -195,17 +195,17 @@ void ChumMedium(float3 P, float water, out half3 through, out half3 add)
     UNITY_BRANCH
     if (below > 0 || eyeBelow > 0)
     {
-        float s, start = 0, up = d.y;
-        float3 from = _WorldSpaceCameraPos, dir = d;
-        if (eyeBelow > 0) { s = below >= 0 ? dist : dist * eyeBelow / (eyeBelow - below); start = eyeBelow; }
+        float s, run, start = 0, up = d.y;
+        float3 from = _WorldSpaceCameraPos;
+        if (eyeBelow > 0) { s = run = below >= 0 ? dist : dist * eyeBelow / (eyeBelow - below); start = eyeBelow; }
         else
         {
             // Light bends down when it goes in, so even a glancing look reaches the bottom of a shallow lagoon quickly.
-            float2 h = d.xz * 0.752;
-            up = -sqrt(1 - dot(h, h));
-            s = below / -up; dir = float3(h.x, up, h.y); from = P - dir * s;
+            up = -sqrt(1 - 0.5655 * dot(d.xz, d.xz)); s = below / -up;
             // The air ends at the surface. Counted on down to the sea bed, its haze would lay a pale ghost of the bottom under the waves.
-            dist *= -eyeBelow / (below - eyeBelow);
+            run = dist; dist *= -eyeBelow / (below - eyeBelow); run -= dist;
+            // Bodies are drawn where the straight line of sight meets them. Blood and lamps have to lie on that line too, or they float beside them.
+            from += d * dist;
         }
         float3 c = _ChumWaterAbsorb.rgb, k = _ChumWaterFade.rgb, e = c - k * up;
         e = abs(e) < 1e-3 ? 1e-3 : e;
@@ -218,12 +218,12 @@ void ChumMedium(float3 P, float water, out half3 through, out half3 add)
         for (int i = 0; i < n; i++)
         {
             float3 q = _ChumLightPos[i].xyz - from;
-            float t = dot(q, dir), h = sqrt(max(dot(q, q) - t * t, 0) + 0.02);
-            float glow = (atan((s - t) / h) + atan(t / h)) / h;
+            float t = dot(q, d), h = sqrt(max(dot(q, q) - t * t, 0) + 0.02);
+            float glow = (atan((run - t) / h) + atan(t / h)) / h;
             add += _ChumLightColor[i].rgb * exp(-c * max(t, 0) * 0.8) * (0.016 * max(glow, 0) * saturate(1.6 - h * sqrt(_ChumLightPos[i].w)) * step(_ChumLightPos[i].y, water + 0.1));
         }
         #endif
-        if (_ChumBloodCount.x > 0) ChumBloodFog(from, dir, s, start, eyeBelow > 0 ? 0 : dist, through, add);
+        if (_ChumBloodCount.x > 0) ChumBloodFog(from, d, run, start, eyeBelow > 0 ? 0 : dist, through, add);
         if (eyeBelow > 0) return;
     }
     float x = d.y * dist * _ChumHaze.y;

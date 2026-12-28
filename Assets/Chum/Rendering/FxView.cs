@@ -44,7 +44,7 @@ namespace Chum.Rendering
         /// <summary>A point of a monster's bind pose where the body drawn for it has it now.</summary>
         static System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind)
         {
-            foreach (var v in CreatureView.All) if (v.Animator is IMonsterAnimator a && (a.RootPosition - m.Position).LengthSquared() < 0.01f) return Skinning.Carry(a, bind);
+            foreach (var v in CreatureView.All) if (v.Animator is IMonsterAnimator a && a.MonsterId == m.Id) return Skinning.Carry(a, bind);
             return m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
         }
 

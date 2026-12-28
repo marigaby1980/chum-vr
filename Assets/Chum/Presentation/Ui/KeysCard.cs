@@ -21,7 +21,7 @@ namespace Chum.Presentation
         static Row Of(string caps, string say, Hand mouse = Hand.None) => new Row { Caps = caps, Say = say, Mouse = mouse };
         static readonly Row[] body =
         {
-            Of("W A S D", "Walk and swim"), Of("", "Look around", Hand.Move), Of("Space", "Jump, or leap out of the sea"), Of("Tab", "Your pack"), Of("C", "Crafting"), Of("1 2 3 4", "Holsters"), Of("V", "Talk, if your mic needs a key"),
+            Of("W A S D", "Walk and swim"), Of("", "Look around", Hand.Move), Of("Space", "Jump, leap out of the sea"), Of("Tab", "Your pack"), Of("C", "Crafting"), Of("1 2 3 4", "Holsters"), Of("V", "Hold to talk, if set so"),
         };
         static readonly Row[] hands =
         {

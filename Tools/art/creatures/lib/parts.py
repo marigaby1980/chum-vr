@@ -52,14 +52,20 @@ class Fan:
         if g * side < 0: F = F[:, ::-1]
         return V.reshape(-1, 3).astype(f), F, np.stack([near.ravel(), T.ravel(), tt.ravel(), C.ravel()], 1).astype(f)
 
-    def build(self, rows, mids=None, dense=(14, 40), wrinkle=0.002):
+    def laid_flat(self, P, like):
+        """uv in metres: the fin as it lies in its own plane, so that a swept fin is not squashed. like: another uv of the same grid whose handedness it keeps."""
+        c = (self.S[1] - self.S[0]).mean(0); up = unit(c - self.n * (c @ self.n)); q = P.reshape(-1, 3) - self.S[0].mean(0); uv = np.stack([q @ np.cross(self.n, up), q @ up], 1); g = lambda w: (lambda a, b: a[0] * b[1] - a[1] * b[0])(w[1] - w[0], w[P.shape[1]] - w[0])
+        if g(uv) * g(like) < 0: uv[:, 0] *= -1
+        return uv.astype(f)
+
+    def build(self, rows, mids=None, dense=(14, 40), wrinkle=0.002, plane=False):
         """Low mesh (front sheet, back sheet) that share faces and uv, plus the detailed front sheet for baking."""
         n = len(self.r); cols = [0.0]
         for g in range(n - 1): k = len(self.d[g]); cols += [g + (j + 1) / (k + 1) for j in range(k)] + [g + 1.0]
         A, F, a = self.sheet(cols, rows, 1); B, _, _ = self.sheet(cols, rows, -1); dc = np.unique(np.concatenate([np.linspace(0, n - 1, (n - 1) * dense[0] + 1), cols])); dr = np.unique(np.concatenate([np.linspace(0, 1, dense[1]), rows])); H, G, at = self.sheet(dc, dr, 1, sharp=False)
         # skin puckers between the spines, streaks run from root to edge
         w = fbm(np.stack([at[:, 3] * 5, at[:, 2] * 1.4, at[:, 3] * 0 + self.seed], 1), 1.0, 4, self.seed, "ridged") - 0.4; web = np.clip(at[:, 0] / 0.2, 0, 1); H = H + self.n.astype(f) * f(w * web * wrinkle)[:, None]
-        uv = flat_grid(A.reshape(len(rows), len(cols), 3)); return dict(A=A, B=B, F=F, uv=uv[F], hi=dict(V=H, F=G, attr=dict(fin=np.stack([at[:, 0], at[:, 2], at[:, 1]], 1))), at=a)
+        uv = flat_grid(A.reshape(len(rows), len(cols), 3)); uv = self.laid_flat(A.reshape(len(rows), len(cols), 3), uv) if plane else uv; return dict(A=A, B=B, F=F, uv=uv[F], hi=dict(V=H, F=G, attr=dict(fin=np.stack([at[:, 0], at[:, 2], at[:, 1]], 1))), at=a)
 
 
 def flat_grid(P):

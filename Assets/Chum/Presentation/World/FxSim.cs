@@ -5,7 +5,7 @@ using Chum.Core;
 namespace Chum.Presentation
 {
     /// <summary>How Chum/Fx draws a particle. The shader counts on this order.</summary>
-    public enum ParticleLook : byte { Puff, Drop, Flame, Spark, Bubble, Chip, Flash, Smoke, Ink, Ribbon, Sheet, Spray, Shade }
+    public enum ParticleLook : byte { Puff, Drop, Flame, Spark, Bubble, Chip, Flash, Smoke, Ink, Ribbon, Sheet, Spray, Shade, Halo }
 
     /// <summary>Everything that flies about and is not gore. Same order as Chum.Rendering.FxKind.</summary>
     public enum FxBurst : byte { SplashSmall, SplashBig, BreachColumn, Bubbles, WoodChips, StoneChips, Leaves, Sparks, SandPuff, Smoke, Explosion, ExplosionUnderwater, Rain, FireFlame, CraftPuff, HitFlash }
@@ -216,7 +216,7 @@ namespace Chum.Presentation
             for (int i = 0; i < lights.Count; i++)
             {
                 var p = lights.Position[i]; var c = lights.Color[i]; float power = MathF.Max(c.X, MathF.Max(c.Y, c.Z));
-                into.Add(new Vector3(p.X, p.Y, p.Z), new Vector4(c.X / power, c.Y / power, c.Z / power, k), 0.42f + 0.16f * power, 0, Vector3.Zero, (float)ParticleLook.Flash);
+                into.Add(new Vector3(p.X, p.Y, p.Z), new Vector4(c.X / power, c.Y / power, c.Z / power, k), 0.50f + 0.20f * power, 0, Vector3.Zero, (float)ParticleLook.Halo);
             }
         }
 

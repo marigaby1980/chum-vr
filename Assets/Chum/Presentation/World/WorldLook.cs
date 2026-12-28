@@ -344,6 +344,12 @@ namespace Chum.Presentation
         /// <summary>One colour for every lantern: its light, its halo and, in ChumProp.hlsl, its glass.</summary>
         static readonly Vector3 flame = new Vector3(1.0f, 0.52f, 0.18f);
 
+        /// <summary>The flame inside the lamp that hangs from the arm of a lantern post, seen from the post's foot.</summary>
+        public static readonly Vector3 PostLamp = new Vector3(-0.36f, 1.265f, 0.03f);
+
+        /// <summary>A spot on a structure. It goes along when the deck under it tilts.</summary>
+        static Vector3 On(WorldState world, StructureState s, float x, float y, float z) => world.WorldPosition(s) + Vector3.Transform(new Vector3(x, y, z), world.WorldRotation(s));
+
         void AddWorldLights(WorldState world, double now)
         {
             float burning = CampTorches.Lit(world.Hour);
@@ -354,10 +360,10 @@ namespace Chum.Presentation
                 if (!s.Active) continue;
                 switch (s.Kind)
                 {
-                    case StructureKind.Campfire: Lights.Add(world.WorldPosition(s) + new Vector3(0, 0.45f, 0), fire * (3.2f * SceneLights.Flicker(now, s.Id)), 11); break;
-                    case StructureKind.Forge: Lights.Add(world.WorldPosition(s) + new Vector3(0, 0.7f, 0) + Vector3.Transform(new Vector3(0, 0, 0.6f), world.WorldRotation(s)), fire * (2.6f * SceneLights.Flicker(now, s.Id)), 8); break;
-                    case StructureKind.LanternPost: Lights.Add(world.WorldPosition(s) + new Vector3(0, 1.55f, 0), flame * (2.7f * (0.92f + 0.08f * SceneLights.Flicker(now, s.Id))), 11); break;
-                    case StructureKind.Idol: Lights.Add(world.WorldPosition(s) + new Vector3(0, 1.6f, 0), new Vector3(1, 0.32f, 0.16f) * 5, 24); break;
+                    case StructureKind.Campfire: Lights.Add(On(world, s, 0, 0.45f, 0), fire * (3.2f * SceneLights.Flicker(now, s.Id)), 11); break;
+                    case StructureKind.Forge: Lights.Add(On(world, s, 0, 0.7f, 0.6f), fire * (2.6f * SceneLights.Flicker(now, s.Id)), 8); break;
+                    case StructureKind.LanternPost: Lights.Add(On(world, s, PostLamp.X, PostLamp.Y, PostLamp.Z), flame * (2.7f * (0.92f + 0.08f * SceneLights.Flicker(now, s.Id))), 11); break;
+                    case StructureKind.Idol: Lights.Add(On(world, s, 0, 1.6f, 0), new Vector3(1, 0.32f, 0.16f) * 5, 24); break;
                 }
             }
             foreach (var pair in world.Players)

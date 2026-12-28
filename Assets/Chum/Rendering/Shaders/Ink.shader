@@ -50,9 +50,9 @@ Shader "Chum/Ink"
             /// and it is red where there is enough of it. Red light laid thinly over blue water would be violet, and over a dark animal a red lamp.
             half4 InkColor(half thick, half3 light)
             {
-                half a = 1 - exp(-thick * 4.2);
+                half a = 1 - exp(-thick * 5.4);
                 half3 c = lerp(half3(0.27, 0.008, 0.005), half3(0.080, 0.0016, 0.002), saturate(thick * 1.1 - 0.3));
-                return half4(c * light * (a * a), a);
+                return half4(c * light * (a * a * 0.92), a);
             }
 
             half4 Frag(QuadOut i) : SV_Target

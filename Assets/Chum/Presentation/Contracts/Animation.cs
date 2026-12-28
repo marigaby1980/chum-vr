@@ -58,6 +58,8 @@ namespace Chum.Presentation
 
     public interface IMonsterAnimator : ICreatureAnimator
     {
+        /// <summary>The monster it was last updated for.</summary>
+        int MonsterId { get; }
         void Update(MonsterState monster, WorldState world, double now, float dt);
         /// <summary>World position of a hit zone right now, for aiming, audio and gore.</summary>
         Vector3 PartPosition(MonsterPart part);

@@ -86,8 +86,8 @@ namespace Chum.Game
                 if (grip[i] > 0 && !full && play.Time - pressed[i] > 0.3f) grip[i] = 0; else if (full && play.Time - pressed[i] > 0.3f) grip[i] = 1;
                 input.Grip = grip[i]; input.Trigger = trigger ? 1 : 0; input.Primary = i == 1 && k.Turn && held.Id == ItemId.BuildersHammer || i == 0 && k.Turn && held.Id == ItemId.BuildersHammer;
 
-                // At rest the fists hang at the lower edge of the view, thumbs up, tools upright.
-                var head = body.HeadRotation; var place = new Vector3(0.24f * side, -0.27f, Arm); float tilt = 0.25f, roll = -side * MathF.PI / 2; bool world = false; var palm = Vector3.Zero;
+                // At rest the fists hang at the lower edge of the view, thumbs up, tools upright and turned inwards: an axe shows its side and not its back.
+                var head = body.HeadRotation; var place = new Vector3(0.24f * side, -0.27f, Arm); float tilt = 0.25f, roll = -side * MathF.PI / 2, inward = 0; bool world = false; var palm = Vector3.Zero;
                 bool mouth = trigger && def != null && (def.Use == UseKind.Eat || def.Use == UseKind.Drink || def.Use == UseKind.Regrow || def.Use == UseKind.VoiceBoost);
                 float near = 0;
                 if (mouth) { palm = BodyZones.Centre(BodyZone.Mouth, body.Head, head); world = true; }
@@ -98,8 +98,9 @@ namespace Chum.Game
                 else if (act == Act.Stroke && i == 1) { float t = MathF.Min(1, actFor / 0.55f); head = Rot.Yaw(Yaw); place = new Vector3(0.55f, -0.35f, 0.75f - 1.15f * t); roll = MathF.PI / 2; tilt = 0; if (t >= 1) act = Act.None; }
                 else if (on != null && (i == 1 || play.Time - pressed[0] < 0.3f || (full && SlotUnder(on, spot)))) near = 1;
                 else if (reachTo[i] > 0 && (play.Time - pressed[i] < 0.25f || (i == 1 && grip[i] <= 0))) { palm = body.Head + along * reachTo[i]; world = true; roll = 0; tilt = 0; }
+                else inward = 0.8f;
 
-                var rotation = head * Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, roll);
+                var rotation = head * Quaternion.CreateFromAxisAngle(Vector3.UnitY, -side * inward) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, roll);
                 var target = world ? palm : body.Head + Vector3.Transform(place, head);
                 reachOut[i] += ((near > 0 ? 1 : 0) - reachOut[i]) * (1 - MathF.Exp(-dt * 25));
                 if (near > 0)
@@ -110,6 +111,7 @@ namespace Chum.Game
                 }
                 // A swing has to arrive when it arrives; everything else glides.
                 bool exact = near > 0 || act != Act.None || hands[i].Hanging || mouth; var before = body.Palm[i]; var glide = exact || Vector3.DistanceSquared(before, target) > 4 ? target : Vector3.Lerp(before + body.Velocity * dt, target, 1 - MathF.Exp(-dt * 30));
+                if (!exact) rotation = Quaternion.Normalize(Quaternion.Slerp(body.Rotation[i], rotation, 1 - MathF.Exp(-dt * 30)));
                 body.Palm[i] = glide; body.Rotation[i] = rotation;
                 if (near <= 0) { body.Tip[i] = glide + Vector3.Transform(new Vector3(0, 0, 0.10f), rotation); body.Pinch[i] = glide + Vector3.Transform(new Vector3(0, -0.03f, 0.05f), rotation); }
             }

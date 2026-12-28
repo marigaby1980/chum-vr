@@ -309,6 +309,12 @@ half4 CreatureFrag(Varyings i) : SV_Target
     // A pale coat in full sun stops at four fifths of white, so that its strands stay visible.
     half lit = max(ChumLum(c), 1e-3), more = max(lit - 0.40, 0), pale = saturate(1.6 * min(fur.r, min(fur.g, fur.b)) / max(max(fur.r, max(fur.g, fur.b)), 1e-3) - 0.6);
     c *= lerp(1, (lit - more + more / (1 + more * 4.4)) / lit, hair * pale);
+#if !defined(CHUM_GORE)
+    // From a deck or a beach one looks down on a monster through the mirror of the sky. Its pale rims, claws and teeth would come through and its dark
+    // hide, which has the tone of deep water, would not: a drawing in neon. So hide under water is seen as one shape, darker than the sea round it.
+    half shape = (1 - fur.w) * (1 - max(raw, k)) * smoothstep(0.35, 1.3, _WorldSpaceCameraPos.y - i.positionWS.w) * saturate(-over * 2.5);
+    c = lerp(c, s.emission + (c - s.emission) * 0.2, shape);
+#endif
 #if defined(CHUM_QUEST)
     c = c * i.through + i.add;
 #else

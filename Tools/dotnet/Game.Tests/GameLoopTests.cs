@@ -159,6 +159,35 @@ public sealed class GameLoopTests : IDisposable
         var before = raft.Position; Run(3); raft = World.Rafts[raft.Id]; output.WriteLine("Drifted " + N.Vector3.Distance(before, raft.Position).ToString("0.00") + " m"); Assert.InRange(N.Vector3.Distance(raft.ToLocal(game.Body.Head), local), 0, 0.12f); Assert.Equal(raft.Id, Me.Pose.FrameRaft);
     }
 
+    static object Island(object from, int steps)
+    {
+        if (from is ServerWorld) return from; if (from == null || steps == 0) return null; const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        foreach (var f in from.GetType().GetFields(any)) if (f.FieldType.IsClass && f.FieldType.Namespace != null && f.FieldType.Namespace.StartsWith("Chum")) { var found = Island(f.GetValue(from), steps - 1); if (found != null) return found; }
+        return null;
+    }
+    void Storm()
+    {
+        var world = (ServerWorld)Island(Play.Session, 4); Assert.NotNull(world); foreach (var (name, value) in new (string, object)[] { ("stormPeak", 1f), ("stormEnds", 1e9), ("nextWeather", 1e9) }) typeof(ServerWorld).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(world, value);
+        world.State.Storm01 = 1; Until(() => World.Storm01 > 0.95f, 4, "the storm");
+    }
+
+    /// <summary>Nobody slides off a rocking deck just because their hands are busy, in the worst sea there is.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void In_a_storm_the_deck_carries_whoever_stands_on_it(bool headset)
+    {
+        Begin(headset); if (headset) pad.Do = f => { f.HeadTracked = true; f.Head = new N.Vector3(0, 1.2f, 0); f.HeadRotation = N.Quaternion.Identity; for (int i = 0; i < 2; i++) f.Hands[i] = new HandInput { Tracked = true, Position = f.Head + new N.Vector3(i == 0 ? -0.24f : 0.24f, -0.3f, 0.4f), Rotation = N.Quaternion.Identity }; };
+        Play.Do(ClientCommand.DebugGive(ItemId.BuildersHammer, 1)); Play.Do(ClientCommand.DebugGive(ItemId.Wood, 30)); Play.Do(ClientCommand.DebugGive(ItemId.Rope, 20)); Until(() => InventoryOps.Count(Play.Session.Inventory, ItemId.Rope) >= 20, 3, "rope");
+        var sea = new N.Vector3(game.Body.Head.X, 0.4f, game.Body.Head.Z); while (WorldGen.Depth(sea.X, sea.Z) < 9) sea.Z -= 2; void Go(N.Vector3 to) { Play.Do(ClientCommand.DebugTeleport(to)); Run(0.25f); game.Rig.Teleport(to.ToUnity(), 0); Run(0.3f); }
+        Go(sea); Stash(); Arm(ItemId.BuildersHammer); Go(sea); Play.Do(ClientCommand.PlaceCell(0, default, sea + new N.Vector3(1.3f, -sea.Y, 0), 0)); Until(() => World.Rafts.Count == 1, 3, "the raft: " + string.Join(", ", refused)); int id = World.Rafts.Keys.First();
+        void Aboard(CellCoord c) => Go(World.Rafts[id].ToWorld(c.LocalCentre + new N.Vector3(0, 1, 0)));
+        foreach (var c in new[] { new CellCoord(1, 0), new CellCoord(0, 1), new CellCoord(1, 1) }) { Aboard(default); Play.Do(ClientCommand.PlaceCell(id, c, default, 0)); Run(0.4f); } Assert.Equal(4, World.Rafts[id].Cells.Count);
+        Aboard(default); Assert.Equal(id, game.Body.Raft); Storm(); Aboard(default); Run(1); var stood = World.Rafts[id].ToLocal(game.Body.Head); float most = 0, high = 0, low = 9, tilt = 0;
+        for (int i = 0; i < 7 * 60; i++) { Frame(); var r = World.Rafts[id]; var now = r.ToLocal(game.Body.Head); most = MathF.Max(most, new N.Vector2(now.X - stood.X, now.Z - stood.Z).Length()); high = MathF.Max(high, now.Y); low = MathF.Min(low, now.Y); tilt = MathF.Max(tilt, MathF.Acos(N.Vector3.Transform(N.Vector3.UnitY, r.Rotation).Y) * 57.3f); if (i % 60 == 0) output.WriteLine($"{i / 60} s: at {now.X:0.00} {now.Y:0.00} {now.Z:0.00} on the deck, raft {game.Body.Raft}, wet {game.Swim.Wet}, deck {r.Position.Y:0.00} m up, sea {OceanWaves.Height(r.Position.X, r.Position.Z, Play.Session.RenderTime, World.Storm01):0.00}"); }
+        output.WriteLine($"slid {most:0.00} m, head {low:0.00} to {high:0.00} m above the deck, deck tilted up to {tilt:0} degrees"); Assert.Equal(id, game.Body.Raft); Assert.InRange(most, 0, 0.35f);
+    }
+
     Board Dark => (Board)typeof(GameLoop).GetField("dark", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game);
     static string Words(Board b) => string.Join(" ", b.List.Elements.Where(e => !string.IsNullOrEmpty(e.Text)).Select(e => e.Text));
 

@@ -92,13 +92,13 @@ namespace Chum.Tests
 
         IEnumerator Beach()
         {
-            Me.Cards.Clear(); Hour(9); var at = Ground(6, -84, 0.9f); yield return Put(at, 1.9f); yield return Photo("02_beach");
+            Me.Settings.StepsOn = false; Me.Cards.Clear(); Hour(9); var at = Ground(6, -84, 0.9f); yield return Put(at, 1.9f); yield return Photo("02_beach");
             hands.Pitch = 0.75f; yield return Wait(0.5f); yield return Photo("03_hands"); hands.Rest(); yield return Wait(0.3f);
             var head = Game.Body.Head; var ahead = Num.Vector3.Transform(Num.Vector3.UnitZ, Num.Quaternion.CreateFromYawPitchRoll(Game.Body.Heading, 0, 0));
             hands.Palm[0] = new Num.Vector3(-0.30f, -0.45f, 0.26f); hands.Palm[1] = new Num.Vector3(0.30f, -0.45f, 0.26f); yield return Wait(0.5f); // knuckles in the sand, as an ape sits
             yield return Photo("04_ape", head + ahead * 1.7f + new Num.Vector3(0.5f, 0.15f, 0), head + new Num.Vector3(0, -0.2f, 0), 50);
-            hands.Rest(); yield return Screen(6.5f, "02_camp_screen_from_afar"); yield return Screen(1.7f, "02_camp_screen");
-            Me.Settings.StepsOn = false; // from here on somebody who has played before
+            // The first steps are for whoever stands at the screen, not for a picture of the ape from in front, where their card would be mirrored.
+            hands.Rest(); Me.Settings.StepsOn = true; yield return Screen(6.5f, "02_camp_screen_from_afar"); yield return Screen(1.7f, "02_camp_screen"); Me.Settings.StepsOn = false;
             yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
         }
 
@@ -172,7 +172,9 @@ namespace Chum.Tests
             for (float t = 0; Me.Alive && t < 30 && !Late; t += Time.deltaTime) { at = Game.Body.Head; yield return null; }
             if (Me.Alive) { missed.Add("death: nothing ate the player"); yield break; }
             // First as the one who dies, who has only five seconds of it, then as the others see it. By now the view has sunk in beside the body.
-            yield return Wait(2.2f); yield return Photo("15_eaten"); yield return Photo("16_eaten_seen_by_others", at + new Num.Vector3(2.4f, 0.1f, 2.0f), at, 64); yield return Alive();
+            yield return Wait(2.2f); yield return Photo("15_eaten"); var others = at + new Num.Vector3(2.4f, 0, 2.0f); others.Y = Surface(others) - 0.7f; yield return Photo("16_eaten_seen_by_others", others, at, 64);
+            // And with the eye right at the waterline, where water and sky are drawn by different rules.
+            others.Y = Surface(others); yield return Photo("16_eaten_at_the_waterline", others, at, 64); yield return Alive();
             // Twice more, now that every shader has been used once and nothing stutters: torn at the waist, and down the middle.
             yield return Torn("15_waist", false); yield return Torn("16_middle", true);
         }
@@ -232,13 +234,19 @@ namespace Chum.Tests
 
         const int SailAction = 3; // ServerWorld.Interact
         static void Hour(float h) => Me.Do(ClientCommand.DebugHour(h));
+        static float Surface(Num.Vector3 at) => OceanWaves.Height(at.X, at.Z, Me.Session.RenderTime, World.Storm01);
         static Num.Vector3 Ground(float x, float z, float up) => new Num.Vector3(x, WorldGen.Height(x, z) + up, z);
         static Num.Vector3 Deep(float x, float depth) { for (float z = -80; z > -600; z -= 2) if (WorldGen.Depth(x, z) >= depth) return new Num.Vector3(x, 0.4f, z); return new Num.Vector3(x, 0.4f, -300); }
         IEnumerator Wait(float seconds) { for (float t = 0; t < seconds && !Late; t += Time.deltaTime) yield return null; }
         IEnumerator Ready() { var world = UnityEngine.Object.FindFirstObjectByType<WorldView>(); while (world != null && !world.Ready && !Late) yield return null; }
         IEnumerator Alive() { for (float t = 0; !Me.Alive && t < 25 && !Late; t += Time.deltaTime) yield return null; yield return Wait(1.5f); Me.Cards.Clear(); }
         IEnumerator Put(Num.Vector3 head, float heading) { Me.Do(ClientCommand.DebugTeleport(head)); yield return Wait(0.25f); Game.Rig.Teleport(head.ToUnity(), heading); yield return Wait(0.5f); yield return Ready(); }
-        IEnumerator Aboard(CellCoord cell) { if (World.Rafts.TryGetValue(raft, out var r)) yield return Put(r.ToWorld(cell.LocalCentre + new Num.Vector3(0, 1, 0)), 0.5f); }
+        IEnumerator Aboard(CellCoord cell)
+        {
+            if (!World.Rafts.TryGetValue(raft, out var r)) yield break; var above = cell.LocalCentre + new Num.Vector3(0, 1, 0); yield return Put(r.ToWorld(above), 0.5f);
+            // On this machine a frame can last so long that a storm has carried the deck away or above the head by now. So once more, to where it is.
+            for (int i = 0; i < 6 && Game.Body.Raft != raft && World.Rafts.TryGetValue(raft, out r); i++) { Game.Rig.Teleport(r.ToWorld(above).ToUnity(), 0.5f); yield return Wait(0.2f); }
+        }
 
         IEnumerator Stock(ItemId id, int count) { if (InventoryOps.Count(Me.Inv, id) < count) { Me.Do(ClientCommand.DebugGive(id, count)); yield return Wait(0.2f); } }
 

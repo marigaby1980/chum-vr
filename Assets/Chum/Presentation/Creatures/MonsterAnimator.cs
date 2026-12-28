@@ -27,6 +27,7 @@ namespace Chum.Presentation
         Vector3 aside; readonly SightLine.Bar[] bars; // how far out of somebody's view it is drawn
 
         public SkeletonDef Skeleton => rig.Def;
+        public int MonsterId { get; private set; }
         public Vector3 RootPosition => rootPosition;
         public Quaternion RootRotation => rootRotation;
         public float RootScale => rootScale;
@@ -75,7 +76,7 @@ namespace Chum.Presentation
             var fwd = Rotate(rot, Vector3.UnitZ); if (trailScale != size) { trails[0] = SwimTrail.Of(def, size); trailScale = size; started = false; }
             var trail = trails[0]; bool fresh = !started || Vector3.DistanceSquared(at, lastPosition) > 36 * size * size + 400; if (fresh) { trail.Reset(at, fwd); started = true; lastPosition = at; lastYaw = MathF.Atan2(fwd.X, fwd.Z); lastHealth = m.Health01; jaw01 = 0.05f; lureVelocity = Vector3.Zero; lureTip = Vector3.Zero; gutsOut = false; }
             float t = (float)Math.Clamp(now - m.ActionStart, 0, 1e6); var act = m.Action; bool dying = act == MonsterAction.Dying, corpse = act == MonsterAction.Carcass, alive = !dying && !corpse;
-            rig.Size = size; rootPosition = at; rootRotation = rot; rootScale = size; if (aside != Vector3.Zero && gutsOut) for (int i = 0; i < GutPoints; i++) { guts[i] -= aside; gutsBefore[i] -= aside; }
+            MonsterId = m.Id; rig.Size = size; rootPosition = at; rootRotation = rot; rootScale = size; if (aside != Vector3.Zero && gutsOut) for (int i = 0; i < GutPoints; i++) { guts[i] -= aside; gutsBefore[i] -= aside; }
 
             // ---- pace: the tail beats as fast as the animal swims, and it leans into its turns
             float vel = m.Velocity.Length(); if (float.IsNaN(vel) || vel > 60) vel = 0; speed = Ease(speed, vel, 6, dt); float yawNow = MathF.Atan2(fwd.X, fwd.Z); if (dt > 1e-4f) turnRate = Ease(turnRate, Math.Clamp(Wrap(yawNow - lastYaw) / dt, -4, 4), 6, dt); lastYaw = yawNow;

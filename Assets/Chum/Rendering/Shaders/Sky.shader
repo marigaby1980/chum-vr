@@ -103,7 +103,7 @@ Shader "Chum/Sky"
                 float height = max(_WorldSpaceCameraPos.y - _ChumEye.x, 0.02);
                 bool under = _WorldSpaceCameraPos.y < _ChumEye.x;
                 half3 c;
-                if (d.y < 0 || under)
+                if (d.y < 0)
                 {
                     // The sea bed is out of reach: this is what the ocean surface finds behind itself, haze included.
                     float s = under ? 220 : min(height / max(-d.y, 1e-4), 60000);
@@ -168,12 +168,13 @@ Shader "Chum/Sky"
                     c = c * cloud.a + cloud.rgb * (1 + silver * 0.8);
                     if (_ChumFlash.w > 0.01) { half2 bolt = Strike(d); c += ChumFlashGlow(d) + _ChumFlash.w * (half3(0.86, 0.92, 1.1) * bolt.x * 9 + half3(0.42, 0.60, 1.25) * bolt.y); }
                     // The same haze as everything else, seen all the way out.
-                    half low = exp(-d.y * 14);
+                    // An eye inside the crest of a wave is under water and yet above the horizon: over it is the sky, through what is left of the crest.
+                    half low = under ? 1 : exp(-d.y * 14);
                     UNITY_BRANCH
                     if (low > 0.004)
                     {
                         half3 through, air;
-                        ChumMedium(_WorldSpaceCameraPos + d * 14000, 0, through, air);
+                        ChumMedium(_WorldSpaceCameraPos + d * 14000, under ? _ChumEye.x : 0, through, air);
                         c = lerp(c, c * through + air, low);
                     }
                 }
