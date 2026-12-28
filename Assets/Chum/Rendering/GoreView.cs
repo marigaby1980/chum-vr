@@ -7,11 +7,12 @@ namespace Chum.Rendering
     public sealed class GoreView : MonoBehaviour
     {
         const int ChunksPerMesh = 128;
-        static readonly int chunkId = Shader.PropertyToID("_Chunk");
+        static readonly int chunkId = Shader.PropertyToID("_Chunk"), hingeId = Shader.PropertyToID("_Hinge"), bendId = Shader.PropertyToID("_Bend");
 
-        sealed class Kind { public Stamp Stamp; public int Count; public readonly Matrix4x4[] At = new Matrix4x4[ChunksPerMesh]; public readonly Vector4[] Look = new Vector4[ChunksPerMesh]; public readonly MaterialPropertyBlock Block = new MaterialPropertyBlock(); }
+        sealed class Kind { public Stamp Stamp; public int Count; public readonly Matrix4x4[] At = new Matrix4x4[ChunksPerMesh]; public readonly Vector4[] Look = new Vector4[ChunksPerMesh], Hinge = new Vector4[ChunksPerMesh], Bend = new Vector4[ChunksPerMesh]; public readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
+            public void Draw(in Bounds where) { Block.SetVectorArray(chunkId, Look); Block.SetVectorArray(hingeId, Hinge); Block.SetVectorArray(bendId, Bend); Stamp.Draw(At, Count, where, 0, Block); } }
 
-        readonly int[] pieces = new int[GoreMeshes.MostPieces]; Kind[] kinds; Quads quads; MeshData guts, stains; MeshFeed blood, splats, ropes, ink; GoreWorld ground;
+        readonly GorePiece[] pieces = new GorePiece[GoreMeshes.MostPieces]; Kind[] kinds; Quads quads; MeshData guts, stains; MeshFeed blood, splats, ropes, ink; GoreWorld ground;
 
         public static GoreView Create(Transform parent) { var g = new GameObject("Gore"); g.transform.SetParent(parent, false); return g.AddComponent<GoreView>(); }
 
@@ -29,7 +30,7 @@ namespace Chum.Rendering
         {
             var drops = new Quads(quads.Max).Mesh; blood.Prime(drops, "Blood", everywhere, ChumGraphics.Desktop); ink.Prime(new Quads(quads.Max).Mesh, "Ink", everywhere);
             splats.Prime(GoreDraw.NewSplats(sim.Splats.Length), "Splat", everywhere); ropes.Prime(GoreDraw.NewGuts(sim), "Guts", everywhere, ChumGraphics.Desktop);
-            foreach (var k in kinds) { if (k.Stamp == null) continue; k.At[0] = Matrix4x4.TRS(WorldView.Eye + Vector3.up * 0.5f, Quaternion.identity, Vector3.one * 0.002f); k.Block.SetVectorArray(chunkId, k.Look); k.Stamp.Draw(k.At, 1, everywhere, 0, k.Block); }
+            foreach (var k in kinds) { if (k.Stamp == null) continue; k.At[0] = Matrix4x4.TRS(WorldView.Eye + Vector3.up * 0.5f, Quaternion.identity, Vector3.one * 0.002f); k.Count = 1; k.Draw(everywhere); }
         }
 
         /// <summary>Call every frame after sim.Update.</summary>
@@ -52,18 +53,14 @@ namespace Chum.Rendering
             for (int i = 0; i < sim.ChunkCount; i++)
             {
                 ref readonly var c = ref sim.Chunks[i]; if ((uint)c.Mesh >= (uint)kinds.Length) continue;
-                var at = GoreDraw.Place(c).ToUnity(); var look = GoreDraw.Look(c).ToUnity4();
-                for (int p = 0, n = GoreMeshes.Pieces(c, pieces); p < n; p++)
+                var look = GoreDraw.Look(c).ToUnity4();
+                for (int p = 0, n = GoreDraw.Pieces(c, sim.Limbs.Poses, pieces); p < n; p++)
                 {
-                    var k = kinds[pieces[p]]; if (k.Stamp == null || k.Count == ChunksPerMesh) continue;
-                    k.At[k.Count] = at; k.Look[k.Count++] = look;
+                    var k = kinds[pieces[p].Mesh]; if (k.Stamp == null || k.Count == ChunksPerMesh) continue;
+                    k.At[k.Count] = pieces[p].At.ToUnity(); k.Hinge[k.Count] = pieces[p].Hinge.ToUnity4(); k.Bend[k.Count] = pieces[p].Bend.ToUnity4(); k.Look[k.Count++] = look;
                 }
             }
-            foreach (var k in kinds)
-            {
-                if (k.Count == 0) continue;
-                k.Block.SetVectorArray(chunkId, k.Look); k.Stamp.Draw(k.At, k.Count, everywhere, 0, k.Block);
-            }
+            foreach (var k in kinds) if (k.Count > 0) k.Draw(everywhere);
         }
     }
 }

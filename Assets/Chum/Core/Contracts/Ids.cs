@@ -83,7 +83,7 @@ namespace Chum.Core
         Thrash = 5,      // holding flesh and shaking it
         Feed = 6,        // eating a corpse or bait
         Breach = 7,      // airborne out of the water
-        GrabHold = 8,    // Hookmaw only: a living player is in its jaws
+        GrabHold = 8,    // a Hookmaw with a living player in its jaws, or one of two that haul at the same body
         RamRaft = 9,     // charging or biting raft cells
         Coil = 10,       // Leviathan only: wrapping a raft
         Stagger = 11,    // recoiling from a heavy hit

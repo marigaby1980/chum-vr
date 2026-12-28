@@ -39,7 +39,7 @@ A card on your wrist takes you through it: walk on your hands, help yourself to 
 
 ## On a PC
 
-There is a Windows version too, played with keyboard and mouse, and it joins the same games as the headsets: W A S D and the mouse, clicks to grab, X to knock things together, Tab for the pack, C for crafting. Unzip it and start `chum.exe`. Windows may warn that the publisher is unknown (**More info**, then **Run anyway**) and may ask whether the game can use the network (allow it on private networks).
+There is a Windows version too, played with keyboard and mouse, and it joins the same games as the headsets: W A S D and the mouse, clicks to grab, X to knock things together, Tab for the pack, C for crafting. Esc shows all the keys, sets how fast the mouse turns you, and quits. Unzip it and start `chum.exe`. Windows may warn that the publisher is unknown (**More info**, then **Run anyway**) and may ask whether the game can use the network (allow it on private networks).
 
 ## Getting it onto a Quest
 

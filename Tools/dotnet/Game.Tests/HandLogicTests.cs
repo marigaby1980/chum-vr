@@ -128,7 +128,7 @@ public sealed class HandLogicTests
     [Fact]
     public void Blood_leaves_the_tail_where_the_tail_is_and_not_a_tail_that_is_gone()
     {
-        var beast = new Stick(); var spot = new Vector3(0, 0, -2.5f); Assert.True(Vector3.Distance(new Vector3(11, 0, -4), BodyPoint.Now(beast, spot)) < 1e-3f);
-        beast.Pose[1].Scale = 0; Assert.True(Vector3.Distance(new Vector3(10, 0, -5), BodyPoint.Now(beast, spot)) < 1e-3f);
+        var beast = new Stick(); var spot = new Vector3(0, 0, -2.5f); Assert.True(Vector3.Distance(new Vector3(11, 0, -4), Skinning.Carry(beast, spot)) < 1e-3f);
+        beast.Pose[1].Scale = 0; Assert.True(Vector3.Distance(new Vector3(10, 0, -5), Skinning.Carry(beast, spot)) < 1e-3f);
     }
 }

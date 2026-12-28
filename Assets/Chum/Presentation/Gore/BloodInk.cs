@@ -39,11 +39,11 @@ namespace Chum.Presentation
             strands[i] = new Strand { Source = at, Jet = jet, Feed = feed, Life = life, Width = width, Gap = MathF.Max(0.05f, feed / (Points - 2)) * (0.8f + 0.4f * R()), Seed = R(), Strength = strength, Owner = owner };
         }
 
-        /// <summary>A wound opening: strands fanned out round a direction, and billows that hide where they start.</summary>
-        public void Burst(Vector3 at, Vector3 dir, float spread, int count, float speed, float width, float feed, float life)
+        /// <summary>A wound opening: strands fanned out round a direction, and billows that hide where they start. fog: how much those hide, 0 for none.</summary>
+        public void Burst(Vector3 at, Vector3 dir, float spread, int count, float speed, float width, float feed, float life, float fog = 0.95f)
         {
             for (int i = 0; i < count; i++) Pour(at + Ball() * (width * 1.5f), (dir + Ball() * spread) * (speed * (0.25f + 0.75f * R())), width * (0.45f + 0.9f * R()), feed * (0.5f + R()), life * (0.7f + 0.6f * R()));
-            for (int i = 0; i < 1 + count / 4; i++) Puff(at + Ball() * (width * 3.5f), (dir * 0.35f + Ball() * 0.45f) * speed, width * (4 + 5 * R()), life * 0.8f, 0.95f);
+            if (fog > 0) for (int i = 0; i < 1 + count / 4; i++) Puff(at + Ball() * (width * 3.5f), (dir * 0.35f + Ball() * 0.45f) * speed, width * (4 + 5 * R()), life * 0.8f, fog);
         }
 
         public void Puff(Vector3 at, Vector3 v, float size, float life, float ink)

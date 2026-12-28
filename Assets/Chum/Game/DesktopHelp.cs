@@ -1,67 +1,63 @@
+using System;
+using Chum.Presentation;
+using Chum.Rendering;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Chum.Game
 {
-    /// <summary>What someone at a keyboard needs to know, over the picture: how to take the mouse, which keys do what, and the way out.</summary>
-    sealed class DesktopHelp : MonoBehaviour
+    /// <summary>
+    /// What a player at a desk sees over the picture: the keys while the mouse is free, a crosshair once the game has it. It is a board like all the
+    /// others, held right in front of the lens, so it looks like the rest of the game and shows up wherever the camera is looked through.
+    /// </summary>
+    [DefaultExecutionOrder(31000)]
+    public sealed class DesktopHelp : MonoBehaviour
     {
-        static readonly string[,] keys =
-        {
-            { "WASD, mouse", "walk and look" }, { "Space", "jump, and leap out of the water" }, { "Left / right click", "right / left hand grabs or lets go" },
-            { "F, R", "swing and throw what you hold" }, { "E, Q", "use the right / left trigger" }, { "Tab, C", "pack and crafting" }, { "1 to 4", "holsters" },
-            { "X, T", "clap, turn what you build" }, { "V", "talk, if your mic is set to push to talk" }, { "Esc, Alt + Enter", "free the mouse, window or full screen" },
-        };
+        const float Ahead = 0.07f; // past the near plane, and nearer than anything in the world comes
 
-        DesktopControls controls; Font body, title; GUIStyle big, line, key, hint, button; Texture2D shade, dot;
+        readonly Board board = new Board(BoardId.Card); readonly KeysCard card = new KeysCard(); BoardSurface face; UiPainter painter; Camera eye; DesktopControls controls; PlayerSettings settings; Action save;
+        (bool keys, bool full, int over, bool down, int speed, float wide, float high) drawn;
 
-        public static void Create(Transform parent, DesktopControls controls)
+        public static DesktopHelp Create(Transform parent, Camera eye, UiFontAtlas atlas, Material paper, DesktopControls controls, PlayerSettings settings, Action save)
         {
-            var help = new GameObject("Keys").AddComponent<DesktopHelp>(); help.transform.SetParent(parent, false); help.controls = controls;
+            var help = new GameObject("Keys").AddComponent<DesktopHelp>(); help.transform.SetParent(parent, false); help.eye = eye; help.controls = controls; help.settings = settings; help.save = save; help.painter = new UiPainter(atlas);
+            // After the darkness and the sign that hangs in it: the way out has to show even while nothing else does.
+            help.face = BoardSurface.Create(help.transform, help.board, new UiMeshBuilder(atlas), new Material(paper) { name = "Ui over the picture", renderQueue = 4200 }); help.board.Open = true; controls.Speed = settings.MouseSpeed; return help;
         }
 
-        void Awake()
+        void LateUpdate()
         {
-            body = Resources.Load<Font>("Chum/Fonts/Body"); title = Resources.Load<Font>("Chum/Fonts/Title");
-            shade = Plain(new Color(0.04f, 0.07f, 0.09f, 0.82f)); dot = Plain(new Color(1, 0.96f, 0.9f, 0.7f));
-        }
-
-        static Texture2D Plain(Color c) { var t = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave }; t.SetPixel(0, 0, c); t.Apply(); return t; }
-
-        void OnDestroy() { Destroy(shade); Destroy(dot); }
-
-        void OnGUI()
-        {
-            if (big == null) Styles();
-            float scale = Mathf.Min(Screen.height / 900f, Screen.width / 1200f), width = Screen.width / scale, height = Screen.height / scale;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            if (controls.Caught)
+            if (eye == null) return;
+            float high = 2 * Ahead * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2), wide = high * eye.aspect, fit = KeysCard.Fit(high, wide); wide /= fit; high /= fit;
+            var mouse = Mouse.current; bool keys = !controls.Caught, down = false; int over = 0;
+            if (keys && drawn.keys && mouse != null)
             {
-                controls.Keep = default;
-                GUI.DrawTexture(new Rect(width / 2 - 2, height / 2 - 2, 4, 4), dot);
-                GUI.Label(new Rect(16, height - 34, 400, 24), "Esc: keys and quit", hint);
-                return;
+                var at = mouse.position.ReadValue(); down = mouse.leftButton.isPressed;
+                if (UiHit.Action(board.List, (at.x / Screen.width - 0.5f) * wide, (at.y / Screen.height - 0.5f) * high, 0, out int action, out _)) over = action;
+                if (mouse.leftButton.wasPressedThisFrame) Click(over);
             }
-            var panel = new Rect(width / 2 - 320, height / 2 - 270, 640, 540); GUI.DrawTexture(panel, shade);
-            GUI.Label(new Rect(panel.x, panel.y + 14, panel.width, 58), "CHUM", big);
-            GUI.Label(new Rect(panel.x, panel.y + 70, panel.width, 30), "Click anywhere to play", line);
-            for (int i = 0; i < keys.GetLength(0); i++)
+            // A click on a button must not hand the mouse to the game as well.
+            controls.Keep = over != 0 && over != KeysCard.Play;
+            var now = (keys, Screen.fullScreen, over, down, settings.MouseSpeed, wide, high);
+            if (now != drawn)
             {
-                float y = panel.y + 116 + i * 34;
-                GUI.Label(new Rect(panel.x + 30, y, 210, 30), keys[i, 0], key); GUI.Label(new Rect(panel.x + 258, y, 370, 30), keys[i, 1], line);
+                drawn = now; var input = new UiInput { Hover = over, Press = down ? over : 0, Desktop = true, Time = Time.time }; card.Full = Screen.fullScreen; card.Speed = settings.MouseSpeed;
+                if (keys) card.Draw(painter, board.List, input, wide, high); else KeysCard.Aim(painter, board.List, input, wide, high);
             }
-            var quit = new Rect(panel.center.x - 90, panel.yMax - 62, 180, 42);
-            // A click on the button must not first take the mouse. Input positions count from the bottom left, in screen pixels.
-            controls.Keep = new Rect(quit.x * scale, Screen.height - quit.yMax * scale, quit.width * scale, quit.height * scale);
-            if (GUI.Button(quit, "Quit game", button)) Application.Quit();
+            board.Position = (eye.transform.position + eye.transform.forward * Ahead).ToNumerics(); board.Rotation = eye.transform.rotation.ToNumerics(); board.Scale = fit; face.Show();
         }
 
-        void Styles()
+        void Click(int action)
         {
-            GUIStyle Text(Font f, int size, Color colour, TextAnchor at) => new GUIStyle(GUI.skin.label) { font = f, fontSize = size, alignment = at, wordWrap = false, normal = { textColor = colour } };
-            big = Text(title, 46, new Color(0.93f, 0.32f, 0.27f), TextAnchor.MiddleCenter); line = Text(body, 20, new Color(0.93f, 0.9f, 0.84f), TextAnchor.MiddleLeft);
-            key = Text(body, 20, new Color(1, 0.76f, 0.32f), TextAnchor.MiddleRight); hint = Text(body, 15, new Color(1, 0.96f, 0.9f, 0.65f), TextAnchor.MiddleLeft);
-            button = new GUIStyle(GUI.skin.button) { font = body, fontSize = 20 };
+            switch (action)
+            {
+                case KeysCard.Quit: Application.Quit(); break;
+                case KeysCard.Window:
+                    if (Screen.fullScreen) Screen.SetResolution(1280, 720, FullScreenMode.Windowed); else { var r = Screen.currentResolution; Screen.SetResolution(r.width, r.height, FullScreenMode.FullScreenWindow); }
+                    break;
+                case KeysCard.Slower: case KeysCard.Faster:
+                    settings.MouseSpeed = Mathf.Clamp(settings.MouseSpeed + (action == KeysCard.Faster ? 1 : -1), 1, KeysCard.Fastest); controls.Speed = settings.MouseSpeed; save?.Invoke(); break;
+            }
         }
     }
 }

@@ -180,7 +180,7 @@ namespace Chum.Game
                 bool seen = w.Open && to.Length() < 0.95f && Vector3.Dot(Vector3.Normalize(to), body.Forward) > 0.8f;
                 var want = seen ? at : body.Head + Vector3.Transform(new Vector3(0, -0.17f, 0.60f), body.HeadRotation);
                 // An open pack would hide it, so it sits on its upper edge; under it when a chest is already up there.
-                if (PackOpen) { var b = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; float edge = PackBoard.Height / 2 + half + 0.010f; want = b.ToWorld(new Vector3(0, OpenChest == 0 ? edge : -edge, -0.012f)); }
+                if (PackOpen) { var b = this[this[BoardId.Craft].Open ? BoardId.Craft : BoardId.Pack]; float edge = PackBoard.Height / 2 + half + 0.018f; want = b.ToWorld(new Vector3(0, OpenChest == 0 ? edge : -edge, -0.012f)); }
                 // A lesson says its piece and goes. After that it is where you look for it: in the corner at a desk, at the watch when you raise your wrist.
                 else if (lesson && !play.Cards.Step.Call)
                 {
@@ -325,12 +325,13 @@ namespace Chum.Game
             for (int i = 0; i < All.Length; i++)
             {
                 var b = All[i]; if (!b.Open || b.Id >= BoardId.TagLeft) continue;
-                if (b.Id == BoardId.Session && Vector3.DistanceSquared(b.Position, body.Head) > 144) continue;
+                // The camp screen is on wherever you see it from, or its frame stands there empty. Too far off to read, once a second is plenty.
+                bool distant = b.Id == BoardId.Session && Vector3.DistanceSquared(b.Position, body.Head) > 144;
                 if (b.Id != BoardId.Session && b.Id != BoardId.Card && !play.Live) continue;
                 var f = b.Fingers[1].Hover != 0 || b.Fingers[1].OnSlot || b.Fingers[1].Press != 0 ? b.Fingers[1] : b.Fingers[0]; int hand = f == b.Fingers[1] ? 1 : 0;
                 var input = new UiInput { Hover = f.Hover, Press = f.Press, HoverSlot = f.OnSlot ? f.Slot : default, Carrying = f.OnSlot && play.Live ? play.Inv.Hands[hand] : default, Time = play.Time, Desktop = body.Desktop };
                 bool moved = input.Hover != b.input.Hover || input.Press != b.input.Press || !input.HoverSlot.Equals(b.input.HoverSlot) || !input.Carrying.Equals(b.input.Carrying);
-                float every = b.Id == BoardId.Watch ? 0.1f : b.Id == BoardId.Session ? 0.1f : b.Id == BoardId.Card ? 0.05f : 0.05f;
+                float every = distant ? 1 : b.Id == BoardId.Watch || b.Id == BoardId.Session ? 0.1f : 0.05f;
                 if (!moved && play.Time - b.drawnAt < every) continue;
                 b.input = input; b.drawnAt = play.Time;
                 switch (b.Id)

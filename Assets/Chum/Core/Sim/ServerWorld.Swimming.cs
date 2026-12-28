@@ -40,7 +40,7 @@ namespace Chum.Core
             public Vector3 Point;                   // where it is heading on its own business
             public int RaftTarget; public CellCoord CellTarget; public Vector3 Outward;
             public double BoredAt;
-            public int Stage; public double StageUntil; public int Count;
+            public int Stage; public double StageUntil; public int Count; public bool Ready;
             public float Struggle, HurtWhileHolding;
             public Vector3 Offset;                  // place within the pack
             public double Born, HurtAt = -1000; public byte HurtBy;

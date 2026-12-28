@@ -127,7 +127,13 @@ namespace Chum.Editor
         }
 
         static bool HasLoader(XRManagerSettings m) => m != null && m.activeLoaders.Any(l => l is OpenXRLoaderBase);
-        static List<OpenXRFeature.ValidationRule> Issues(BuildTargetGroup group) { var l = new List<OpenXRFeature.ValidationRule>(); OpenXRProjectValidation.GetCurrentValidationIssues(l, group); return l; }
+        /// <summary>The package's own complaints. Some of its rules look at whichever platform is selected instead of the one asked about, and fall over when that is the PC: so it is only asked while the headset is selected.</summary>
+        static List<OpenXRFeature.ValidationRule> Issues(BuildTargetGroup group)
+        {
+            var l = new List<OpenXRFeature.ValidationRule>(); if (EditorUserBuildSettings.selectedBuildTargetGroup != group) return l;
+            try { OpenXRProjectValidation.GetCurrentValidationIssues(l, group); } catch (Exception e) { Debug.LogWarning("CHUM: the headset package could not check itself: " + e.Message); }
+            return l;
+        }
 
         // These two are found by name at run time, which a build cannot see.
         static void Shaders()

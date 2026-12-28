@@ -156,13 +156,21 @@ namespace Chum.Presentation
         {
             bool alive = act < MonsterAction.Dying; float rush = act == MonsterAction.Rush || act == MonsterAction.Flee ? 1 : 0; sail = Ease(sail, alive ? act == MonsterAction.Circle || act == MonsterAction.Bite || act == MonsterAction.Thrash ? 1 : rush > 0 ? 0.1f : 0.55f : 0.2f, 4, dt);
             rig.Bend(dorsal, About(Vector3.UnitX, -(1 - sail) * 26 * Deg)); // folds back when it sprints, stands up to threaten
-            float breathe = alive ? 0.5f + 0.5f * MathF.Sin(beat * 0.5f + 1) : 0.6f, gill = (0.05f + 0.22f * breathe * (0.5f + 0.5f * m.Rage01 + 0.4f * rush)) * (alive ? 1 : 1.6f); rig.Bend(gillL, About(Vector3.UnitY, gill)); rig.Bend(gillR, About(Vector3.UnitY, -gill));
+            float breathe = alive ? 0.5f + 0.5f * MathF.Sin(beat * 0.5f + 1) : 0.6f, gill = (0.05f + 0.22f * breathe * (0.5f + 0.5f * m.Rage01 + 0.4f * rush)) * (alive ? 1 : 1.6f); 
+            Gill(gillL, gill); Gill(gillR, -gill);
             float row = act == MonsterAction.GrabHold || act == MonsterAction.RamRaft ? 0.55f : 0.20f, stroke = alive ? MathF.Sin(beat * (kind == MonsterKind.Hookmaw ? 1 : 0.5f)) : 0, steer = Math.Clamp(turnRate * 0.25f, -0.4f, 0.4f), sweep = rush * 0.55f + (alive ? 0 : 0.2f);
             for (int i = 0; i < 2; i++)
             {
                 var fin = i == 0 ? finL : finR; if (fin[0] < 0) continue; float s = i == 0 ? -1 : 1; var q = About(Vector3.UnitY, s * sweep) * About(Vector3.UnitZ, s * (row * stroke - 0.10f)) * About(Vector3.UnitX, -s * steer + 0.25f * row * MathF.Cos(beat)); rig.Bend(fin[0], Quaternion.Normalize(q));
                 if (fin[1] >= 0) rig.Bend(fin[1], Quaternion.Normalize(About(Vector3.UnitY, s * sweep * 0.6f) * About(Vector3.UnitZ, s * row * 0.9f * (alive ? MathF.Sin(beat - 0.9f) : 0.3f))));
             }
+        }
+
+        /// <summary>A flap over the gills. The skin round it goes half with the skull and half with the neck, and so does the flap, or a shaking head turns it inside out.</summary>
+        void Gill(int b, float angle)
+        {
+            if (b < 0) return; var open = About(Vector3.UnitY, angle); if (rig.Parent[b] != head || trunk.Length == 0) { rig.Bend(b, open); return; }
+            const float Neck = 0.55f; int n = trunk[0]; rig.Place(b, Vector3.Lerp(rig.Carry(head, rig.Bind[b]), rig.Carry(n, rig.Bind[b]), Neck), Quaternion.Normalize(Quaternion.Slerp(rig.Turn[head], rig.Turn[n], Neck) * open));
         }
 
         void PoseEyes(Quaternion headTurn, Vector3 at, Vector3 target, bool look, double now, float dt, int id)

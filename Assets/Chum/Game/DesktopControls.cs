@@ -12,11 +12,16 @@ namespace Chum.Game
         public bool Headset => false;
         /// <summary>The mouse belongs to the game: it looks around and clicks are hands.</summary>
         public bool Caught => caught;
-        /// <summary>A click in here (screen pixels, from the bottom left) is meant for a button and leaves the mouse free.</summary>
-        public Rect Keep;
+        /// <summary>The pointer is over a button: a click is meant for that and leaves the mouse free.</summary>
+        public bool Keep;
+        /// <summary>Of the mouse, 1 to 9. Two steps double it.</summary>
+        public int Speed = 5;
 #pragma warning disable 67
         public event Action<System.Numerics.Vector3, System.Numerics.Quaternion> HeadMoved;
 #pragma warning restore 67
+
+        /// <summary>Hands the mouse to the game.</summary>
+        public void Take() { caught = true; Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; typed.Clear(); }
 
         void Text(char c) { if (!char.IsControl(c)) typed.Append(c); }
 
@@ -25,12 +30,12 @@ namespace Chum.Game
             var k = Keyboard.current; var m = Mouse.current; f.HeadTracked = true; f.Keys = default; f.Typed = ""; f.Erase = f.Enter = false;
             if (k != listening) { if (listening != null) listening.onTextInput -= Text; listening = k; if (k != null) k.onTextInput += Text; }
             if (k == null || m == null) return;
-            bool clicked = m.leftButton.wasPressedThisFrame && !Keep.Contains(m.position.ReadValue());
+            bool clicked = m.leftButton.wasPressedThisFrame && !Keep;
             if (k.escapeKey.wasPressedThisFrame || !Application.isFocused) { caught = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
-            else if (clicked && !caught) { caught = true; Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; typed.Clear(); return; }
+            else if (clicked && !caught) { Take(); return; }
             f.Typed = typed.ToString(); typed.Clear(); f.Erase = k.backspaceKey.wasPressedThisFrame; f.Enter = k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame;
             if (!caught) return;
-            var look = m.delta.ReadValue() * 0.09f; float wheel = m.scroll.ReadValue().y;
+            var look = m.delta.ReadValue() * (0.09f * Mathf.Pow(2, (Speed - 5) / 2f)); float wheel = m.scroll.ReadValue().y;
             f.Keys = new Keys
             {
                 Look = new System.Numerics.Vector2(look.x, look.y),

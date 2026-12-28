@@ -175,7 +175,7 @@ namespace ShotDump
             if (gore != null) { Clouds = gore.Clouds; CloudCount = gore.CloudCount; }
 #endif
             foreach (var m in World.Monsters.Values) if (AnimatorOf(m) != null) CreatureLights.Add(Look.Lights, m.Kind, m.Scale, m.Id, AnimatorOf(m), Now);
-            Look.Update(World, Now, Eye, Clouds, CloudCount);
+            Look.Update(World, Now, Eye, Clouds, Get("clouds", 1) > 0 ? CloudCount : 0);
             Island(); Scenery();
             Populate();
             foreach (var v in Look.Values) { var a = new float[v.Data.Length * 4]; for (int i = 0; i < v.Data.Length; i++) v.Data[i].CopyTo(a, i * 4); Out.Globals[v.Name] = a; }

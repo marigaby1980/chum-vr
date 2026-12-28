@@ -112,6 +112,15 @@ def bite_crunch(r):
 def flesh_tear(r):
     d = r.uniform(.62, .78); f = curve(d, (0, 650), (.6, 1500), (.92, 3000), (1, 3600)); grow = swell(d, (0, .15), (.6, .6), (.95, 1), (1, .7))
     return mix((rip(r, d, f, 55, 480, 1.) * grow, .9), (creak(r, d * .8, 34, [(240, .02, 1), (520, .012, .8), (930, .008, .5)], 2.4), .25), (squelch(r, d, 200, 1100, 14) * grow[:count(d)], .5), (thump(210, 84, .04, .1, 2.4), .42, d - .03), (unit(band(noise(r, .09), 500, 5000) * fade(.09, .016)), .7, d - .03), (drops(r, .3, 12, lo=900, hi=3200), .18, d))
+@shot(-13)
+def flesh_strain(r):
+    # Two of them haul at it three times (Remains.Strain has the beat); each time more of it lets go, and it does not come away yet.
+    parts = []
+    for i, (at, d) in enumerate([(.06, .20), (.35, .22), (.67, .27)]):
+        a = .55 + .22 * i; k = r.uniform(.93, 1.07) * (1 + .10 * i); t = at + r.uniform(-.008, .008)
+        parts += [(creak(r, d + .05, 46 + 10 * i, [(210 * k, .022, 1), (455 * k, .013, .9), (840 * k, .008, .5)], 2.6)[:count(d + .05)] * curve(d + .05, (0, .2), (.5, 1), (1, .1)), .50 * a, t), (rip(r, d, curve(d, (0, 520 * k), (.7, 1250 * k), (1, 2100 * k)), 48, 380, 1.) * swell(d, (0, .1), (.65, 1), (1, .15)), .95 * a, t + .02),
+                  (squelch(r, d, 170, 950, 7), .45 * a, t + .02), (thump(150, 76, .035, .1, 2), .40 * a, t + .03), (crack(r, 1.2 + .25 * i), .42 * a, t + d * r.uniform(.45, .8))]
+    return mix(*parts, (drops(r, .5, 10, lo=700, hi=2600), .10, .55))
 @shot(-12)
 def bone_snap(r): return mix((crack(r, 1.9), 1), (crack(r, 1.1), .6, r.uniform(.018, .034)), (splinters(r, .15, 8, 1.2), .8, .02), (thump(190, 90, .025, 0, 2), .3), (squelch(r, .16, 300, 1700, 5), .22, .03))
 @shot(-13)

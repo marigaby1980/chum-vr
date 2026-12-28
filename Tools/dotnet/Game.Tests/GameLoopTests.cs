@@ -185,7 +185,7 @@ public sealed class GameLoopTests : IDisposable
     {
         if (headset) pad.Do = f => { f.HeadTracked = true; f.Head = new N.Vector3(0, 1.2f, 0); f.HeadRotation = N.Quaternion.Identity; for (int i = 0; i < 2; i++) { f.Hands[i].Tracked = true; f.Hands[i].Position = f.Head + new N.Vector3(i == 0 ? -0.28f : 0.28f, -0.5f, 0.22f); f.Hands[i].Rotation = N.Quaternion.Identity; } };
         Begin(headset); var deep = new N.Vector3(game.Body.Head.X, 0.4f, game.Body.Head.Z); while (WorldGen.Depth(deep.X, deep.Z) < 5) deep.Z -= 2; Play.Do(ClientCommand.DebugTeleport(deep)); game.Rig.MoveHead(deep.ToUnity()); Run(1.2f);
-        var bites = new List<GameEvent>(); Play.Session.EventPlayed += e => { if (e.Type == Chum.Core.EventType.CorpseBitten && e.A == Me.Id) bites.Add(e); };
+        var bites = new List<GameEvent>(); Play.Session.EventPlayed += e => { if ((e.Type == Chum.Core.EventType.CorpseBitten || e.Type == Chum.Core.EventType.CorpseHeld) && e.A == Me.Id) bites.Add(e); };
         Play.Do(ClientCommand.GiveUp()); Until(() => Me.Life != LifeState.Alive, 3, "dying"); Run(2.5f);
 
         var eye = game.Body.Head; var body = Me.Pose.Head - N.Vector3.UnitY * SimTuning.BodyBelowHead; var away = body - eye; float flat = MathF.Sqrt(away.X * away.X + away.Z * away.Z);

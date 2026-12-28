@@ -37,8 +37,8 @@ namespace Chum.Game
             controls = devices; settingsFile = file; var settings = PlayerSettings.Fresh(Environment.TickCount);
             try { if (File.Exists(file)) PlayerSettings.Read(File.ReadAllText(file), settings); } catch (Exception e) { Debug.LogWarning("Your settings could not be read, so the usual ones are used. " + e.Message); }
             play = new Play(settings); steps = new FirstSteps(settings); play.Cards.Step = steps.Card; boards = new Boards(play, atlas); hands = new Hands(play, boards); boards.View.Headset = controls.Headset;
-            rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform); gore = new GoreStage(transform, (m, at) => views.OnBody(m, at));
-            var ui = new UiMeshBuilder(atlas); views = new Views(transform, play, boards, hands, fx, ui, paper);
+            rig = new Rig(transform, controls.Headset); rig.Freeze(true); fx = FxView.Create(transform); world = WorldView.Create(transform); visor = VisorView.Create(rig.Eye); ambience = Ambience.Create(transform); voices = VoiceHub.Create(transform); mic = MicCapture.Create(transform);
+            var ui = new UiMeshBuilder(atlas); views = new Views(transform, play, boards, hands, fx, ui, paper); gore = new GoreStage(transform, views);
             faces = new BoardSurface[boards.All.Length]; for (int i = 0; i < faces.Length; i++) faces[i] = BoardSurface.Create(transform, boards.All[i], ui, paper);
             darkFace = BoardSurface.Create(transform, dark, ui, new Material(paper) { name = "Ui in the dark", renderQueue = 4100 }); // after the darkness, which is an overlay
             // The session board sits in the wooden frame on the mast of the wreck.
@@ -62,13 +62,13 @@ namespace Chum.Game
             var s = play.Settings; settingsSeen = s.Version; SoundBank.MasterVolume = s.Sound; voices.Volume = s.Voices; mic.Muted = s.Mic == MicMode.Off; mic.PushToTalk = s.Mic == MicMode.PushToTalk;
         }
 
-        void Save() { try { File.WriteAllText(settingsFile, play.Settings.Write()); } catch (Exception e) { Debug.LogWarning("Your settings could not be saved: " + e.Message); } }
+        public void Save() { try { File.WriteAllText(settingsFile, play.Settings.Write()); } catch (Exception e) { Debug.LogWarning("Your settings could not be saved: " + e.Message); } }
 
         void Changed()
         {
             if (heard != null) heard.EventPlayed -= Played;
             heard = desk.Session; play.Session = heard; mic.Session = heard; if (heard != null) heard.EventPlayed += Played;
-            joined = false; diedAt = -1; sinking = false; views.FromOutside = false; fade = fadeTo = 1; raft = carriedBy = 0; play.Carried.Forget(); hands.Forget(); boards.CloseAll(); views.Clear(); swim.Forget(); desktop.Forget(); gore.Forget(); rig.Freeze(true);
+            joined = false; diedAt = -1; sinking = false; views.FromOutside = views.StillInside = false; fade = fadeTo = 1; raft = carriedBy = 0; play.Carried.Forget(); hands.Forget(); boards.CloseAll(); views.Clear(); swim.Forget(); desktop.Forget(); gore.Forget(); rig.Freeze(true);
         }
 
         // ------------------------------------------------------------------ first half: the body moves
@@ -181,7 +181,7 @@ namespace Chum.Game
                 var to = MonsterBody.ToWorld(m, null, mouth); rig.Root.position += ((to - head) * (1 - MathF.Exp(-dt * 14))).ToUnity(); return;
             }
             if (diedAt < 0) return;
-            float t = play.Time - diedAt; if (t > Tuning.DyingSeconds - 0.5f) fadeTo = 1;
+            float t = play.Time - diedAt; if (t > Tuning.DyingSeconds - 0.5f) fadeTo = 1; views.StillInside &= Num.Vector3.Distance(rig.Head.position.ToNumerics(), play.Me.Pose.Head) < 0.34f;
             if (sinking) { Watch(t, dt, head); return; }
             // Dying ashore is watched from a few steps back and above.
             float share = Math.Clamp(t / 2, 0, 1), now = share * share * (3 - 2 * share); var back = Num.Vector3.Transform(new Num.Vector3(0, 1.4f, -2.2f), Rot.Yaw(controls.Headset ? BodyZones.Heading(rig.Head.rotation.ToNumerics()) : desktop.Yaw));
@@ -195,17 +195,16 @@ namespace Chum.Game
         }
 
         // In the sea you watch from just under the water, two steps behind your own body, while they tear at it. (From above, bloody water hides everything.)
-        const float WatchFrom = 1.6f;   // how far behind your own body you watch from: an ape is small, and there is a lot to see
         void Watch(float t, float dt, Num.Vector3 head)
         {
             var at = Remains.At(sunkFrom, sunkSurface, sunkFloor, t);
             // Nobody else tells you where your own body went: it sinks here by the same rule the server uses.
             if (play.Me.Life == LifeState.Dying) { var down = at - sunkFrom; var p = asDied; p.Head += down; p.HandL += down; p.HandR += down; play.Me.Pose = p; }
-            var eye = at + Num.Vector3.Transform(new Num.Vector3(0, 0, -WatchFrom), Rot.Yaw(deathHeading)); float sea = OceanWaves.Height(eye.X, eye.Z, play.Session.RenderTime, play.World.Storm01);
+            var eye = at + Num.Vector3.Transform(new Num.Vector3(0, 0, -Remains.Behind), Rot.Yaw(deathHeading)); float sea = OceanWaves.Height(eye.X, eye.Z, play.Session.RenderTime, play.World.Storm01);
             eye.Y = MathF.Max(WorldGen.Height(eye.X, eye.Z) + 0.35f, MathF.Min(at.Y + 0.35f, sea - 0.4f));
             // Only the change is added, so that your own head stays yours to turn.
             float share = Math.Clamp(t / 0.9f, 0, 1), now = share * share * (3 - 2 * share); var want = Num.Vector3.Lerp(eyeFrom, eye, now); rig.Root.position += (want - eyeWas).ToUnity(); eyeWas = want; outBack = now;
-            if (!controls.Headset) { float ease = 1 - MathF.Exp(-dt * 6); desktop.Yaw += MathF.IEEERemainder(deathHeading - desktop.Yaw, 2 * MathF.PI) * ease; desktop.Pitch += (MathF.Atan2(head.Y - at.Y, WatchFrom) - desktop.Pitch) * ease; }
+            if (!controls.Headset) { float ease = 1 - MathF.Exp(-dt * 6); desktop.Yaw += MathF.IEEERemainder(deathHeading - desktop.Yaw, 2 * MathF.PI) * ease; desktop.Pitch += (MathF.Atan2(head.Y - at.Y, Remains.Behind) - desktop.Pitch) * ease; }
         }
 
         // ------------------------------------------------------------------ second half: hands, eyes and ears
@@ -226,7 +225,7 @@ namespace Chum.Game
             play.Cards.Tick(play.Time); boards.Step(body); Crew(); if (play.Live) BoardSurface.Hour = play.World.Hour; foreach (var f in faces) f.Show();
             if (!play.Live) { Finish(dt, 0); return; }
             double now = play.Session.RenderTime; views.Step(body, pose, now, dt); gore.Step(play.World, now, dt, play.Settings.Gore, rig.View.position, world, visor); world.Render(play.World, now, rig.Eye);
-            SoundBank.ListenerUnderwater = body.HeadUnder || (diedAt >= 0 && sinking); ambience.Tick(play.World, play.Me, rig.View, now); mic.TalkHeld = controls.Headset ? frame.Hands[0].StickClick : frame.Keys.Talk; voices.Tick(play.Session, rig.View, body.HeadUnder);
+            SoundBank.ListenerUnderwater = body.HeadUnder || (diedAt >= 0 && sinking); visor.Under(SoundBank.ListenerUnderwater); ambience.Tick(play.World, play.Me, rig.View, now); mic.TalkHeld = controls.Headset ? frame.Hands[0].StickClick : frame.Keys.Talk; voices.Tick(play.Session, rig.View, body.HeadUnder);
             float danger = play.Alive ? play.Me.HuntMeter : 0, beat = ambience.HeartBeat; visor.SetDanger(danger, beat); if (danger > 0.35f && beat > 0.5f) play.Rumble.Hum(2, beat * danger * 0.45f);
             play.World.Rafts.TryGetValue(raft, out var on); bool held = hands.Left.Hanging || hands.Right.Hanging || (controls.Headset && (rig.Walker.IsHandTouching(true) || rig.Walker.IsHandTouching(false)));
             Finish(dt, blinkers.Step(controls.Headset ? play.Settings.Vignette : 0, on != null ? on.Velocity.Length() : 0, (body.Velocity - (on != null ? on.Velocity : default)).Length(), held, turned, diedAt >= 0 && outBack < 1 || play.Me.GrabbedBy != 0, dt));
@@ -333,6 +332,7 @@ namespace Chum.Game
                 case Core.EventType.PlayerGrabbed: if (e.A == me) { boards.CloseAll(); hands.Forget(); play.Buzz(2, 1, 0.5f); play.Tell(Card.Alarm("It has you!", controls.Headset ? "Shake both hands as hard as you can." : "Hit F and X until it lets go.")); } break;
                 case Core.EventType.PlayerDied: if (e.A == me) Die(e.Cause, e.F, (e.C & GameEvent.Sea) != 0); break;
                 case Core.EventType.CorpseBitten: if (e.A == me) { play.Buzz(2, e.C == 0 ? 0.7f : 1, e.C == 0 ? 0.12f : 0.3f); if (e.C != 0) visor.Blood(0.35f); } break;
+                case Core.EventType.CorpseHeld: if (e.A == me) { play.Buzz(2, 0.8f, Remains.Stretch); visor.Blood(0.3f); } break;
                 case Core.EventType.CorpseHalved: if (e.A == me) { play.Buzz(2, 1, 0.7f); visor.Blood(0.7f); } break;
                 case Core.EventType.Swallowed: if (e.A == me) fade = fadeTo = 1; break;
                 case Core.EventType.PlayerRespawned: if (e.A == me) Wake(e.P); break;
@@ -356,13 +356,13 @@ namespace Chum.Game
         {
             cause = why; lasted = seconds; diedAt = play.Time; outBack = 0; sinking = false; boards.CloseAll(); hands.Forget(); play.Buzz(2, 1, 0.6f);
             if (play.Settings.Gore == GoreLevel.Off) { fadeTo = 1; return; }
-            views.FromOutside = true; rig.Eye.cullingMask = ~0;
+            views.FromOutside = views.StillInside = true;
             sinking = sea && why != DeathCause.Leviathan; if (sinking) Sink();
         }
 
         void Wake(Num.Vector3 at)
         {
-            views.FromOutside = false; rig.Eye.cullingMask = ~(1 << Layers.OwnHead); diedAt = -1; sinking = false; rig.Freeze(true); Place(at, HeadingTo(at, boardAt)); fade = 1; fadeTo = 0; play.Carried.Forget(); play.Cards.Clear(); play.Tell(Card.Died(cause, lasted)); play.Buzz(2, 0.4f, 0.2f);
+            views.FromOutside = views.StillInside = false; diedAt = -1; sinking = false; rig.Freeze(true); Place(at, HeadingTo(at, boardAt)); fade = 1; fadeTo = 0; play.Carried.Forget(); play.Cards.Clear(); play.Tell(Card.Died(cause, lasted)); play.Buzz(2, 0.4f, 0.2f);
         }
     }
 }

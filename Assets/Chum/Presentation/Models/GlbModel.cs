@@ -141,13 +141,28 @@ namespace Chum.Presentation
             var def = a.Skeleton; int best = -1; float near = float.MaxValue;
             for (int i = 0; i < def.Names.Length; i++)
             {
+                // Nothing sits on an eye, and a bone that is folded away (a lost limb) carries nothing any more.
+                if (Loose(def.Names[i]) || a.Pose[i].Scale < 0.01f) continue;
                 // The middle of the bone, not its joint: long bones would lose their far half to the next one.
-                int child = i; for (int k = i + 1; k < def.Names.Length && child == i; k++) if (def.Parents[k] == i) child = k;
+                int child = i; for (int k = i + 1; k < def.Names.Length && child == i; k++) if (def.Parents[k] == i && !Loose(def.Names[k])) child = k;
                 float d = Vector3.DistanceSquared((def.BindPosition[i] + def.BindPosition[child]) / 2, bind); if (d < near) { near = d; best = i; }
             }
-            if (best < 0) return a.RootPosition + Vector3.Transform(bind * a.RootScale, a.RootRotation);
-            ref readonly var p = ref a.Pose[best];
-            return a.RootPosition + Vector3.Transform((p.Position + Vector3.Transform((bind - def.BindPosition[best]) * p.Scale, p.Rotation)) * a.RootScale, a.RootRotation);
+            return CarryBy(a, best, bind);
+        }
+
+        static bool Loose(string bone) => bone.StartsWith("eye", StringComparison.Ordinal) || bone.StartsWith("lid", StringComparison.Ordinal) || bone.StartsWith("gill", StringComparison.Ordinal);
+
+        /// <summary>The same for what an animal has between its teeth: that goes with the skull, whatever else is nearer to it.</summary>
+        public static Vector3 CarryOnHead(ICreatureAnimator a, Vector3 bind) => CarryBy(a, a.Skeleton.Find("head"), bind);
+
+        /// <summary>Where a joint is in the world right now; null when the body is not drawn or has no such bone.</summary>
+        public static Vector3? Joint(ICreatureAnimator a, string bone) { int i = a == null || a.RootScale < 0.1f ? -1 : a.Skeleton.Find(bone); return i < 0 ? (Vector3?)null : a.RootPosition + Vector3.Transform(a.Pose[i].Position * a.RootScale, a.RootRotation); }
+
+        static Vector3 CarryBy(ICreatureAnimator a, int bone, Vector3 bind)
+        {
+            if (bone < 0) return a.RootPosition + Vector3.Transform(bind * a.RootScale, a.RootRotation);
+            ref readonly var p = ref a.Pose[bone];
+            return a.RootPosition + Vector3.Transform((p.Position + Vector3.Transform((bind - a.Skeleton.BindPosition[bone]) * p.Scale, p.Rotation)) * a.RootScale, a.RootRotation);
         }
 
         /// <summary>The bind pose itself: every bone where the modeller left it.</summary>

@@ -13,10 +13,13 @@ namespace ShotDump
     {
         public readonly FxSim Fx;
         public readonly VisorSim Visor = new VisorSim();
+        public bool NoVisor;    // seen by somebody else
+        bool EyeUnder => Eye.Y < OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
         readonly SeaFoam foam = new SeaFoam();
         readonly Dictionary<int, IMonsterAnimator> monsters = new Dictionary<int, IMonsterAnimator>();
         readonly Dictionary<int, IApeAnimator> apes = new Dictionary<int, IApeAnimator>();
         public byte Self;                                           // whose eyes these are; 0 = a camera
+        public byte Inside;                                         // whose head the camera is still in, on its way out
         public bool Dropping;                                       // draw rain
         readonly Dictionary<int, int> flames = new Dictionary<int, int>();
         int nextId = 1;
@@ -99,7 +102,7 @@ namespace ShotDump
                 Fx.Shed(World, World.Time, dt, (m, q) => AnimatorOf(m) != null ? Skinning.Carry(AnimatorOf(m), q) : m.Position);
                 Fx.Torches(CampTorches.Lit(World.Hour) > 0.1f);
                 Fx.Step(dt, World.Time, World.Storm01, World.WindHeading, World.WindSpeed);
-                StepGore(dt); Visor.Step(dt);
+                StepGore(dt); Visor.Under(EyeUnder); Visor.Step(dt);
             }
         }
 
@@ -195,7 +198,7 @@ namespace ShotDump
             foreach (var p in World.Players.Values)
             {
                 var m = Model("ape"); var a = AnimatorOf(p); if (m == null || a == null || a.RootScale == 0) continue;
-                Posed(m, a, LookOf(a, p.Wounds, p.FurColor, p.Pose.Head), p.Id == Self ? n => n.Name.StartsWith("ape_head") : null, p.Pose.Head);
+                Posed(m, a, LookOf(a, p.Wounds, p.FurColor, p.Pose.Head), p.Id == Self || p.Id == Inside ? n => n.Name.StartsWith("ape_head") : null, p.Pose.Head);
                 if (p.LostLimbs != LimbFlags.None && Model(CreatureParts.Stumps) != null) Posed(Model(CreatureParts.Stumps), a, LookOf(a, p.Wounds, p.FurColor, p.Pose.Head), n => !CreatureParts.Shows(n.Name, p.LostLimbs), p.Pose.Head);
                 for (int slot = 0; slot < 2; slot++) Worn(slot == 0 ? p.WornBack : p.WornBody, a);
             }
@@ -246,14 +249,14 @@ namespace ShotDump
 
         void Water()
         {
-            foam.Build(World, Fx, Eye); Quads("Foam", foam.Mesh); Fx.Shade.Hulls(World, Eye);
+            foam.Build(World, Fx, Eye); if (Get("foam", 1) > 0) Quads("Foam", foam.Mesh); Fx.Shade.Hulls(World, Eye);
             foreach (var s in World.Structures.Values) Fx.Shade.Structure(World, s, Eye); foreach (var p in World.Players.Values) if (p.Life != LifeState.Dead) Fx.Shade.Ape(World, p, Eye);
             var q = new Quads(4000); Fx.Build(q, Eye); FxSim.Glows(q, Look.Lights, MathF.Min(1, Vector3.Dot(Look.Daylight, new Vector3(0.21f, 0.72f, 0.07f))), World.Storm01); Quads("Fx", q.Mesh);
             float surface = OceanWaves.Height(Eye.X, Eye.Z, Now, World.Storm01);
             if (Eye.Y < surface) { Quads("Motes", Chum.Presentation.Quads.Motes(Chum.Presentation.Quads.MoteCount(Desktop))); Quads("Shafts", Chum.Presentation.Quads.Shafts(Chum.Presentation.Quads.ShaftCount(Desktop))); }
             else if (World.Storm01 > 0.4f) Quads("Rain", Chum.Presentation.Quads.Rain(Chum.Presentation.Quads.RainCount(Desktop)));
-            if (Get("lens", 0) > 0) { Visor.Blood(Get("lens", 0)); Visor.Step(Get("dry", 0.5f)); } else Visor.Step(0);
-            Quads("Visor", Visor.Mesh);
+            Visor.Under(EyeUnder); if (Get("lens", 0) > 0) { Visor.Blood(Get("lens", 0)); Visor.Step(Get("dry", 0.5f)); } else Visor.Step(0);
+            if (!NoVisor) Quads("Visor", Visor.Mesh);
         }
 
         // ------------------------------------------------------------------ gore
@@ -263,7 +266,7 @@ namespace ShotDump
         /// <summary>Something bloody happens, exactly as the server would announce it.</summary>
         public void Happens(EventType type, int a, int b, int c, float f, Vector3 p, Vector3 v, uint seed)
         {
-            if (gore == null) { ground = new GoreWorld(World); gore = new GoreSim(Desktop ? GoreSettings.Overkill : GoreSettings.Quest, ground) { PlaceOnBody = (m, q) => Skinning.Carry(AnimatorOf(m), q) }; }
+            if (gore == null) { ground = new GoreWorld(World); gore = new GoreSim(Desktop ? GoreSettings.Overkill : GoreSettings.Quest, ground) { PlaceOnBody = (m, q) => Skinning.Carry(AnimatorOf(m), q), PlaceOnHead = (m, q) => Skinning.CarryOnHead(AnimatorOf(m), q), PlaceOnApe = (id, bone) => World.Players.TryGetValue((byte)id, out var who) ? Skinning.Joint(AnimatorOf(who), bone) : null }; }
             ground.Time = World.Time; gore.Handle(new GameEvent { Type = type, Time = World.Time, A = a, B = b, C = c, F = f, P = p, V = v, Seed = seed }, World);
         }
 
@@ -281,9 +284,10 @@ namespace ShotDump
             var on = GoreDraw.NewSplats(gore.Splats.Length); GoreDraw.Splats(gore.Splats, gore.SplatCount, ground, on); Quads("Splat", on);
             if (gore.GutCount + gore.SinewCount > 0) { var g = GoreDraw.NewGuts(gore); GoreDraw.Guts(gore, g); Quads("Guts", g); }
             if (gore.Ink.StrandCount > 0) { q.Clear(); gore.Ink.Build(q); Quads("Ink", q.Mesh); }
-            var pieces = new int[GoreMeshes.MostPieces];
-            foreach (var set in gore.Chunks.Take(gore.ChunkCount).SelectMany(c => Enumerable.Range(0, GoreMeshes.Pieces(c, pieces)).Select(i => (Mesh: pieces[i], c)).ToList()).GroupBy(x => x.Mesh, x => x.c))
-                Rigid(GoreMeshes.Names[set.Key], set.Select(c => GoreDraw.Place(c)).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(c => GoreDraw.Look(c)).ToArray() } });
+            var some = new GorePiece[GoreMeshes.MostPieces]; var all = new List<(GorePiece Piece, Vector4 Look)>();
+            for (int i = 0; i < gore.ChunkCount; i++) for (int k = 0, n = GoreDraw.Pieces(gore.Chunks[i], gore.Limbs.Poses, some); k < n; k++) all.Add((some[k], GoreDraw.Look(gore.Chunks[i])));
+            foreach (var set in all.GroupBy(x => x.Piece.Mesh))
+                Rigid(GoreMeshes.Names[set.Key], set.Select(x => x.Piece.At).ToList(), 0, null, new Dictionary<string, object> { ["instanceValues"] = new Dictionary<string, Vector4[]> { ["_Chunk"] = set.Select(x => x.Look).ToArray(), ["_Hinge"] = set.Select(x => x.Piece.Hinge).ToArray(), ["_Bend"] = set.Select(x => x.Piece.Bend).ToArray() } });
             Console.WriteLine($"  gore: {gore.DropletCount} drops, {gore.ChunkCount} chunks, {gore.SplatCount} splats, {gore.GutCount} guts, {gore.CloudCount} clouds, {gore.Ink.StrandCount} strands, {gore.SinewCount} sinews");
         }
 #else

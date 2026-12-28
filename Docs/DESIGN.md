@@ -228,7 +228,10 @@ A **boom coconut** swallowed by an open mouth detonates inside: instant kill for
 
 ## Death
 
-0 health: 5 seconds of **Dying**. The camera pulls back out of your body and you watch the swarm finish you. Then black, three
+0 health: 5 seconds of **Dying**. The camera pulls back out of your body and you watch the swarm finish you. In the sea nothing is left whole:
+most of the time two Ripjaws take the body between them, haul on it until it stretches, and rip it in two, at the waist or down the middle
+(`ServerWorld.Remains.cs`); otherwise it is taken apart bite by bite. Whatever is within 28 m comes, and more out of the gloom if that is too
+few. A Hookmaw may swallow you whole; on land and on a deck it happens at once. Then black, three
 seconds, and you cough awake on the beach with full health, 60 food and water, no items, and a wrist card: *Ripjaws. You lasted 14:22.*
 Losing arms while alive shortens that arm to a stump: you can still push off with it but not hold anything. Bandage the bleeding; stew regrows it.
 

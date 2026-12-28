@@ -97,7 +97,11 @@ Shader "Chum/Fx"
                     // In flight a drop is a short streak: dark water in the middle, sky along its upper side, bright against the sun.
                     half a = saturate((1 - r) * 3) * i.color.a;
                     half3 l = sky * (0.55 + 0.55 * saturate(0.5 - q.x)) + sun * (0.22 + 1.5 * forward + 0.8 * saturate(1 - length(q - half2(-0.3, 0.45)) * 2.2));
-                    c = half4(i.color.rgb * l * a, a * 0.80);
+                    // Close by it is a bead of clear water, never quite round: a rim of sky, what is behind it seen through the middle, and one hard glint.
+                    float2 b = float2(q.x * (1.12 + 0.42 * (seed - 0.35) * q.y), q.y + 0.16 * sin(q.x * 3 + seed * 40)); half rb = length(b), close = saturate(1.5 - fwidth(q.y) * 9);
+                    half rim = smoothstep(0.42, 0.92, rb), glint = saturate(1 - length(b - half2(-0.28, 0.40)) * 3.6), clear = saturate((1 - rb) * 5) * i.color.a;
+                    half3 lens = sky * (0.10 + 0.70 * rim * saturate(0.75 - 0.5 * b.x)) + sun * (0.05 + 0.9 * forward * (0.35 + rim) + 0.16 * rim + 2.6 * glint * glint);
+                    c = lerp(half4(i.color.rgb * l * a, a * 0.80), half4(i.color.rgb * lens * clear, (0.16 + 0.50 * rim) * clear), close);
                 }
                 else if (kind == SPRAY)
                 {

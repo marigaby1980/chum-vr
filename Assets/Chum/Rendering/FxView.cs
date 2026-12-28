@@ -79,6 +79,8 @@ namespace Chum.Rendering
 
         public void Blood(float amount) => sim.Blood(amount);
         public void Water(float amount) => sim.Water(amount);
+        /// <summary>Whether the eyes are under water: blood is a haze there and sticks to nothing.</summary>
+        public void Under(bool yes) => sim.Under(yes);
         public void SetDanger(float zeroToOne, float beat) => sim.Danger(zeroToOne, beat);
         public void SetComfortVignette(float zeroToOne) => sim.Tunnel(zeroToOne);
         public void SetFade(float zeroToOne, Color color) { var c = color.linear; sim.Fade(zeroToOne, new System.Numerics.Vector3(c.r, c.g, c.b)); }

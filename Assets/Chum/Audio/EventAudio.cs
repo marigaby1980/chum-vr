@@ -45,6 +45,7 @@ namespace Chum.Audio
                     if (e.C != 0) { Gore("flesh_tear", at, me, 1, .9f); Gore("bone_snap", at, me, .9f); if (((LimbFlags)e.C & LimbFlags.Torn) != 0) Gore("gib_splat", at, me); }
                     break;
                 }
+                case EventType.CorpseHeld: Gore("bite_crunch", at, me, 1, .8f); Gore("flesh_strain", at, me); break;      // three hauls, on the beat of Remains.Strain
                 case EventType.CorpseHalved:
                 {
                     Gore("flesh_tear", at, me, 1, .7f); Gore("flesh_tear", at, me, .9f, 1.15f); Gore("bone_snap", at, me, 1, .75f); Gore("gib_splat", at, me); Gore("blood_spray", at, me);

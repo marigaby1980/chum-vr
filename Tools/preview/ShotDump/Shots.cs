@@ -17,7 +17,7 @@ namespace ShotDump
         /// <summary>For looking round while building: the camera and the weather come from the command line.</summary>
         public static readonly Dictionary<string, Action<Stage>> Extra = new Dictionary<string, Action<Stage>> { ["free"] = Free, ["turn"] = Turn, ["party"] = Party, ["dying"] = Dying, ["icon"] = Icon,
 #if UI
-            ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep, ["dark"] = Dark,
+            ["camp_board"] = CampBoard, ["first_steps"] = FirstSteps, ["wrist_step"] = WristStep, ["dark"] = Dark, ["desk"] = Desk,
 #endif
         };
 
@@ -104,6 +104,18 @@ namespace ShotDump
         {
             s.World.Hour = 1; s.World.WindSpeed = 5; var eye = new Vector3(60, 30, -480); s.Camera(eye, eye + new Vector3(0, 0.9f, 1), 90); var way = Vector3.Normalize(new Vector3(0, 0.9f, 1)); var turn = Stage.LookRotation(way, Vector3.UnitY); float share = s.Get("share", 0.6f);
             s.Board(eye + way * 1.5f, turn, 1.9f, (p, list) => new Chum.Presentation.DarkCard { Share = share, Doing = share < 0 ? "Looking for your friends" : "" }.Draw(p, list, 1.3f, s.Get("since", 3))); s.Run(0.5f);
+        }
+
+        /// <summary>The PC version, a moment after waking up. keys=1: the keys are up; keys=0: the mouse belongs to the game. wide: shape of the screen.</summary>
+        static void Desk(Stage s)
+        {
+            s.World.Hour = s.Get("hour", 9.6f); s.World.WindSpeed = 5; s.World.WindHeading = 0.4f; Camp(s); SessionBoardAt(s); if (!Mast(s, out var board, out _)) return;
+            var stand = OnGround(s.Get("x", -4.5f), s.Get("z", -92.0f)); var eye = stand + Vector3.UnitY * Tuning.EyeToFeet; var way = board - eye; way.Y = 0; var turn = Stage.LookRotation(Vector3.Normalize(way) - Vector3.UnitY * s.Get("down", 0.12f), Vector3.UnitY); Vector3 From(float x, float y, float z) => eye + Vector3.Transform(new Vector3(x, y, z), turn);
+            var me = s.Ape(1, "Mango", Night, stand, MathF.Atan2(way.X, way.Z)); s.Self = 1; me.Pose.Head = eye; me.Pose.HeadRot = turn; me.Pose.Flags = 0;
+            for (int i = 0; i < 2; i++) { float side = i == 0 ? -1 : 1; var at = From(0.24f * side, -0.27f, 0.42f); var q = turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.25f) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -side * MathF.PI / 2); if (i == 0) { me.Pose.HandL = at; me.Pose.HandLRot = q; } else { me.Pose.HandR = at; me.Pose.HandRRot = q; } }
+            Watch(s, me); const float ahead = 0.07f; float high = 2 * ahead * MathF.Tan(37 * MathF.PI / 180), wide = high * s.Get("wide", 1.6f), fit = Chum.Presentation.KeysCard.Fit(high, wide); bool keys = s.Get("keys", 1) > 0;
+            s.Board(From(0, 0, ahead), turn, fit, (p, list) => { var input = new Chum.Presentation.UiInput { Time = 1, Hover = (int)s.Get("hover", 0), Desktop = true }; if (keys) new Chum.Presentation.KeysCard { Speed = 5 }.Draw(p, list, input, wide / fit, high / fit); else Chum.Presentation.KeysCard.Aim(p, list, input, wide / fit, high / fit); });
+            s.Run(1); s.Camera(eye, From(0, 0, 1), 74);
         }
 
         static void CampBoard(Stage s)
@@ -399,7 +411,7 @@ namespace ShotDump
                     if (s.Get("clear", 0) > 0 && (server.State.Players[me].LostLimbs & LimbFlags.Halved) != 0) s.World.Monsters.Clear();   // to see the halves by themselves
                     foreach (var e in events)
                     {
-                        if (e.Type != EventType.PlayerBitten && e.Type != EventType.Swallowed && e.Type != EventType.PlayerDied && e.Type != EventType.CorpseBitten && e.Type != EventType.CorpseHalved && e.Type != EventType.MonsterHit) continue;
+                        if (e.Type != EventType.PlayerBitten && e.Type != EventType.Swallowed && e.Type != EventType.PlayerDied && e.Type != EventType.CorpseBitten && e.Type != EventType.CorpseHeld && e.Type != EventType.CorpseHalved && e.Type != EventType.MonsterHit) continue;
                         s.Happens(e.Type, e.A, e.B, e.C, e.F, e.P, e.V, e.Seed);
                         if (e.A == me && e.Type == EventType.CorpseHalved) pair = e; if (e.A == me && e.Type == EventType.CorpseHalved) Console.WriteLine($"  ripped {e.Time - when:0.00} s after death, {(e.F > 0 ? "down the middle" : "at the waist")}");
                         if (e.A == me && e.Type == EventType.CorpseBitten && e.C != 0) s.Visor.Blood(0.35f);
@@ -408,13 +420,21 @@ namespace ShotDump
                     }
                 }
                 var player = server.State.Players[me];
-                if (!watching) { eye = player.Pose.Head; look = eye + new Vector3(0, -0.4f, 1); return; }
-                // Exactly what GameLoop.Watch does.
+                if (!watching) { eye = player.Pose.Head; look = eye + new Vector3(0, -0.4f, 1); s.Camera(eye, look, 90); return; }
+                // Exactly what GameLoop.Watch does. From outside you see your own head too.
+                s.Self = 0;
                 var body = Remains.At(sunkFrom, surface, floor, (float)(now - when));
-                eye = body + Vector3.Transform(new Vector3(0, 0, -1.6f), Quaternion.Identity); float sea = OceanWaves.Height(eye.X, eye.Z, now, server.State.Storm01);
-                eye.Y = MathF.Max(WorldGen.Height(eye.X, eye.Z) + 0.35f, MathF.Min(body.Y + 0.35f, sea - 0.4f)); look = body;
+                eye = body + Vector3.Transform(new Vector3(0, 0, -Remains.Behind), Quaternion.Identity); float sea = OceanWaves.Height(eye.X, eye.Z, now, server.State.Storm01);
+                eye.Y = MathF.Max(WorldGen.Height(eye.X, eye.Z) + 0.35f, MathF.Min(body.Y + 0.35f, sea - 0.4f));
+                float share = Math.Clamp((float)(now - when) / 0.9f, 0, 1); if (s.Get("friend", 0) <= 0) eye = Vector3.Lerp(player.Life == LifeState.Alive ? eye : sunkFrom + new Vector3(0, SimTuning.BodyBelowHead, 0), eye, share * share * (3 - 2 * share)); look = body; s.Camera(eye, look, 90); s.Inside = Vector3.Distance(eye, server.State.Players[me].Pose.Head) < 0.34f ? me : (byte)0;
             });
-            s.Camera(eye, look, 90);
+            if (s.Get("friend", 0) > 0)
+            {
+                // Somebody swimming near by, who looks at the body and has no blood on their own lens.
+                float turn = s.Get("turn", 90) * MathF.PI / 180, far = s.Get("far", 3.2f); var from = look + new Vector3(MathF.Sin(turn) * far, s.Get("up", 0.1f), MathF.Cos(turn) * far); float top = OceanWaves.Height(from.X, from.Z, when + after, server.State.Storm01);
+                from.Y = MathF.Max(WorldGen.Height(from.X, from.Z) + 0.35f, MathF.Min(from.Y, top - 0.35f)); s.NoVisor = true; s.Inside = 0; s.Camera(from, look, s.Get("fov", 80));
+            }
+            else s.Camera(eye, look, 90);
             if (s.Get("print", 0) > 0 && pair.B + pair.C > 0) foreach (var id in new[] { pair.B, pair.C }) if (server.State.Monsters.TryGetValue(id, out var mm)) Console.WriteLine($"  jaws {id}: {s.PartOf(mm, MonsterPart.MouthInside) - look} from the body, doing {mm.Action}");
             if (s.Get("print", 0) + s.Get("clear", 0) > 0) for (int i = 0; i < s.gore.ChunkCount; i++) { var c = s.gore.Chunks[i]; var n = Chum.Presentation.GoreMeshes.Names[c.Mesh]; if (n.Length > 11 && (n.EndsWith("upper") || n.EndsWith("lower") || n.EndsWith("left") || n.EndsWith("right"))) Console.WriteLine($"  {n} at {c.Position - look} from the body"); }
             var last = server.State.Players[me]; Console.WriteLine($"  {after:0.0} s after: lost {last.LostLimbs}, {server.State.Monsters.Count} monsters");

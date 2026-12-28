@@ -128,6 +128,14 @@ GILL_Z = [-.115, -.160, -.205, -.250]
 def gill_front(q): return .034 * (1 - (2 * q - 1) ** 2) # the slits bow towards the head
 
 
+def combs(P): return .5 + .5 * np.sin((P[:, 1] + .30 * P[:, 2]) * 2 * np.pi / .0058 + fbm(P, 30, 2, 41) * 2.6 + fbm(P, 7, 2, 46) * 9) * (.60 + .40 * fbm(P, 20, 2, 47)) # filaments: slanting, bunched, no two alike
+
+
+def pleats(P): # 0..1: how deep in a furrow
+    a = np.arctan2(P[:, 0], -(P[:, 1] + .01)) * .150; s = np.abs(np.sin(a * np.pi / .0155 + fbm(P * f([1, 1, .75]), 8, 3, 54) * 2.6 + fbm(P * f([1, 1, .25]), 26, 2, 55) * .7)) # they wander, run together and die out
+    return (1 - s) ** 1.6 * smoothstep(-.45, .20, fbm(P * f([1.6, 1.6, .45]), 9, 3, 56) + .1) * smoothstep(-.060, -.135, P[:, 1]) * smoothstep(-.66, -.36, P[:, 2]) * smoothstep(.10, .0, P[:, 2])
+
+
 def body_detail(V, F):
     y, z = V[:, 1], V[:, 2]; back = smoothstep(-.12, -.30, z); s = z + .55 * np.abs(np.abs(y) - .085 * smoothstep(-1.9, -.4, z)) + fbm(V, 5, 2, 31) * .02 # W-shaped muscle blocks
     c = np.abs(np.sin(s * np.pi / .062)); h = .0045 * (c ** .55 - .7) * back * smoothstep(-1.92, -1.5, z) * (.6 + .4 * fbm(V, 4, 2, 32)) * (1 - .45 * smoothstep(.060, .012, np.abs(V[:, 0])) * (y > 0)); a, b, i = worley(V * f([1, 1.25, .72]), 62, 1, 33); h += .0011 * smoothstep(0, .006, b - a) * smoothstep(-.3, .4, fbm(V, 6, 2, 34)); ridge = smoothstep(.075, .015, np.abs(V[:, 0])) * (y > 0) * back; h += ridge * (.0065 * fbm(V * f([1.6, 1, 1]), 17, 3, 37) - .0030 * smoothstep(.70, .96, fbm(V, 34, 3, 38, "ridged"))); h += .0020 * fbm(V * f([1, 1, .45]), 20, 4, 35) + .0006 * fbm(V, 110, 2, 36)
@@ -140,9 +148,9 @@ def body_detail(V, F):
                 w = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.024, .056, .086, .112, .132, .143]); u = np.interp(zz, [-1.9, -1.55, -1.2, -.8, -.45, -.2], [.06, .098, .152, .205, .24, .24]); py = yy * u; px = side * w * (1 - min(abs(yy), .98) ** 2.4) ** (1 / 2.4); size = max(sz, .001) * r.uniform(.5, 1.2) * (.55 + .45 * u / .24)
                 e = (V - f([px, py, zz])) * f([1, 1.35, .72]); d = np.linalg.norm(e, axis=1); m = d < size * 1.6; t = np.clip(1 - (d[m] / size) ** 2, 0, 1); stud[m] = np.maximum(stud[m], np.sqrt(t) * (1 if yy < .1 else .42)) # those on the back stay low and dull, or they flash like tiles
     h += .0085 * stud; g, sc = gash(V, BODY_CUTS, .0105, .0070); h += g
-    slit = np.zeros(len(V), f); q = np.clip((.125 - y) / .28, 0, 1); inside = smoothstep(.0, .06, q) * smoothstep(1., .94, q)
-    for zf in GILL_Z: u = (zf + gill_front(q) - z) / .042; slit = np.maximum(slit, inside * smoothstep(.12, .3, u) * smoothstep(1.0, .75, u))
-    slit *= (np.abs(V[:, 0]) > .06); h -= .012 * slit; h += slit * .0035 * np.sin(y * 2 * np.pi / .0065 + fbm(V, 30, 2, 41) * 2); H = displace(V, F, h); return H, dict(scar=sc, stud=stud, gill=slit, muscle=c * back)
+    slit = np.zeros(len(V), f); q = np.clip((.125 - y) / .28, 0, 1); inside = smoothstep(.0, .06, q) * smoothstep(1., .94, q); slim = np.maximum(np.sin(np.pi * q), 1e-3) ** .45 # a slit runs out to a point at both ends
+    for zf in GILL_Z: u = .5 + ((zf + gill_front(q) - z) / .042 - .5) / slim; slit = np.maximum(slit, inside * smoothstep(.10, .36, u) * smoothstep(1.0, .68, u))
+    slit *= (np.abs(V[:, 0]) > .06); h -= .012 * slit; h += slit * .0060 * (combs(V) - .5); h -= .0062 * pleats(V) * (1 - slit); H = displace(V, F, h); return H, dict(scar=sc, stud=stud, gill=slit, muscle=c * back)
 
 
 # ---------------------------------------------------------------- teeth
@@ -238,7 +246,9 @@ def build(h=.0025):
 
 # ---------------------------------------------------------------- paint
 def paint(b, name="ripjaw", folder=TEXTURES):
-    P, N, a = b.P, b.N, b.a; n = len(P); is_ = b.is_part; z = P[:, 2]; cur = b.curvature(1.6); wide = b.curvature(6); ao = b.ao; cav = np.clip(1 - ao, 0, 1)
+    P, N, a = b.P, b.N, b.a; n = len(P); is_ = b.is_part; z = P[:, 2]; cur = b.curvature(1.6); wide = b.curvature(6)
+    # Skull and neck cover each other only while the head points ahead. Wrenched round, what lay underneath is bared: dim then, not black.
+    ao = np.where((is_["skull"] & (z < .05)) | (is_["body"] & (z > -.34)), np.maximum(b.ao, .60), b.ao).astype(f); cav = np.clip(1 - ao, 0, 1)
     top, bot = back_line(z); t = np.clip((P[:, 1] - (top + bot) / 2) / ((top - bot) / 2), -1.2, 1.2); wob = fbm(P, 7, 4, 3) * .35; flow = P * f([1, 1, .45])
     # ------------------------------ skin: near-black teal back, broken flank, dirty bone belly
     c = ramp(t + wob, (-.62, "#c3bba4"), (-.38, "#a7a48f"), (-.12, "#5d7a72"), (.18, "#3a5a59"), (.55, "#1c3539"), (1.0, "#122528"))
@@ -246,6 +256,7 @@ def paint(b, name="ripjaw", folder=TEXTURES):
     c = lerp(c, c * 1.35 + srgb("#5f7f70") * .06, mottle(flow, .05, 5, .4) * .45 * (1 - bars)); c = hsv_jitter(c, fbm(P, 11, 3, 6) * 1.6, fbm(P, 6, 3, 7) * .5, fbm(flow, 30, 4, 8) * .30); c = lerp(c, srgb("#8d9a84") * .8, spots(flow, .022, 9, .22) * smoothstep(-.4, .3, t) * .5)
     c = lerp(c, c * .55, a["muscle"] * 0 + smoothstep(.55, .1, a["muscle"]) * is_["body"] * .55); sm = .60 + .10 * fbm(P, 40, 3, 10) - .10 * bars - .28 * smoothstep(.10, .65, t); thin = np.full(n, .28, f)
     st = a["stud"]; c = lerp(c, ramp(st, (0, "#33453f"), (.5, "#55625a"), (1, "#857f6c")), smoothstep(.12, .45, st) * .8); sm = sm - .20 * smoothstep(.2, .6, st) - .22 * smoothstep(.09, .02, np.abs(P[:, 0])) * smoothstep(.4, .8, t)
+    pl = pleats(P) * is_["body"]; c = lerp(c, c * srgb("#b08a78") * .60, pl * .80); c = c * (1 + .30 * fbm(P * f([1, 1, .5]), 34, 4, 57) * smoothstep(-.05, -.14, P[:, 1]) * smoothstep(-.8, -.3, z) * is_["body"])[:, None]
     # ------------------------------ fused bone: same dark back, worn to old ivory on every edge
     bone = is_["skull"] | is_["jaw"]; hb = np.where(is_["jaw"], -.25, 0) + (P[:, 1] + .02) / .24 + fbm(P, 6, 4, 13) * .55 + (a["plate"] - .5) * .55; k = ramp(hb, (-1.0, "#857a64"), (-.45, "#72705f"), (.0, "#5a645a"), (.45, "#40554f"), (.95, "#223a3a")); wear = np.clip(smoothstep(.15, .9, cur + fbm(P, 45, 3, 14) * .5) + smoothstep(.35, 1.1, wide) * .6, 0, 1)
     k = lerp(k, srgb("#cdbf9d"), wear * .72 * smoothstep(-.6, .3, fbm(P, 9, 3, 15) + .35)); k = lerp(k, k * srgb("#7c5a3a") * 1.5, mottle(P, .035, 16, .3) * .35); k = lerp(k, srgb("#1a1712"), np.clip(a["groove"], 0, 1) * .80); k = lerp(k, k * srgb("#8aa06a") * 1.2, smoothstep(.1, .5, fbm(P, 13, 4, 17) + cav * .5) * .35); k = hsv_jitter(k, fbm(P, 20, 3, 18) * 1.4, 0 * z, fbm(P, 55, 3, 19) * .26)
@@ -258,8 +269,12 @@ def paint(b, name="ripjaw", folder=TEXTURES):
     th = is_["throat"]; deep = smoothstep(.10, -.30, z); q = ramp(deep, (0, "#86191f"), (.5, "#560d14"), (1, "#1c0406")); q = q * (1 + .5 * fbm(P, 26, 3, 29))[:, None]; c = np.where(th[:, None], q, c); sm = np.where(th, .82, sm)
     ch = is_["cheek"]; c = np.where(ch[:, None], ramp(fbm(P * f([1, .3, 1]), 60, 4, 30), (-.4, "#5a1216"), (0, "#93302f"), (.4, "#c07060")), c); sm = np.where(ch, .74, sm); thin = np.where(ch, 1, thin)
     # ------------------------------ gills: raw red combs
-    g = np.clip(np.maximum(a["gill"] * is_["body"], a["gill"] * np.sum([is_[f"flapin{i}"] for i in range(4)], 0)), 0, 1); comb = .5 + .5 * np.sin(P[:, 1] * 2 * np.pi / .0065 + fbm(P, 30, 2, 41) * 2); c = lerp(c, ramp(comb + fbm(P, 30, 3, 31) * .5, (0, "#5b0d10"), (.5, "#a82a24"), (1, "#d9584a")), smoothstep(.15, .6, g)); sm = lerp(sm, .84, smoothstep(.2, .6, g)); thin = np.maximum(thin, g)
-    fl = np.sum([is_[f"flap{i}"] for i in range(4)], 0) > 0; e = a["flap"]; c = np.where(fl[:, None], over(c, "#b3382e", smoothstep(.72, 1, e + fbm(P, 40, 3, 32) * .3) * .85), c)
+    g = np.clip(np.maximum(a["gill"] * is_["body"], a["gill"] * np.sum([is_[f"flapin{i}"] for i in range(4)], 0)), 0, 1); raw = ramp(combs(P) * .7 + .15 + fbm(P, 24, 3, 31) * .5, (0, "#3a070b"), (.5, "#82191b"), (1, "#bd4438")); raw = lerp(raw, raw * .42, smoothstep(.55, 1, g) * is_["body"] * .8); c = lerp(c, raw, smoothstep(.15, .6, g)); sm = lerp(sm, .84, smoothstep(.2, .6, g)); thin = np.maximum(thin, g * .6)
+    inner = np.sum([is_[f"flapin{i}"] for i in range(4)], 0) > 0; c = np.where(inner[:, None], ramp(fbm(P * f([1, .30, 1.4]), 46, 4, 48) + .1, (-.5, "#2c0609"), (0, "#561114"), (.5, "#7f2623")), c); thin = np.where(inner, .15, thin); sm = np.where(inner, .70, sm)
+    # the covers: skin drawn tight over gill rays, veined, dark where each grows out from under the one before it
+    fl = np.sum([is_[f"flap{i}"] for i in range(4)], 0) > 0; e = a["flap"]; rays = np.sin(P[:, 1] * 2 * np.pi / .0190 + fbm(P, 11, 3, 49) * 7) * (.55 + .9 * fbm(P, 14, 2, 58)) * smoothstep(.02, .3, e); lid = c * (1 + .13 * rays + .70 * fbm(P * f([1, .55, 1]), 38, 4, 50))[:, None]
+    lid = over(lid, "#4d1f1c", smoothstep(.84, .97, fbm(P * f([1, .6, 1]), 30, 3, 53, "ridged")) * .55); lid = lerp(lid, lid * .40, smoothstep(.42, .0, e) * .85); c = np.where(fl[:, None], lid, c); sm = np.where(fl, sm + .10 * rays, sm)
+    c = np.where(fl[:, None], over(c, "#b3382e", smoothstep(.72, 1, e + fbm(P, 40, 3, 32) * .3) * .85), c)
     # ------------------------------ fins: smoky skin, bony spines, ragged pale edges
     fins = np.sum([is_[i] for i in ("sail", "pectoral", "dorsal2", "anal", "pelvic", "tailfin")], 0) > 0; near, along, edge = a["fin"][:, 0], a["fin"][:, 1], a["fin"][:, 2]; ray = fbm(np.stack([P[:, 0] * 40, near * 26, along * 2.0], 1), 1, 3, 33); m = ramp(along + ray * .35 + fbm(P, 14, 3, 34) * .45, (0, "#1a3032"), (.45, "#35524e"), (.8, "#6e4d43"), (1.05, "#8c4e41")); m = m * (1 + .8 * ray)[:, None] * (1 - .35 * smoothstep(.1, .5, fbm(P, 22, 3, 45)))[:, None]
     vein = smoothstep(.84, .96, fbm(np.stack([near * 9, along * 5, P[:, 2] * 9], 1), 1.3, 3, 35, "ridged")) * smoothstep(.06, .2, near); m = over(m, "#5e1b1c", vein * .55); m = over(m, "#8d7a62", smoothstep(.93, 1, edge) * .35); sp = smoothstep(.10, .035, near); m = lerp(m, ramp(along + fbm(P, 50, 3, 36) * .3, (0, "#2c3b37"), (.5, "#5d5b4b"), (1, "#8b8069")), sp * .85); c = np.where(fins[:, None], m, c); sm = np.where(fins, .46 + .1 * ray, sm); thin = np.where(fins, .85 * (1 - sp * .8), thin)
@@ -275,7 +290,7 @@ def paint(b, name="ripjaw", folder=TEXTURES):
     # Water swallows red and turns ivory green, so mouth and teeth carry a trace of their own colour: nothing by day, all you see of it in the deep
     E = E + np.where(tooth[:, None], srgb("#ffe9c2") * (.007 + .012 * u)[:, None], srgb("#ff2416") * (.017 * np.clip(np.maximum(w, gum * .8) + th + ch, 0, 1) * (.6 + .4 * ao))[:, None])
     # relief: finest grain is painted straight into the normal map
-    micro = np.where(bone, .00035 * fbm(P, 210, 3, 51), np.where(fins, .00030 * ray, .00030 * fbm(P * f([1, 1, .6]), 230, 3, 52))) * (~ey & ~th); micro = np.where(tooth, 0, micro); nts = blend_normals(b.nts, b.slope(micro)); nts = np.where(ey[:, None], b.nts, nts); occ = np.where(ey, .85 + .15 * ao, np.where(tooth, .82 + .18 * smoothstep(0, .35, u), ao)) ; occ = np.clip(occ * np.where(bone, 1 - .35 * a["groove"], 1), 0, 1)
+    micro = np.where(bone, .00035 * fbm(P, 210, 3, 51), np.where(fins, .00030 * ray, .00030 * fbm(P * f([1, 1, .6]), 230, 3, 52))) * (~ey & ~th); micro = np.where(fl, micro + .0008 * rays, micro); micro = np.where(tooth, 0, micro); nts = blend_normals(b.nts, b.slope(micro)); nts = np.where(ey[:, None], b.nts, nts); occ = np.where(ey, .85 + .15 * ao, np.where(tooth, .82 + .18 * smoothstep(0, .35, u), ao)) ; occ = np.clip(occ * np.where(bone, 1 - .35 * a["groove"], 1), 0, 1)
     write_set(b, folder, name, np.clip(c, 0, 1), nts, 0, occ, np.clip(thin, 0, 1), np.clip(sm, .05, .97), E)
 
 

@@ -24,6 +24,7 @@ namespace Chum.Presentation
         public GoreLevel Gore = GoreLevel.Overkill;
         public MicMode Mic = MicMode.Open;
         public float Sound = 1, Voices = 1;
+        public int MouseSpeed = 5;          // 1 to 9, for whoever plays at a desk
         public bool StepsOn = true;         // the first steps are shown
         public int Steps;                   // which of them are learned, one bit each (Game/Logic/FirstSteps.cs)
         /// <summary>Goes up with every change; compare it to know when to store or apply.</summary>
@@ -41,7 +42,7 @@ namespace Chum.Presentation
             void Put(string key, string value) => b.Append(key).Append('=').Append(value).Append('\n');
             Put("name", Name.Replace('\n', ' ')); Put("fur", Fur.ToString("X8", c)); Put("turn", ((int)Turn).ToString(c)); Put("snap", SnapDegrees.ToString(c)); Put("smooth", SmoothSpeed.ToString(c));
             Put("vignette", Vignette.ToString(c)); Put("toggle", GripToggle ? "1" : "0"); Put("gore", ((int)Gore).ToString(c)); Put("mic", ((int)Mic).ToString(c));
-            Put("sound", Sound.ToString("0.00", c)); Put("voices", Voices.ToString("0.00", c)); Put("steps", Steps.ToString(c)); Put("lessons", StepsOn ? "1" : "0");
+            Put("sound", Sound.ToString("0.00", c)); Put("voices", Voices.ToString("0.00", c)); Put("steps", Steps.ToString(c)); Put("lessons", StepsOn ? "1" : "0"); Put("mouse", MouseSpeed.ToString(c));
             return b.ToString();
         }
 
@@ -70,6 +71,7 @@ namespace Chum.Presentation
                     case "voices": into.Voices = Share(v, into.Voices, 2); break;
                     case "steps": if (number) into.Steps = Math.Max(0, n); break;
                     case "lessons": into.StepsOn = v != "0"; break;
+                    case "mouse": if (number) into.MouseSpeed = Math.Clamp(n, 1, 9); break;
                 }
             }
             return into;

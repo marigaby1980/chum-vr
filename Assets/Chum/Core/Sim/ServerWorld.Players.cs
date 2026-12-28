@@ -53,8 +53,8 @@ namespace Chum.Core
             public bool Sunk;                       // dead in the sea: the body sinks and is torn at
             public Vector3 RemainsFrom; public float RemainsSurface, RemainsFloor;
             public double DiedAt, NextTear;
-            public double HalveAt = double.MaxValue, RipBy, HalvedAt;    // when the two halves part company
-            public bool Pulling, Lengthwise; public Vector3 PullWay; public Monster First, Second;
+            public double HalveAt = double.MaxValue, RipBy, HeldAt, HalvedAt;    // ripped in two: not before, at the latest, when both had hold of it, when it gave (0: not yet)
+            public bool Lengthwise; public Vector3 PullWay; public Monster First, Second;
 
             public Player(byte id) { Id = id; S = new PlayerState { Id = id }; }
 
@@ -280,7 +280,7 @@ namespace Chum.Core
                 if (rng.Chance(0.5f)) { s.LostLimbs |= LimbFlags.Halved; halved = GameEvent.Halved | (rng.Chance(0.5f) ? GameEvent.Lengthwise : 0); }
                 else s.LostLimbs |= LimbFlags.Torn | LimbFlags.Burst;
             }
-            else if (fed && rng.Chance(SimTuning.HalveChance)) { p.HalveAt = Now + rng.Range(1.1f, 1.7f); p.Lengthwise = rng.Chance(0.5f); p.Pulling = false; }
+            else if (fed && rng.Chance(SimTuning.HalveChance)) { p.HalveAt = Now + rng.Range(0.95f, 1.25f); p.RipBy = p.HalveAt + 0.9; p.Lengthwise = rng.Chance(0.5f); Pick(p); }
             SetPhase(p, HuntPhase.Safe); s.HuntMeter = 0;
             // F is not in the contract's note for this event: seconds this life lasted, for the wrist card.
             Emit(new GameEvent { Type = EventType.PlayerDied, A = p.Id, B = monster, C = (int)cause | (fed && cause != DeathCause.Explosion ? GameEvent.Fed : 0) | (sea ? GameEvent.Sea : 0) | halved, F = (float)(Now - p.AliveSince), P = at, V = impulse, Seed = NewSeed() });

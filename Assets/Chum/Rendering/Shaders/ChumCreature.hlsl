@@ -25,6 +25,8 @@ CBUFFER_END
 #if defined(CHUM_GORE)
 UNITY_INSTANCING_BUFFER_START(Chunks)
     UNITY_DEFINE_INSTANCED_PROP(float4, _Chunk)     // fur colour, how bloody
+    UNITY_DEFINE_INSTANCED_PROP(float4, _Hinge)     // a loose arm or leg: its elbow or knee, seen from its root; how far to both sides of that it bends, 0 = not at all
+    UNITY_DEFINE_INSTANCED_PROP(float4, _Bend)      // the turn of what lies beyond it, a quaternion
 UNITY_INSTANCING_BUFFER_END(Chunks)
 #endif
 
@@ -60,10 +62,23 @@ struct Varyings
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
+float3 ChumTurn(float4 q, float3 v) { float3 t = 2 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+
+/// An arm or a leg is one skin over its elbow or knee: on the way past the joint the turn grows from none to all of it. Does nothing to anything else.
+void ChumBend(inout Attributes i)
+{
+#if defined(CHUM_GORE)
+    float4 hinge = UNITY_ACCESS_INSTANCED_PROP(Chunks, _Hinge), bend = UNITY_ACCESS_INSTANCED_PROP(Chunks, _Bend); float3 beyond = i.positionOS.xyz - hinge.xyz;
+    float share = hinge.w > 0 ? smoothstep(-1, 1, dot(beyond, hinge.xyz) * rsqrt(max(dot(hinge.xyz, hinge.xyz), 1e-8)) / max(hinge.w, 1e-4)) : 0;
+    float4 q = normalize(float4(bend.xyz * share, lerp(1, bend.w, share)));
+    i.positionOS.xyz = hinge.xyz + ChumTurn(q, beyond); i.normalOS = ChumTurn(q, i.normalOS); i.tangentOS.xyz = ChumTurn(q, i.tangentOS.xyz);
+#endif
+}
+
 Varyings CreatureVert(Attributes i)
 {
     Varyings o = (Varyings)0;
-    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); ChumBend(i);
     float3 P = TransformObjectToWorld(i.positionOS.xyz);
     float water = P.y < 6 ? ChumWaterHeight(P.xz) : 0;
     o.positionWS = float4(P, water);
@@ -249,6 +264,7 @@ half4 CreatureFrag(Varyings i) : SV_Target
     half pond = saturate((SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 0.37 + i.bind.y * 0.11, i.bind.x * 0.43) / max(_Body.x, 0.12)).r - 0.46) * 6) * saturate(n.y * 1.5 + 0.15);
     s.smoothness *= lerp(1, lerp(lerp(0.66, 1, pond), 0.42, sunk), bare * (1 - raw)); wet *= lerp(1, lerp(0.30, 1, pond) * (1 - sunk), bare);
 #endif
+    wet *= 1 - 0.7 * hair * saturate(-over * 3);     // wet fur shines because water stands on it; in the water there is nothing to stand
     half blood = look.w * lerp(0.6, 1, saturate(fur.w)) + 0.55 * around;     // hide sheds it, fur soaks it up
     // It runs: long streaks down the flanks, so that hide always shows between them.
     half run = SAMPLE_TEXTURE2D(_ChumNoise, sampler_TrilinearRepeat, float2(i.bind.z * 1.3, i.bind.y * 0.30 + i.bind.x * 0.2)).r;
@@ -313,7 +329,7 @@ struct DepthVaryings
 DepthVaryings CreatureShadowVert(Attributes i)
 {
     DepthVaryings o = (DepthVaryings)0;
-    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); ChumBend(i);
     o.positionCS = ChumShadowClip(TransformObjectToWorld(i.positionOS.xyz), TransformObjectToWorldNormal(i.normalOS));
     return o;
 }
@@ -321,7 +337,7 @@ DepthVaryings CreatureShadowVert(Attributes i)
 DepthVaryings CreatureDepthVert(Attributes i)
 {
     DepthVaryings o = (DepthVaryings)0;
-    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+    UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); ChumBend(i);
     o.positionCS = TransformObjectToHClip(i.positionOS.xyz);
     return o;
 }

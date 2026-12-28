@@ -182,6 +182,8 @@ half4 OceanFrag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     half glint = min(exp((c2 - 1) / (c2 * alpha2)) * INV_PI / (alpha2 * c2 * c2) * vis, 900) * (0.02 + 0.98 * pow(1 - saturate(dot(V, H)), 5)) * saturate(dot(N, L) * 8);
     half3 road = sun * (glint * shade);
     road /= 1 + 0.10 * ChumLum(road);                           // bright, but never a flood
+    // A swimmer's eye is a hand above the water, where one ripple fills the view: the sun in it would be a soft white lamp, not glitter.
+    road *= smoothstep(0.15, 0.85, dist);
     if (_ChumFlash.w > 0.01)
     {
         // The bolt lays a cold road of its own.

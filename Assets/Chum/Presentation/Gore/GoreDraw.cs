@@ -118,7 +118,7 @@ namespace Chum.Presentation
         {
             int first = into.VertexCount; if (first + SinewPoints * (SinewSides + 1) > into.Positions.Length || into.IndexCount + (SinewPoints - 1) * SinewSides * 6 > into.Indices.Length) return;
             var d = s.B - s.A; float l = d.Length(); if (l < 1e-3f) return; var t = d / l; var side = Vector3.Normalize(Vector3.Cross(t, MathF.Abs(t.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX)); var up = Vector3.Cross(t, side);
-            float turn = s.Seed * 1.7f + which * 2.4f, slack = (1 - s.Stretch) * 0.10f + 0.02f, thick = s.Radius * (which == 0 ? 1 : 0.45f);
+            float turn = s.Seed * 1.7f + which * 2.4f, slack = (1 - s.Stretch) * MathF.Min(0.10f, 0.32f * l) + MathF.Min(0.02f, 0.12f * l), thick = s.Radius * (which == 0 ? 1 : 0.45f);
             for (int i = 0; i < SinewPoints; i++)
             {
                 float u = i / (SinewPoints - 1f), belly = 4 * u * (1 - u), a = turn + u * 2.2f; var p = s.A + d * u + (side * MathF.Cos(a) + up * MathF.Sin(a)) * (belly * slack * (which == 0 ? 0.6f : 1.4f));
@@ -134,6 +134,18 @@ namespace Chum.Presentation
 
         /// <summary>_Chunk in Chum/Gore: fur colour and how bloody.</summary>
         public static Vector4 Look(in Chunk c) => new Vector4(c.Tint == 0 ? new Vector3(0.2f, 0.1f, 0.05f) : Materials.Linear(c.Tint), c.Blood);
-        public static Matrix4x4 Place(in Chunk c) => Matrix4x4.CreateScale(c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 - 0.32f * c.Crush)) * Matrix4x4.CreateFromQuaternion(c.Rotation) * Matrix4x4.CreateTranslation(c.Position);
+        /// <summary>The models of one loose piece and where each goes. Half bodies have limbs that swing: those come with poses, GoreSim.Limbs.Poses. Returns how many were written.</summary>
+        public static int Pieces(in Chunk c, LimbPose[] poses, GorePiece[] into)
+        {
+            var at = Place(c); into[0] = new GorePiece { Mesh = c.Mesh, At = at }; if (!HalfBody.Is(c.Mesh)) return 1;
+            ref readonly var h = ref HalfBody.Of(c.Mesh); var p = c.Limbs > 0 ? poses[c.Limbs - 1] : LimbPose.Straight; into[1] = Limb(c, h, h.First, p.Upper0, p.Lower0, at); into[2] = Limb(c, h, h.Second, p.Upper1, p.Lower1, at); return 3;
+        }
+        static GorePiece Limb(in Chunk c, in HalfBody.Half h, in HalfBody.Limb l, Quaternion upper, Quaternion lower, in Matrix4x4 trunk)
+        {
+            var at = Matrix4x4.CreateFromQuaternion(upper); at.Translation = l.Root - h.InApe; var limb = new GorePiece { Mesh = l.Torn, At = at * trunk }; if ((c.Gone & l.Flag) != 0) return limb;
+            var bend = Quaternion.Conjugate(upper) * lower; if (bend.W < 0) bend = -bend;   // the short way round
+            limb.Mesh = l.Whole; limb.Hinge = new Vector4(l.Bend - l.Root, l.Reach); limb.Bend = new Vector4(bend.X, bend.Y, bend.Z, bend.W); return limb;
+        }
+        static Matrix4x4 Place(in Chunk c) => Matrix4x4.CreateScale(c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 + 0.08f * c.Crush), c.Scale * (1 - 0.32f * c.Crush)) * Matrix4x4.CreateFromQuaternion(c.Rotation) * Matrix4x4.CreateTranslation(c.Position);
     }
 }

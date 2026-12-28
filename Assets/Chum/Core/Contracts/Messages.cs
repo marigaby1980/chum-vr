@@ -107,6 +107,7 @@ namespace Chum.Core
         PlayerRespawned = 16,   // A player, P where
         PlayerHealed = 17,      // A player, F amount
         LimbRegrown = 18,       // A player, C LimbFlags
+        CorpseHeld = 19,        // A dead player whom two are about to rip in two: both have their teeth in, and it gives Remains.Stretch later. Everything else as in CorpseHalved
         MonsterHit = 20,        // A monster, B player, C MonsterPart, F damage, P point in monster root space, V world direction, Seed
         MonsterPartLost = 21,   // A monster, C MonsterPart, P point in root space, V world direction, Seed
         MonsterDied = 22,       // A monster, B killer, P world point, V impulse, F overkill 0..1, Seed

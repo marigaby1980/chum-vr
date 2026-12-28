@@ -70,6 +70,40 @@ public class GoreSimTests
         Assert.True(pieces > 20 && strands > 0, $"{pieces} pieces, {strands} strands: the scene has to be a real one");
     }
 
+    /// <summary>Two have an ape between them, haul, and it gives. Its arms and legs start where the living body had them, stay in their joints, bend only the way
+    /// they do in life, never go through the trunk, and trail behind; the ones it had lost before are drawn torn.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Arms_and_legs_of_a_torn_body_hang_loose_in_their_joints(bool lengthwise)
+    {
+        var at = new Vector3(0, -3, -260); var w = Scene(at); w.Rafts.Clear(); w.Players[1].LostLimbs = LimbFlags.LegRight; var g = new GoreSim(GoreSettings.Quest, new GoreWorld(w)); var said = new System.Collections.Generic.List<string>();
+        g.PlaceOnApe = (who, bone) => { Assert.Equal(1, who); said.Add(bone); return bone.StartsWith("hand") ? at + new Vector3(bone.EndsWith("_l") ? -0.3f : 0.3f, 0.5f, 0.3f) : (Vector3?)null; };
+        var e = new GameEvent { Type = EventType.CorpseHeld, A = 1, B = 10, C = 11, F = lengthwise ? 1 : 0, P = at, V = Vector3.UnitX, Seed = 5, Time = 0 }; g.Handle(e, w); var pieces = new GorePiece[GoreMeshes.MostPieces]; float bent = 0, trailed = 0;
+        Assert.Equal(new[] { "foot_l", "foot_r", "forearm_l", "forearm_r", "hand_l", "hand_r", "shin_l", "shin_r" }, System.Linq.Enumerable.OrderBy(said, x => x, StringComparer.Ordinal));
+        for (int i = 0; i < 72 * 14; i++)
+        {
+            float t = i / 72f; for (int k = 0; k < 2; k++) { var m = w.Monsters[10 + k]; m.Action = MonsterAction.Feed; m.Position = at + new Vector3((k == 0 ? 2.0f : -2.0f) + 0.15f * MathF.Sin(t * 14), 0.1f * MathF.Sin(t * 9 + k), 0); m.Rotation = SimMath.Look(new Vector3(k == 0 ? -1 : 1, 0.2f * MathF.Sin(t * 7), 0)); }
+            if (i == 144) { e.Type = EventType.CorpseHalved; g.Handle(e, w); }
+            g.Update(w, t, 1 / 72f); Check(g); int halves = 0;
+            for (int k = 0; k < g.ChunkCount; k++)
+            {
+                ref var c = ref g.Chunks[k]; if (!HalfBody.Is(c.Mesh)) { Assert.Equal(0, c.Limbs); Assert.Equal(1, GoreDraw.Pieces(c, g.Limbs.Poses, pieces)); continue; }
+                halves++; Assert.True(c.Limbs > 0); Assert.Equal(3, GoreDraw.Pieces(c, g.Limbs.Poses, pieces)); ref readonly var h = ref HalfBody.Of(c.Mesh);
+                for (int n = 1; n < 3; n++)
+                {
+                    ref readonly var l = ref n == 1 ? ref h.First : ref h.Second; bool gone = l.Flag == LimbFlags.LegRight; Assert.Equal(gone ? l.Torn : l.Whole, pieces[n].Mesh);
+                    var root = Vector3.Transform(Vector3.Zero, pieces[n].At); var socket = c.Position + Vector3.Transform((l.Root - h.InApe) * c.Scale, c.Rotation); Assert.True(Vector3.Distance(root, socket) < 1e-3f, "out of its socket");
+                    Assert.Equal(gone, pieces[n].Hinge.W == 0); if (gone) continue;
+                    var q = new Quaternion(pieces[n].Bend.X, pieces[n].Bend.Y, pieces[n].Bend.Z, pieces[n].Bend.W); Assert.InRange(q.Length(), 0.99f, 1.01f); float angle = 2 * MathF.Acos(Math.Clamp(q.W, -1, 1)) * 180 / MathF.PI; Assert.InRange(angle, 0, 128); bent = MathF.Max(bent, angle);
+                    // Which way it is bent: an arm to the front, a leg to the back.
+                    var along = Vector3.Normalize(l.Tip - l.Bend); var turned = Vector3.Transform(along, q); if (angle > 75) Assert.True((turned.Z - along.Z) * (l.Arm ? 1 : -1) > 0, "bent the wrong way");
+                    trailed = MathF.Max(trailed, Vector3.Distance(Vector3.TransformNormal(l.Bend - l.Root, pieces[n].At), Vector3.Transform(l.Bend - l.Root, c.Rotation)));
+                }
+            }
+            Assert.Equal(2, halves);
+        }
+        log.WriteLine($"bent up to {bent:0} degrees, elbows and knees up to {trailed:0.00} m from where they were modelled"); Assert.True(bent > 25 && trailed > 0.15f, $"stiff: {bent} degrees, {trailed} m");
+    }
+
     [Fact]
     public void Everybody_sees_the_same_pieces_go_the_same_way()
     {

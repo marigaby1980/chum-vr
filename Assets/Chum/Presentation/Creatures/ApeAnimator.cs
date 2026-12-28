@@ -56,7 +56,7 @@ namespace Chum.Presentation
         readonly Vector3 eyeMid;
         readonly Arm[] arms; readonly Leg[] legs;
 
-        bool started; Vector3 lastHead, lastVelocity; double lastNow; float lastHealth = 100;
+        bool started; Vector3 lastHead, lastVelocity; double lastNow, jerkAt; float lastHealth = 100, jerkHard; int bitten, jerkNo;
         float yaw, kick, jawOpen, wet, blood, flush, fear, swim, breath; bool gone;
         Vector3 hang = -Vector3.UnitY, hangVelocity;
         double nextBlink, nextGlance; float glanceYaw, glancePitch, gazeYaw, gazePitch;
@@ -131,8 +131,11 @@ namespace Chum.Presentation
             if (dying)
             {
                 headRot = Quaternion.Slerp(headRot, Quaternion.Normalize(About(Vector3.UnitY, yaw + 0.5f * Noise(now * 1.3, seed)) * About(Vector3.UnitX, 0.5f + 0.5f * Noise(now * 1.7, seed + 1)) * About(Vector3.UnitZ, 0.7f * Noise(now * 1.1, seed + 2))), limp);
-                float bite = dyingFor / 0.43f; int nth = (int)bite; float since = (bite - nth) * 0.43f; var from = hunter != null ? Norm(hunter.Position - eyes, side) : side; float a = (Hash(nth * 13 + seed) - 0.5f) * 5;
-                jerk = Rotate(About(Vector3.UnitY, a), from) * (0.11f * MathF.Exp(-6 * since) * MathF.Sin(MathF.Min(since * 18, MathF.PI))) * Smooth(5.2f, 3.5f, dyingFor); eyes += jerk;
+                // Every bite shakes it, hardest when something comes off; in between it is only worried a little.
+                int marks = p.Wounds.Count + 3 * CountBits((int)(p.LostLimbs & everything)); if (marks != bitten) { if (marks > bitten && dyingFor > 0.05f) { jerkHard = marks > bitten + 1 ? 1.5f : 1; jerkAt = now; jerkNo++; } bitten = marks; }
+                if (now - jerkAt > 0.5 + 0.4 * Hash(jerkNo * 7 + seed) || now < jerkAt) { jerkAt = now; jerkHard = 0.45f; jerkNo++; }
+                float since = (float)(now - jerkAt); var from = hunter != null ? Norm(hunter.Position - eyes, side) : side; float a = (Hash(jerkNo * 13 + seed) - 0.5f) * 5;
+                jerk = Rotate(About(Vector3.UnitY, a), from) * (0.11f * jerkHard * MathF.Exp(-6 * since) * MathF.Sin(MathF.Min(since * 18, MathF.PI))) * Smooth(5.2f, 3.5f, dyingFor); eyes += jerk;
             }
             rig.At[head] = eyes - Rotate(headRot, eyeMid - rig.Bind[head]); rig.Turn[head] = headRot; rig.Scale[head] = 1;
 
@@ -154,7 +157,7 @@ namespace Chum.Presentation
             {
                 var a = arms[i]; bool gone = lost(a.Left ? LimbFlags.ArmLeft : LimbFlags.ArmRight); var palm = a.Left ? pose.HandL : pose.HandR; var rot = Safe(a.Left ? pose.HandLRot : pose.HandRRot); if (float.IsNaN(palm.X + palm.Y + palm.Z)) palm = eyes + side * (a.Side * 0.4f) - Vector3.UnitY * 0.4f;
                 var outward = side * a.Side; float grip = (a.Left ? pose.GripL : pose.GripR) / 255f, trigger = (a.Left ? pose.TriggerL : pose.TriggerR) / 255f; var held = (a.Left ? p.HeldL : p.HeldR).IsEmpty ? ItemId.None : (a.Left ? p.HeldL : p.HeldR).Id; bool touch = (pose.Flags & (a.Left ? PoseFlags.TouchLeft : PoseFlags.TouchRight)) != 0;
-                if (dying) { var float_ = rig.At[neck] + outward * (0.50f + 0.12f * Noise(now * 1.9, seed + 11 + i)) + new Vector3(0, -0.05f + 0.25f * Noise(now * 1.6, seed + 13 + i), 0) + fwd * (0.25f * Noise(now * 2.1, seed + 15 + i)) - jerk * 1.5f; palm = Vector3.Lerp(palm, float_, limp); rot = Quaternion.Slerp(rot, Quaternion.Normalize(About(Vector3.UnitY, yaw + a.Side * 1.2f) * About(Vector3.UnitX, 0.8f + 0.6f * Noise(now * 1.5, seed + 17 + i))), limp); grip = Lerp(grip, 0.35f + 0.3f * Noise(now * 3, seed + 19 + i), limp); trigger = grip; }
+                if (dying) { var float_ = rig.At[neck] + outward * (0.40f + 0.08f * Noise(now * 1.1, seed + 11 + i)) + new Vector3(0, -0.01f + 0.20f * Noise(now * 0.9, seed + 13 + i), 0) + fwd * (0.17f + 0.17f * Noise(now * 1.2, seed + 15 + i)) - jerk * 1.5f; palm = Vector3.Lerp(palm, float_, limp); rot = Quaternion.Slerp(rot, Quaternion.Normalize(About(Vector3.UnitY, yaw + a.Side * 1.2f) * About(Vector3.UnitX, 0.8f + 0.6f * Noise(now * 1.5, seed + 17 + i))), limp); grip = Lerp(grip, 0.35f + 0.3f * Noise(now * 3, seed + 19 + i), limp); trigger = grip; }
                 float far = PoseArm(a, world, palm, rot, trunk, outward, fwd, dt, gone); PoseFingers(a, held, grip, trigger, touch, far, palm, rot, world, now, seed + i, dt); if (gone) rig.Cut(a.Fore);
             }
 
@@ -166,10 +169,12 @@ namespace Chum.Presentation
 
             // ---- what the skin looks like
             if (gone && !dying && !dead) { blood = 0; wet = 1; } gone = dying || dead; // the sea has washed whoever comes ashore again
-            wet = water ? 1 : MathF.Max(world.Storm01 > 0.55f ? 0.7f : 0, wet - dt / 45); float hurt = Clamp01((1 - p.Health / 100) * 0.75f + (p.Bleeding > 0 ? 0.25f : 0) + (dying ? 0.6f : 0)); blood = hurt > blood ? Ease(blood, hurt, 6, dt) : Ease(blood, hurt, water ? 0.35f : 0.01f, dt);
+            wet = water ? 1 : MathF.Max(world.Storm01 > 0.55f ? 0.7f : 0, wet - dt / 45); float hurt = Clamp01((1 - p.Health / 100) * 0.75f + (p.Bleeding > 0 ? 0.25f : 0) + (dying ? 0.6f : 0)) * (water ? 0.4f : 1); blood = hurt > blood ? Ease(blood, hurt, 6, dt) : Ease(blood, hurt, water ? 0.35f : 0.01f, dt);
             if (p.Health < lastHealth - 0.75f) flush = 1; lastHealth = p.Health; flush = MathF.Max(0, flush - dt * 5); look = new CreatureLook { Wetness = wet, BloodCoat = blood, Flush = flush };
             lastHead = pose.Head; lastNow = now; rootRotation = About(Vector3.UnitY, yaw); rootPosition = eyes - Vector3.UnitY * eyeMid.Y; rig.Export(rootPosition, rootRotation);
         }
+
+        static int CountBits(int v) { int n = 0; for (; v != 0; v &= v - 1) n++; return n; }
 
         /// <summary>Places a parent so that its child, already placed, sits where the bind pose says.</summary>
         void Above(int parent, int child, Quaternion turn, float scale) { rig.At[parent] = rig.At[child] - Rotate(turn, rig.Bind[child] - rig.Bind[parent]); rig.Turn[parent] = turn; rig.Scale[parent] = scale; }

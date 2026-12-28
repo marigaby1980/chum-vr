@@ -28,6 +28,8 @@ namespace Chum.Game
         readonly PlayerState mine = new PlayerState(); GameObject ghost; string ghostModel; Renderer[] ghostParts = new Renderer[0]; Material good, bad; int frame; float[] threw = { -10, -10 };
         /// <summary>Dying is watched from outside, head and all.</summary>
         public bool FromOutside;
+        /// <summary>The eyes are on their way out, but still in there: a head round them is not drawn, or its inside fills the view.</summary>
+        public bool StillInside;
 
         public Views(Transform root, Play play, Boards boards, Hands hands, FxView fx, UiMeshBuilder ui, Material paper) { this.root = root; this.play = play; this.boards = boards; this.hands = hands; this.fx = fx; this.ui = ui; this.paper = paper; }
 
@@ -158,8 +160,12 @@ namespace Chum.Game
 
         void Landed(WorldItemState i) { if (play.Me == null || (i.ThrownBy != play.Me.Id && i.OwnerId != play.Me.Id)) return; for (int k = 0; k < flying.Count; k++) if (flying[k].Id == i.Stack.Id) { flying[k].Until = -1; return; } }
 
-        /// <summary>For the gore: where a spot on an animal's skin is right now.</summary>
-        public System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind) => beasts.TryGetValue(m.Id, out var v) && v.Seen > 0 ? BodyPoint.Now(v.Animator, bind) : m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
+        /// <summary>For the gore: where a spot on an animal's skin is right now, and where one between its teeth is.</summary>
+        public System.Numerics.Vector3 OnBody(MonsterState m, System.Numerics.Vector3 bind) => beasts.TryGetValue(m.Id, out var v) && v.Seen > 0 ? Skinning.Carry(v.Animator, bind) : m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
+        public System.Numerics.Vector3 OnHead(MonsterState m, System.Numerics.Vector3 bind) => beasts.TryGetValue(m.Id, out var v) && v.Seen > 0 ? Skinning.CarryOnHead(v.Animator, bind) : m.Position + System.Numerics.Vector3.Transform(bind * m.Scale, m.Rotation);
+
+        /// <summary>And where a joint of a player's body is, for the arms and legs of one that is torn in two.</summary>
+        public System.Numerics.Vector3? OnApe(int player, string bone) => apes.TryGetValue((byte)player, out var v) && v.Seen > 0 ? Skinning.Joint(v.Animator, bone) : null;
 
         void Beasts(WorldState w, double now, float dt)
         {
@@ -181,7 +187,7 @@ namespace Chum.Game
                 v.Seen = frame; bool hidden = !me && boards.Hides(p.Pose.Head, body), there = p.Life != LifeState.Dead && !hidden; if (v.View.gameObject.activeSelf != there) v.View.gameObject.SetActive(there);
                 if (!there) { Hold(v.Left, ItemId.None, default, default, false, false); Hold(v.Right, ItemId.None, default, default, false, false); if (v.TagFace != null) { v.Tag.Open = false; v.TagFace.Show(); } continue; }
                 if (me) { Copy(p, mine); if (own) mine.Pose = pose; mine.HeldL = play.Inv.Hands[0]; mine.HeldR = play.Inv.Hands[1]; p = mine; }
-                fx.Shade.Ape(w, p, body.Head); v.Animator.Update(p, w, now, dt, own); v.View.SetApe(p.FurColor, p.LostLimbs, own); v.View.Apply(v.Animator, p.Wounds, now);
+                fx.Shade.Ape(w, p, body.Head); v.Animator.Update(p, w, now, dt, own); v.View.SetApe(p.FurColor, p.LostLimbs, own || me && StillInside); v.View.Apply(v.Animator, p.Wounds, now);
                 InHand(v.Left, p.HeldL, true, p, own && boards.PackOpen); InHand(v.Right, p.HeldR, false, p, own && boards.PackOpen);
                 Wear(v.Back, p.WornBack, v.View, "chest", new Vector3(0, 0.02f, -0.12f), own); Wear(v.Trunk, p.WornBody, v.View, "chest", Vector3.zero, own);
                 if (me) continue;

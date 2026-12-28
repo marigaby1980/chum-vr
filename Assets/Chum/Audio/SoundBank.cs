@@ -15,7 +15,7 @@ namespace Chum.Audio
         const string Reaches =
             "splash_small 22,splash_big 70,breach_out 90,hand_slap_sand 12,hand_slap_wood 16,hand_slap_rock 14,hand_slap_leaf 12,hand_slap_water 20,swim_stroke 14," +
             "chop_wood 55,mine_rock 55,pull_fiber 18,tree_fall 90,pickup 8,stash 8,unstash 8,craft_tick 12,craft_done 16,craft_fail 12,smash_craft 30,hammer_place 45," +
-            "wood_break 80,metal_hit 50,throw_whoosh 14,spear_hit 40,harpoon_hit 55,rope_creak 18,rope_snap 45,ballista_fire 90,bite_crunch 60,flesh_tear 45,bone_snap 45," +
+            "wood_break 80,metal_hit 50,throw_whoosh 14,spear_hit 40,harpoon_hit 55,rope_creak 18,rope_snap 45,ballista_fire 90,bite_crunch 60,flesh_tear 45,flesh_strain 45,bone_snap 45," +
             "gib_splat 45,blood_spray 25,gurgle_death 45,eat 12,drink 12,bandage 12,knife_cut 18,ripjaw_snap 45,ripjaw_hiss 45,ripjaw_death 70,hookmaw_groan 140," +
             "hookmaw_roar 200,hookmaw_death 200,leviathan_call 600,leviathan_roar 500,leviathan_death 600,explosion 320,explosion_underwater 220,ui_poke 6,ui_hover 4,ui_error 8," +
             "learn_recipe 14,respawn_gasp 20,beacon_lit 600,conch_blow 260,hunt_drum 30";

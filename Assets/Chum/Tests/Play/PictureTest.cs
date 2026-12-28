@@ -78,7 +78,7 @@ namespace Chum.Tests
             yield return Ready();
 
             yield return Wait(4); yield return Photo("01_wake");
-            yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Night(); yield return Leviathan(); yield return Eyes();
+            yield return Beach(); yield return Boards(); yield return Raft(); yield return Death(); yield return Sea(); yield return Night(); yield return Leviathan(); yield return Desk(); yield return Eyes();
 
             Debug.Log("##CHUMFACT late: " + (Warmup.Done ? Warmup.Late.Count == 0 ? "every model was ready before play" : "first asked for during play: " + string.Join(", ", Warmup.Late) : "the warm-up never ended"));
             Debug.Log("##CHUMFACT all: " + camera.Taken + " pictures" + (missed.Count > 0 ? ", missed: " + string.Join("; ", missed) : ""));
@@ -96,7 +96,25 @@ namespace Chum.Tests
             var head = Game.Body.Head; var ahead = Num.Vector3.Transform(Num.Vector3.UnitZ, Num.Quaternion.CreateFromYawPitchRoll(Game.Body.Heading, 0, 0));
             hands.Palm[0] = new Num.Vector3(-0.30f, -0.45f, 0.26f); hands.Palm[1] = new Num.Vector3(0.30f, -0.45f, 0.26f); yield return Wait(0.5f); // knuckles in the sand, as an ape sits
             yield return Photo("04_ape", head + ahead * 1.7f + new Num.Vector3(0.5f, 0.15f, 0), head + new Num.Vector3(0, -0.2f, 0), 50);
-            hands.Rest(); yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
+            hands.Rest(); yield return Screen(6.5f, "02_camp_screen_from_afar"); yield return Screen(1.7f, "02_camp_screen");
+            yield return Photo("05_island", new Num.Vector3(38, 4, -150), new Num.Vector3(0, 9, 0), 60);
+        }
+
+        /// <summary>The screen at camp, head on, from this far away.</summary>
+        IEnumerator Screen(float far, string name)
+        {
+            if (!CampBoard.Find(out var at, out var facing)) { missed.Add(name + ": there is no screen"); yield break; }
+            var along = Num.Vector3.Transform(Num.Vector3.UnitZ, facing); along = Num.Vector3.Normalize(new Num.Vector3(along.X, 0, along.Z)); var stand = at - along * far;
+            yield return Put(Ground(stand.X, stand.Z, 0.95f), MathF.Atan2(along.X, along.Z)); hands.Pitch = -MathF.Atan2(at.Y - Game.Body.Head.Y, far); yield return Wait(0.6f); yield return Photo(name, null, null, far < 3 ? 80 : 60); hands.Rest();
+        }
+
+        /// <summary>What a player without a headset has on the screen: the keys, and the crosshair once the mouse is taken.</summary>
+        IEnumerator Desk()
+        {
+            if (!Me.Alive) yield return Alive(); World.Storm01 = 0; Hour(9.6f); yield return Put(Ground(-4.5f, -92, Tuning.EyeToFeet), -0.05f); hands.Rest(); hands.Pitch = 0.12f; Game.Boards.CloseAll();
+            var metrics = Resources.Load<TextAsset>("Chum/Textures/Ui/ui_metrics"); var paper = Resources.Load<Material>("Chum/Materials/Ui"); if (metrics == null || paper == null) { missed.Add("the desk: no lettering"); yield break; }
+            var keyboard = new DesktopControls(); var help = DesktopHelp.Create(Game.transform, Game.Rig.Eye, new UiFontAtlas(metrics.bytes), paper, keyboard, new PlayerSettings(), null);
+            yield return Wait(0.4f); yield return Photo("20_pc_keys", null, null, 74); keyboard.Take(); yield return Wait(0.2f); yield return Photo("21_pc_playing", null, null, 74); keyboard.Close(); UnityEngine.Object.Destroy(help.gameObject);
         }
 
         IEnumerator Boards()
@@ -150,6 +168,29 @@ namespace Chum.Tests
             if (Me.Alive) { missed.Add("death: nothing ate the player"); yield break; }
             // First as the one who dies, who has only five seconds of it, then as the others see it. By now the view has sunk in beside the body.
             yield return Wait(2.2f); yield return Photo("15_eaten"); yield return Photo("16_eaten_seen_by_others", at + new Num.Vector3(2.4f, 0.1f, 2.0f), at, 64); yield return Alive();
+            // Twice more, now that every shader has been used once and nothing stutters: torn at the waist, and down the middle.
+            yield return Torn("15_waist", false); yield return Torn("16_middle", true);
+        }
+
+        IEnumerator Torn(string name, bool lengthwise)
+        {
+            if (!Me.Alive) yield return Alive(); var at = Deep(-60, 7) + new Num.Vector3(0, -1.2f, 0); yield return Put(at, 0.4f);
+            for (int i = 0; i < 3; i++) Me.Do(ClientCommand.DebugSpawn(MonsterKind.Ripjaw, at + new Num.Vector3(9 - 8 * i, -1, 10)));
+            for (float t = 0; Me.Alive && t < 60 && !Late; t += Time.deltaTime) yield return null;
+            if (Me.Alive || !Rip(lengthwise)) { missed.Add(name + ": " + (Me.Alive ? "nothing ate the player" : "the body could not be reached")); yield break; }
+            yield return Wait(0.35f); yield return Photo(name + "_1_just_died");
+            for (float t = 0; (Me.Me.LostLimbs & LimbFlags.Halved) == 0 && t < 3.5f; t += Time.deltaTime) yield return null;
+            yield return Wait(0.45f); yield return Photo(name + "_2_pulled"); yield return Wait(0.75f); yield return Photo(name + "_3_torn");
+            var middle = Game.Views.OnApe(Me.Me.Id, "spine") ?? Game.Body.Head; var eye = Game.Rig.Eye.transform.position.ToNumerics(); var way = Num.Vector3.Normalize(middle - eye); yield return Photo(name + "_4_from_in_front", middle + way * 1.9f + new Num.Vector3(0, 0.25f, 0), middle, 70);
+            yield return Wait(0.5f); yield return Photo(name + "_5_apart"); yield return Alive();
+        }
+
+        // Which way a body goes is a throw of the dice. For a picture it has to be this one.
+        static bool Rip(bool lengthwise)
+        {
+            const BindingFlags inside = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public; var world = Find(Me.Session, 4) as ServerWorld; var all = typeof(ServerWorld).GetField("players", inside)?.GetValue(world) as Array; var body = all?.GetValue(Me.Me.Id); if (body == null) return false;
+            void Set(string field, object value) => body.GetType().GetField(field, inside)?.SetValue(body, value);
+            double now = world.State.Time; Set("First", null); Set("Second", null); Set("Lengthwise", lengthwise); Set("HalveAt", now + 0.9); Set("RipBy", now + 1.8); return true;
         }
 
         IEnumerator Leviathan()

@@ -92,7 +92,7 @@ Fonts (OFL) in `Fonts/`: `Title.ttf`, `Bold.ttf`, `Body.ttf`.
 
 Loops: amb_ocean_calm, amb_ocean_storm, amb_jungle_day, amb_jungle_night, amb_underwater, amb_wind, fire_loop, rain_loop, tension_low, tension_high, heartbeat_slow, heartbeat_fast, blood_spurt_loop, raft_creak_loop.
 One-shots, three takes each (`_1 _2 _3`): splash_small, splash_big, breach_out, hand_slap_sand, hand_slap_wood, hand_slap_rock, hand_slap_leaf, hand_slap_water, swim_stroke, chop_wood, mine_rock, pull_fiber, tree_fall, pickup, stash, unstash, craft_tick, craft_done, craft_fail, hunt_drum, smash_craft,
-hammer_place, wood_break, metal_hit, throw_whoosh, spear_hit, harpoon_hit, rope_creak, rope_snap, ballista_fire, bite_crunch, flesh_tear, bone_snap, gib_splat, blood_spray, gurgle_death, eat, drink, bandage, knife_cut, ripjaw_snap, ripjaw_hiss, ripjaw_death, hookmaw_groan, hookmaw_roar, hookmaw_death,
+hammer_place, wood_break, metal_hit, throw_whoosh, spear_hit, harpoon_hit, rope_creak, rope_snap, ballista_fire, bite_crunch, flesh_tear, flesh_strain, bone_snap, gib_splat, blood_spray, gurgle_death, eat, drink, bandage, knife_cut, ripjaw_snap, ripjaw_hiss, ripjaw_death, hookmaw_groan, hookmaw_roar, hookmaw_death,
 leviathan_call, leviathan_roar, leviathan_death, explosion, explosion_underwater, ui_poke, ui_hover, ui_error, learn_recipe, respawn_gasp, beacon_lit, conch_blow.
 
 **Icon models.** `item_*_icon.glb` are drawn on boards instead of `item_*.glb` when they exist (long thin things: the head and the top of the shaft, larger). They are never held or dropped.

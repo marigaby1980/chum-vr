@@ -9,15 +9,15 @@ namespace Chum.Game
     /// <summary>Hooks the gore simulation to the session, the picture and the player's gore setting.</summary>
     public sealed class GoreStage
     {
-        readonly GoreView view; readonly Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> onBody; GoreWorld ground; GoreSim sim; GoreLevel level;
+        readonly GoreView view; readonly Views bodies; GoreWorld ground; GoreSim sim; GoreLevel level;
 
-        public GoreStage(Transform parent, Func<MonsterState, System.Numerics.Vector3, System.Numerics.Vector3> onBody) { view = GoreView.Create(parent); this.onBody = onBody; }
+        public GoreStage(Transform parent, Views bodies) { view = GoreView.Create(parent); this.bodies = bodies; }
 
         static GoreSettings For(GoreLevel level) { var s = Application.isMobilePlatform ? GoreSettings.Quest : GoreSettings.Overkill; s.Amount = level == GoreLevel.Overkill ? 1 : level == GoreLevel.Reduced ? 0.35f : 0; return s; }
 
         GoreSim Ready(WorldState world)
         {
-            if (sim == null) { ground = new GoreWorld(world); sim = new GoreSim(For(level), ground) { PlaceOnBody = onBody }; } else if (ground.State != world) { ground.State = world; sim.Clear(); }
+            if (sim == null) { ground = new GoreWorld(world); sim = new GoreSim(For(level), ground) { PlaceOnBody = bodies.OnBody, PlaceOnHead = bodies.OnHead, PlaceOnApe = bodies.OnApe }; } else if (ground.State != world) { ground.State = world; sim.Clear(); }
             return sim;
         }
 
